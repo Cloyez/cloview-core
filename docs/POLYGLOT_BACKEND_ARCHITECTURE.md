@@ -3,10 +3,12 @@
 Status: **Mode B is implemented in `modules/bridge` (Stage 2-2b).**
 
 - Tested on Clojure/JVM and on ClojureCLR 1.12.6 and master, with an in-process backend
-  and with real child processes: the Java reference backend, and `backend.R`
-  (R_VISUALIZATION_INTEGRATION.md).
-- The C# reference backend builds and answers on .NET 8/10.
-- The Dart reference backend is written but not run here (no Dart SDK).
+  and with real child processes: the Java and Dart (`cmd /c dart …` on Windows, `dart …`
+  elsewhere, non-ASCII UTF-8 included) reference backends, and `backend.R`
+  (R_VISUALIZATION_INTEGRATION.md), plus descendant termination (`:kill!` reaching a
+  grandchild).
+- The C# reference backend builds and answers on .NET 8/10, including inside a generated
+  Mode B WPF project on Windows.
 - ClojureDart has the contract but no process transport yet (§9).
 
 `bb init --logic backend` generates a Mode B app (README, "Start a project").
@@ -256,8 +258,11 @@ move it into the backend's language later.
 Stage 3 items:
 
 1. The Dart process transport, then R plots and the Dart reference backend on Flutter.
-2. A run on real Windows of `process_test`, `rplot_test` and a generated Mode B app;
-   confirm that `Kill(true)` reaches grandchildren there.
+2. A run on real Windows of `process_test`, `rplot_test` and a generated Mode B app, and
+   confirming that `Kill(true)` reaches grandchildren there. Done: `rplot_test` on
+   `windows-2025` since 2026-10-26; generated C# and Dart Mode B projects,
+   `dart-reference-backend-over-stdio` and `kill-terminates-grandchild` on Windows on
+   2026-12-07 (topic `verify/bb-init-and-dart-backend`).
 3. The `tcp` transport for backends that already run as services.
 4. A conformance kit: the request-during-shutdown, cancel and oversize checks as a
    script any third-party backend can run.
