@@ -88,6 +88,7 @@
    {:target :flutter :logic :same-host}
    {:target :javafx :logic :backend :backend :java}
    {:target :wpf :logic :backend :backend :csharp}
+   {:target :flutter :logic :backend :backend :dart}
    {:target :javafx :logic :backend :backend :dart :with ["licensing"]}])
 
 (deftest every-target-and-mode
@@ -167,7 +168,6 @@
       (is (re-find #"--target" (bad {:target "web"})))
       (is (re-find #"--logic" (bad {:logic "remote"})))
       (is (re-find #"--backend" (bad {:logic "backend" :backend "cobol"})))
-      (is (re-find #"flutter" (bad {:logic "backend" :target "flutter"})))
       (is (re-find #"unknown --with" (bad {:with ["telemetry"]})))
       (is (re-find #"no cloview-core checkout" (bad {:root base})))
       (is (nil? (bad {})) "valid")
@@ -236,7 +236,9 @@
             (is (.isFile (io/file udir "wpf/src/odd_app/wpf/main.cljr"))))))
       (let [bdir (str base "/engine-app")]
         (starter/init! {:dir bdir :logic :backend})
-        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"flutter" (starter/add-target! bdir :flutter {})))
+        (starter/add-target! bdir :flutter {})
+        (is (.isFile (io/file bdir "flutter/src/engine_app/flutter/main.cljd")))
+        (is (str/includes? (slurp (io/file bdir "flutter/src/engine_app/flutter/main.cljd")) "bridge/install!"))
         (starter/add-target! bdir :wpf {})
         (is (.isFile (io/file bdir "wpf/src/engine_app/wpf/main.cljr")))
         (is (str/includes? (slurp (io/file bdir "wpf/src/engine_app/wpf/main.cljr")) "bridge/install!")

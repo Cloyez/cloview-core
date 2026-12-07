@@ -322,6 +322,7 @@
   (if app?
     (re-find #"^[^/]+/(shared/src|shared/test|flutter)/" rel)
     (or (re-find #"^modules/(core|fx|flutter|bridge|licensing)/src/" rel)
+        (re-find #"^modules/bridge/test/" rel)
         (re-find #"^examples/[^/]+/(shared/src|shared/test|flutter)/" rel)
         (re-find #"^starter/templates/[^/]+/(shared/src|shared/test|flutter)/" rel))))
 

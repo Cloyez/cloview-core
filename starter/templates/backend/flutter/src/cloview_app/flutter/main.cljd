@@ -1,0 +1,59 @@
+(ns cloview-app.flutter.main
+  "Cloview App on Flutter (ClojureDart), with its backend process.  bb dev (when flutter
+  is the primary target) or bb run:flutter, from the project folder."
+  (:require ["dart:io" :as io]
+            ["package:flutter/material.dart" :as m]
+            [clojure.string :as str]
+            [cloview.bridge :as bridge]
+            [cloview.bridge.manifest :as manifest]
+            [cloview.core.store :as st]
+            [cloview.flutter.app :as app]
+            [cloview.flutter.effects :as effects]
+            [cloview-app.core :as core]))
+
+(defn- parent-dir [d]
+  (when (and d (not (str/blank? (str d))))
+    (let [cur (.-path (.-absolute (io/Directory (str d))))
+          p (.-path (.-parent (io/Directory cur)))]
+      (when (not= p cur) p))))
+
+(defn app-dir
+  "appDir, the folder that holds backend/: CLOVIEW_APP_DIR when set; else the folder of
+  the executable when backend/ is next to it (a packaged app); else the working
+  directory or an ancestor (bb run:flutter starts from target/flutter_<app>); else an
+  ancestor of the executable (build/<os>/.../runner/...)."
+  []
+  (let [has-backend? (fn [d]
+                       (and d (.existsSync (io/File (str d "/backend/backend-manifest.json")))))
+        ancestors-of (fn [start n]
+                       (take n (take-while some? (iterate parent-dir start))))
+        env (get io/Platform.environment "CLOVIEW_APP_DIR")
+        cwd (.-path (.-absolute io/Directory.current))
+        exe-dir (.-path (.-parent (.-absolute (io/File io/Platform.resolvedExecutable))))]
+    (cond
+      (and env (not (str/blank? env))) (.-path (.-absolute (io/Directory env)))
+      (has-backend? exe-dir) exe-dir
+      :else (or (first (filter has-backend? (concat (ancestors-of cwd 5)
+                                                    (ancestors-of exe-dir 9))))
+                cwd))))
+
+(defn main []
+  (m/WidgetsFlutterBinding.ensureInitialized)
+  (core/register!)
+  (effects/install! {:app-id "cloview-app"})
+  (let [dir (app-dir)
+        home (or (get io/Platform.environment "LOCALAPPDATA")
+                 (get io/Platform.environment "HOME")
+                 (get io/Platform.environment "USERPROFILE")
+                 dir)]
+    (bridge/install! {:manifests [(manifest/parse (.readAsStringSync
+                                                   (io/File (str dir "/backend/backend-manifest.json"))))]
+                      :vars {:appDir dir
+                             :dataDir (str home "/.cloview-app")
+                             :tempDir (.-path io/Directory.systemTemp)}
+                      :dispatch! (fn [ev] (st/dispatch! core/store ev))
+                      :on-status [:app/backend-status]
+                      :on-log (fn [id {:keys [level message]}]
+                                (println (str "[" (name id) " " level "] " message)))
+                      :app-info {:name "cloview-app"}}))
+  (app/start! {:store core/store :view core/root :title "Cloview App"}))

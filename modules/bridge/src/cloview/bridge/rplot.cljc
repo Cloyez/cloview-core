@@ -28,8 +28,7 @@
   through requests one by one, so this matters more than cancelling would.
   While a new image renders, the previous one stays on screen.
 
-  Every host that can start processes can use it (JVM, CLR; ClojureDart once the
-  bridge's Dart process transport lands, Stage 3)."
+  Every host that can start processes can use it (JVM, CLR, and ClojureDart on desktop)."
   (:require [clojure.string :as str]
             [cloview.core.store :as st]
             [cloview.fx.codec :as codec]))

@@ -2,8 +2,7 @@
 (ns cloview.bridge.rplot-test
   "R plots (cloview.bridge.rplot): the :r/plot effect, request coalescing and the view
   against an in-process stand-in for backend.R, then the real backend.R through the
-  launcher when an `Rscript` is on the PATH (skipped with a passing marker otherwise,
-  and on ClojureDart)."
+  launcher when an `Rscript` is on the PATH (skipped with a passing marker otherwise)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [cloview.bridge :as bridge]
@@ -13,7 +12,8 @@
             [cloview.bridge.protocol :as p]
             [cloview.bridge.rplot :as rplot]
             [cloview.core.store :as st]
-            [cloview.core.tree :as t]))
+            [cloview.core.tree :as t]
+            #?(:cljd ["dart:io" :as io])))
 
 (def ^:private loopback-manifest
   {:manifest_version 1 :id "r" :protocol p/protocol-version :command {:default ["Rscript" "backend.R"]}
@@ -22,45 +22,61 @@
 ;; ---------------------------------------------------------------------------
 ;; host helpers (files, PATH, sleeping)
 
+(defn- file-exists? [path]
+  #?(:cljd (.existsSync (io/File (str path)))
+     :clj (.isFile (java.io.File. ^String path))
+     :cljr (System.IO.File/Exists path)))
+
+(defn- parent [path]
+  #?(:cljd (let [f (io/File (str path))
+                 p (.-path (.-parent f))]
+             (when (not= p (.-path f)) p))
+     :clj (.getParent (java.io.File. ^String path))
+     :cljr (some-> (System.IO.Directory/GetParent path) (.FullName))))
+
+(defn- getenv [k]
+  #?(:cljd (get io/Platform.environment k)
+     :clj (System/getenv k)
+     :cljr (System.Environment/GetEnvironmentVariable k)))
+
+(defn- repo-file
+  "`rel` in the repository above the working directory or a CLOJURE_LOAD_PATH entry."
+  [rel]
+  (let [cwd #?(:cljd (.-path io/Directory.current)
+               :clj (System/getProperty "user.dir")
+               :cljr System.Environment/CurrentDirectory)]
+    (some (fn [start]
+            (loop [dir start]
+              (when dir
+                (let [f (str dir "/" rel)]
+                  (if (file-exists? f) f (let [p (parent dir)] (when (not= p dir) (recur p))))))))
+          (into [cwd] (remove str/blank?) (str/split (or (getenv "CLOJURE_LOAD_PATH") "") #"[;:](?![\\/])")))))
+
+(defn- slurp* [rel]
+  (let [f (repo-file rel)]
+    #?(:cljd (.readAsStringSync (io/File (str f)))
+       :clj (slurp f)
+       :cljr (System.IO.File/ReadAllText f))))
+
+(defn- rscript
+  "Full path of Rscript on the PATH, or nil."
+  []
+  (let [win? (= "windows" (process/platform))
+        names (if win? ["Rscript.exe"] ["Rscript"])]
+    (some (fn [dir]
+            (let [d (str/replace dir #"^\"|\"$" "")]
+              (when-not (str/blank? d)
+                (some (fn [n] (let [f (str d "/" n)] (when (file-exists? f) f))) names))))
+          (remove str/blank? (str/split (or (getenv "PATH") (getenv "Path") "") (if win? #";" #":"))))))
+
+(defn- temp-dir []
+  #?(:cljd (.-path io/Directory.systemTemp)
+     :clj (System/getProperty "java.io.tmpdir")
+     :cljr (System.IO.Path/GetTempPath)))
+
 #?(:cljd nil
    :default
    (do
-     (defn- file-exists? [path]
-       #?(:clj (.isFile (java.io.File. ^String path)) :cljr (System.IO.File/Exists path)))
-
-     (defn- parent [path]
-       #?(:clj (.getParent (java.io.File. ^String path))
-          :cljr (some-> (System.IO.Directory/GetParent path) (.FullName))))
-
-     (defn- getenv [k]
-       #?(:clj (System/getenv k) :cljr (System.Environment/GetEnvironmentVariable k)))
-
-     (defn- repo-file
-       "`rel` in the repository above the working directory or a CLOJURE_LOAD_PATH entry."
-       [rel]
-       (let [cwd #?(:clj (System/getProperty "user.dir") :cljr System.Environment/CurrentDirectory)]
-         (some (fn [start]
-                 (loop [dir start]
-                   (when dir
-                     (let [f (str dir "/" rel)]
-                       (if (file-exists? f) f (let [p (parent dir)] (when (not= p dir) (recur p))))))))
-               (into [cwd] (remove str/blank?) (str/split (or (getenv "CLOJURE_LOAD_PATH") "") #"[;:](?![\\/])")))))
-
-     (defn- slurp* [rel]
-       (let [f (repo-file rel)]
-         #?(:clj (slurp f) :cljr (System.IO.File/ReadAllText f))))
-
-     (defn- rscript
-       "Full path of Rscript on the PATH, or nil."
-       []
-       (let [win? (= "windows" (process/platform))
-             names (if win? ["Rscript.exe"] ["Rscript"])]
-         (some (fn [dir] (some (fn [n] (let [f (str dir "/" n)] (when (file-exists? f) f))) names))
-               (remove str/blank? (str/split (or (getenv "PATH") "") (if win? #";" #":"))))))
-
-     (defn- temp-dir []
-       #?(:clj (System/getProperty "java.io.tmpdir") :cljr (System.IO.Path/GetTempPath)))
-
      (defn- sleep! [ms]
        #?(:clj (Thread/sleep (long ms)) :cljr (System.Threading.Thread/Sleep (int ms))))
 
@@ -69,6 +85,14 @@
          (cond (pred) true
                (> n 1200) false          ; 60 s: the first start loads ggplot2
                :else (do (sleep! 50) (recur (inc n))))))))
+
+#?(:cljd
+   (defn- wait-for-cljd [pred]
+     (loop [n 0]
+       (cond (pred) true
+             (> n 1200) false
+             :else (do (await (Future/delayed (Duration .milliseconds 50)))
+                       (recur (inc n)))))))
 
 (defn- fake-r
   "Answers plot/render like backend.R; while `hold?` is true the answers wait in `held`.
@@ -161,24 +185,41 @@
     (bridge/stop! :r)))
 
 (deftest the-shipped-manifest-is-valid
-  #?(:cljd (is true "reads files: JVM/CLR only")
-     :default
-     (let [m (manifest/parse (slurp* "modules/bridge/backends/r/backend-manifest.json"))]
-       (is (= "on-demand" (:start m)))
-       (is (= {:id "r"
-               :command ["/opt/app/R/bin/Rscript.exe" "--vanilla" "/opt/app/backend/r/backend.R"]
-               :cwd "/opt/app/backend/r"
-               :env {"CLOVIEW_R_OUT" "/tmp/x/cloview-r"}}
-              (manifest/launch-spec m "windows" {:appDir "/opt/app" :tempDir "/tmp/x"})))
-       (is (= "Rscript" (first (:command (manifest/launch-spec m "linux" {:appDir "/opt/app" :tempDir "/tmp/x"}))))))))
+  (if (repo-file "modules/bridge/backends/r/backend-manifest.json")
+    (let [m (manifest/parse (slurp* "modules/bridge/backends/r/backend-manifest.json"))]
+      (is (= "on-demand" (:start m)))
+      (is (= {:id "r"
+              :command ["/opt/app/R/bin/Rscript.exe" "--vanilla" "/opt/app/backend/r/backend.R"]
+              :cwd "/opt/app/backend/r"
+              :env {"CLOVIEW_R_OUT" "/tmp/x/cloview-r"}}
+             (manifest/launch-spec m "windows" {:appDir "/opt/app" :tempDir "/tmp/x"})))
+      (is (= "Rscript" (first (:command (manifest/launch-spec m "linux" {:appDir "/opt/app" :tempDir "/tmp/x"}))))))
+    (is true "modules/bridge/backends/r/backend-manifest.json not found: skipped")))
 
 (deftest r-backend-over-stdio
-  #?(:cljd (is true "no process transport on ClojureDart yet")
-     :default
-     (let [r (rscript)
-           script (repo-file "modules/bridge/backends/r/backend.R")]
-       (if-not (and r script)
-         (is true "Rscript or backend.R not found: skipped")
+  (let [r (rscript)
+        script (repo-file "modules/bridge/backends/r/backend.R")]
+    (if-not (and r script)
+      (is true "Rscript or backend.R not found: skipped")
+      #?(:cljd
+         (let [shipped (manifest/parse (slurp* "modules/bridge/backends/r/backend-manifest.json"))
+               store (app-store)
+               state #(rplot/plot-state (st/db store) %)]
+           (st/register-handlers! {:events-db {:app/r-status (fn [db _] db)}})
+           (bridge/install! {:manifests [(assoc shipped :command {:default [r "--vanilla" script]} :cwd nil)]
+                             :vars {:appDir "unused" :tempDir (temp-dir)}
+                             :dispatch! (fn [ev] (st/dispatch! store ev))
+                             :on-status [:app/r-status]})
+           (rplot/install! {:backend :r})
+           (st/dispatch! store [:app/chart 640])
+           (is (await (wait-for-cljd #(contains? #{:ready :failed} (:status (state :trend))))))
+           (let [{:keys [status image error]} (state :trend)]
+             (is (= :ready status) (str error))
+             (is (= [1280 600 "png"] [(:width-px image) (:height-px image) (:format image)]))
+             (is (file-exists? (:path image))))
+           (bridge/stop! :r)
+           (is (await (wait-for-cljd #(= :stopped (bridge/status :r))))))
+         :default
          (let [shipped (manifest/parse (slurp* "modules/bridge/backends/r/backend-manifest.json"))
                store (app-store)
                state #(rplot/plot-state (st/db store) %)]
@@ -229,7 +270,8 @@
            (testing "a plots file that prints while it loads does not corrupt the protocol"
              (let [dir (temp-dir)
                    noisy (str dir "/noisy-plots.R")]
-               #?(:clj (spit noisy "cat(\"loading my plots\")\nprint(1:3)\nplot_hello <- function(d, o) plot(1:3)\n")
+               #?(:cljd nil
+                  :clj (spit noisy "cat(\"loading my plots\")\nprint(1:3)\nplot_hello <- function(d, o) plot(1:3)\n")
                   :cljr (System.IO.File/WriteAllText noisy "cat(\"loading my plots\")\nprint(1:3)\nplot_hello <- function(d, o) plot(1:3)\n"))
                (bridge/install! {:manifests [(assoc shipped :command {:default [r "--vanilla" script noisy]} :cwd nil)]
                                  :vars {:appDir "unused" :tempDir dir}

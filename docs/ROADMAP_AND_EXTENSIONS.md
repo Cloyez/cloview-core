@@ -10,8 +10,8 @@ it is documented so the V1 design does not block it, not because V1 needs it.
 |---|---|---|---|
 | Canonical views, store, reconcile | ✅ tested on Linux and Windows | ✅ tested on Windows (real WPF), and on Linux with stand-ins that are not shipped | ✅ Greeter widget tests passed on Windows (Flutter 3.47.8, 2026-10-25) |
 | Fitness example (now in [cloview-examples](https://github.com/echojustus/cloview-examples)) | ✅ 37/37 oracles + GUI smoke | ✅ 37/37 oracles + GUI smoke | ✅ 47 Dart tests + 37/37 oracles on Windows (2026-10-25) |
-| `modules/bridge` (Mode B backends) | ✅ incl. real Java, Dart and R child processes and descendant termination, on Linux and on Windows | ✅ same, on ClojureCLR 1.12.6 and master, and in the real WPF host on Windows | contract only: the process transport is Stage 3 |
-| `cloview.bridge.rplot` (R plots) | ✅ with real R 4.3.3 (Linux) and R 4.6.1 (Windows) | ✅ with real R 4.3.3 (Linux) and R 4.6.1 (Windows, in the real WPF host) | Stage 3, with the process transport |
+| `modules/bridge` (Mode B backends) | ✅ incl. real Java, Dart and R child processes and descendant termination, on Linux and on Windows | ✅ same, on ClojureCLR 1.12.6 and master, and in the real WPF host on Windows | ✅ desktop (`dart:io` `Process.start`): real Java and Dart child processes, UTF-8 round-trip, oversize line skipping and descendant termination verified on Windows (Flutter 3.47.8, 2026-12-07); mobile throws `:unsupported` |
+| `cloview.bridge.rplot` (R plots) | ✅ with real R 4.3.3 (Linux) and R 4.6.1 (Windows) | ✅ with real R 4.3.3 (Linux) and R 4.6.1 (Windows, in the real WPF host) | ✅ effect, coalescing, `:ui/image` file rendering and process transport ready on Flutter desktop (`rplot-test` passes on Dart; real-R runs whenever `Rscript` is on `PATH`) |
 | `modules/licensing` | ✅ Linux and Windows | ✅ Linux and Windows (real host) | `install!` refuses: the crypto is Stage 3 |
 | `bb init` project initializer (README, "Start a project") | ✅ generated projects tested (tests in a child JVM, entry points load against cljfx; Mode A, Mode B Dart and `bb target:add javafx` verified on Windows, 2026-12-07) | ✅ generated projects tested in the real WPF host on Windows (2026-12-07: shared tests, off-screen smoke, C# Mode B backend build and host tests, `bb target:add javafx`), and on Linux with stand-ins (STAGE_2_2_DECISIONS.md item 39) | ✅ generated project compiled and passed its Flutter widget tests on Windows (Flutter 3.47.8, 2026-12-07), and checked statically |
 
@@ -52,8 +52,11 @@ details.
    `verify/bb-init-and-dart-backend`). Left: the owner's visual check of the running
    apps (`ops/jobs/20261026-visual-check.md`, DEVELOPMENT_WORKFLOW.md §8).
 2. **ClojureDart process transport** (`dart:io` `Process.start`) for
-   `cloview.bridge.process`. Then the bridge, R plots and the Dart reference backend
-   work on Flutter desktop (POLYGLOT_BACKEND_ARCHITECTURE.md §9).
+   `cloview.bridge.process` (POLYGLOT_BACKEND_ARCHITECTURE.md §9). Done on 2026-12-07
+   (topic `bridge/cljd-process-transport`, decision 105): `process/spawn` runs on Flutter
+   desktop, `bb init` and `bb target:add` support `--target flutter --logic backend`, and
+   `bridge-test`, `process-test` (with real Java and Dart child processes) and
+   `rplot-test` run under `bb test:flutter`.
 3. **ClojureDart licensing crypto** (`package:crypto` + pointycastle), run against the
    same test vectors (LICENSING.md §12).
 4. **Distribution of the modules** (open questions 8 and 11). Today generated apps use
