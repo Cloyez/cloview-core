@@ -3,8 +3,8 @@
   "Host cryptography for offline licence keys (docs/LICENSING.md §4): UTF-8, base64url,
   SHA-256, HMAC-SHA256 and ECDSA P-256 with SHA-256 (\"ES256\").
 
-  Byte values are the host's byte arrays (JVM byte[], CLR System.Byte[]); the token and
-  trial namespaces only pass them between these functions.
+  Byte values are the host's byte arrays (JVM byte[], CLR System.Byte[], Dart
+  Uint8List); the token and trial namespaces only pass them between these functions.
 
   Formats (identical on every host):
     public key   65 bytes, uncompressed point 0x04 || X || Y   (base64url in app config)
@@ -13,28 +13,165 @@
 
   ES256 because both desktop runtimes verify it without extra packages: JDK 11+ (SunEC;
   a jlink image up to JDK 21 must include the jdk.crypto.ec module) and .NET (ECDsa on
-  every OS). Ed25519 would need JDK 15+ and a NuGet package on .NET.
-  Implemented on Clojure/JVM and ClojureCLR; on ClojureDart every function throws
-  ex-info {:reason :unsupported} for now (Stage 3: package:pointycastle for ECDSA,
-  package:crypto for SHA-256/HMAC)."
-  (:require [clojure.string :as str]))
+  every OS). Ed25519 would need JDK 15+ and a NuGet package on .NET. On ClojureDart,
+  SHA-256/HMAC use package:crypto and ES256 uses package:pointycastle."
+  (:require [clojure.string :as str]
+            #?@(:cljd [["dart:convert" :as dc]
+                       ["dart:math" :as math]
+                       ["dart:typed_data" :as td]
+                       ["package:crypto/crypto.dart" :as crypto]
+                       ["package:pointycastle/export.dart" :as pc]])))
+
+;; ---------------------------------------------------------------------------
+;; ClojureDart
 
 #?(:cljd
    (do
-     (defn- unsupported [f]
-       (throw (ex-info (str "cloview.licensing.crypto/" f " is not implemented on ClojureDart yet (Stage 3)")
-                       {:reason :unsupported})))
-     (defn utf8 [_] (unsupported "utf8"))
-     (defn utf8-str [_] (unsupported "utf8-str"))
-     (defn b64url-encode [_] (unsupported "b64url-encode"))
-     (defn b64url-decode [_] (unsupported "b64url-decode"))
-     (defn sha256 [_] (unsupported "sha256"))
-     (defn hmac-sha256 [_ _] (unsupported "hmac-sha256"))
-     (defn hex [_] (unsupported "hex"))
-     (defn byte-count [_] (unsupported "byte-count"))
-     (defn es256-verify [_ _ _] (unsupported "es256-verify"))
-     (defn es256-keypair [] (unsupported "es256-keypair"))
-     (defn es256-sign [_ _] (unsupported "es256-sign"))))
+     (defn utf8 ^td/Uint8List [s]
+       (td/Uint8List.fromList (.encode dc/utf8 (str s))))
+
+     (defn utf8-str ^String [^td/Uint8List b]
+       (.decode dc/utf8 b))
+
+     (defn b64url-encode ^String [^td/Uint8List b]
+       (str/replace (.encode dc/base64Url b) #"=+$" ""))
+
+     (defn b64url-decode
+       "Bytes of a base64url string (padding optional), or nil when malformed."
+       [s]
+       (when (and (string? s) (re-matches #"[A-Za-z0-9_-]*=*" s))
+         (let [t (str/replace s #"=+$" "")
+               rem4 (mod (count t) 4)]
+           (when (not= 1 rem4)
+             (let [padded (str t (subs "==" 0 (mod (- 4 rem4) 4)))]
+               (try (.decode dc/base64Url padded)
+                    (catch Object _ nil)))))))
+
+     (defn sha256 ^td/Uint8List [^td/Uint8List b]
+       (let [^crypto/Digest d (.convert crypto/sha256 b)]
+         (td/Uint8List.fromList (.-bytes d))))
+
+     (defn hmac-sha256 ^td/Uint8List [^td/Uint8List k ^td/Uint8List b]
+       (let [hm (crypto/Hmac crypto/sha256 k)
+             ^crypto/Digest d (.convert hm b)]
+         (td/Uint8List.fromList (.-bytes d))))
+
+     (defn hex ^String [^td/Uint8List b]
+       (let [digits "0123456789abcdef"
+             n (.-length b)
+             sb (StringBuffer)]
+         (dotimes [i n]
+           (let [v (bit-and (aget b i) 0xff)
+                 hi (bit-shift-right v 4)
+                 lo (bit-and v 0x0f)]
+             (.writeCharCode sb (.codeUnitAt digits hi))
+             (.writeCharCode sb (.codeUnitAt digits lo))))
+         (.toString sb)))
+
+     (defn byte-count [^td/Uint8List b]
+       (.-length b))
+
+     (def ^:private p256-delay (delay (pc/ECCurve_secp256r1)))
+
+     (defn- p256 ^pc/ECDomainParameters [] @p256-delay)
+
+     (defn- bytes->bigint ^BigInt [^td/Uint8List b]
+       (if (zero? (.-length b))
+         BigInt/zero
+         (BigInt/parse (hex b) .radix 16)))
+
+     (defn- bigint->bytes32 ^td/Uint8List [^BigInt n]
+       (let [s (.padLeft (.toRadixString n 16) 64 "0")
+             s (if (> (.-length s) 64) (.substring s (- (.-length s) 64)) s)
+             out (td/Uint8List 32)]
+         (dotimes [i 32]
+           (let [idx (* i 2)]
+             (aset out i (int/parse (.substring s idx (+ idx 2)) .radix 16))))
+         out))
+
+     (defn- secure-random ^pc/SecureRandom []
+       (let [rng (math/Random.secure)
+             seed (td/Uint8List 32)]
+         (dotimes [i 32]
+           (aset seed i (.nextInt rng 256)))
+         (doto (pc/FortunaRandom)
+           (.seed (pc/KeyParameter seed)))))
+
+     (defn- public-key [pub]
+       (when (instance? td/Uint8List pub)
+         (let [^td/Uint8List pub pub]
+           (when (and (= 65 (.-length pub)) (= 4 (aget pub 0)))
+             (let [domain (p256)
+                   ^pc/ECCurve curve (.-curve domain)
+                   pt (.decodePoint curve pub)]
+               ;; pointycastle's uncompressed decodePoint checks x < q and y < q, not the
+               ;; curve equation y^2 = x^3 + a*x + b (cofactor h = 1 on P-256)
+               (when (and (some? pt) (not (.-isInfinity ^pc/ECPoint pt)))
+                 (let [^pc/ECPoint pt pt
+                       fx (.-x pt)
+                       fy (.-y pt)
+                       fa (.-a curve)
+                       fb (.-b curve)]
+                   (when (and (some? fx) (some? fy) (some? fa) (some? fb))
+                     (let [^pc/ECFieldElement fx fx
+                           ^pc/ECFieldElement fy fy
+                           ^pc/ECFieldElement fa fa
+                           ^pc/ECFieldElement fb fb
+                           ^pc/ECFieldElement x2 (.square fx)
+                           ^pc/ECFieldElement x2a (. x2 "+" fa)
+                           ^pc/ECFieldElement x3ax (. x2a "*" fx)
+                           ^pc/ECFieldElement rhs (. x3ax "+" fb)
+                           ^pc/ECFieldElement lhs (.square fy)]
+                       (when (= (.toBigInteger lhs) (.toBigInteger rhs))
+                         (pc/ECPublicKey pt domain)))))))))))
+
+     (defn es256-verify
+       "True when `sig` (64-byte r || s) is a valid ES256 signature of `msg` by `pub`."
+       [pub msg sig]
+       (try
+         (if (and (instance? td/Uint8List msg)
+                  (instance? td/Uint8List sig)
+                  (= 64 (.-length ^td/Uint8List sig)))
+           (if-some [^pc/ECPublicKey k (public-key pub)]
+             (let [^td/Uint8List msg msg
+                   ^td/Uint8List sig sig
+                   r (bytes->bigint (.sublist sig 0 32))
+                   s (bytes->bigint (.sublist sig 32 64))
+                   signer (doto (pc/ECDSASigner (pc/SHA256Digest))
+                            (.init false (pc/PublicKeyParameter k)))]
+               (.verifySignature signer msg (pc/ECSignature r s)))
+             false)
+           false)
+         (catch Object _ false)))
+
+     (defn es256-keypair
+       "{:public 65 bytes :private 32 bytes} — for the issuing tool and tests."
+       []
+       (let [domain (p256)
+             params (pc/ParametersWithRandom (pc/ECKeyGeneratorParameters domain) (secure-random))
+             gen (doto (pc/ECKeyGenerator)
+                   (.init params))
+             pair (.generateKeyPair gen)
+             ^pc/ECPublicKey pub (.-publicKey pair)
+             ^pc/ECPrivateKey priv (.-privateKey pair)
+             ^pc/ECPoint q (.-Q pub)
+             ^BigInt d (.-d priv)]
+         {:public (.getEncoded q false)
+          :private (bigint->bytes32 d)}))
+
+     (defn es256-sign
+       "64-byte r || s signature of `msg` with keypair {:private 32 bytes} (the map
+       es256-keypair returns; .NET also needs :public)."
+       ^td/Uint8List [{:keys [private]} ^td/Uint8List msg]
+       (let [priv (pc/ECPrivateKey (bytes->bigint ^td/Uint8List private) (p256))
+             params (pc/ParametersWithRandom (pc/PrivateKeyParameter priv) (secure-random))
+             signer (doto (pc/ECDSASigner (pc/SHA256Digest))
+                      (.init true params))
+             ^pc/ECSignature sig (.generateSignature signer msg)
+             out (td/Uint8List 64)]
+         (.setRange out 0 32 (bigint->bytes32 (.-r sig)))
+         (.setRange out 32 64 (bigint->bytes32 (.-s sig)))
+         out))))
 
 ;; ---------------------------------------------------------------------------
 ;; Clojure/JVM

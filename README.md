@@ -366,7 +366,8 @@ directory (STAGE_2_1_DESIGN.md §5.6).
   ```
 - **ClojureDart:** add `cloview/flutter {:local/root "…/modules/flutter"}` next to
   `tensegritics/clojuredart`. After `clj -M:cljd init`, add the Dart packages of the
-  effect runners: `flutter pub add http shared_preferences path_provider`. The modules
+  effect runners: `flutter pub add http shared_preferences path_provider` (and
+  `flutter pub add crypto pointycastle` when adding `cloview/licensing`). The modules
   declare no pubspec bridge, because it breaks through `flutter.bat` on Windows.
 - **WPF:**
   1. Copy `modules/wpf/host-template/` (`bb init --target wpf` does this for you).

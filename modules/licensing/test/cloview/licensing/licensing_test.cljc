@@ -1,9 +1,9 @@
 ;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 (ns cloview.licensing.licensing-test
-  "cloview.licensing on Clojure/JVM and ClojureCLR: digests against published vectors,
-  ES256 keys signed on one runtime and verified on the other, token reasons, device
-  codes, the trial seal, gate decisions, and gated events through a real store with an
-  in-memory :storage/* (EDN round trip, like the desktop file store)."
+  "cloview.licensing on Clojure/JVM, ClojureCLR and ClojureDart: digests against published
+  vectors, ES256 keys signed on one runtime and verified on the others, token reasons,
+  device codes, the trial seal, gate decisions, and gated events through a real store with
+  an in-memory :storage/* (EDN round trip, like the desktop file store)."
   (:require [clojure.edn :as edn]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -73,6 +73,10 @@
     (is (false? (crypto/es256-verify (crypto/b64url-decode other-public) msg sig)))
     (is (false? (crypto/es256-verify (:public keypair) msg (crypto/utf8 "short"))))
     (is (false? (crypto/es256-verify (crypto/utf8 "not a point") msg sig)))
+    (is (false? (crypto/es256-verify
+                 (crypto/b64url-decode (str "B" (apply str (repeat 42 "A")) "B" (apply str (repeat 42 "A")) "E"))
+                 msg sig))
+        "65-byte uncompressed point (1, 1) is not on secp256r1")
     (is (false? (crypto/es256-verify (:public keypair) msg (crypto/b64url-decode (apply str (repeat 86 "A")))))
         "r = s = 0"))
   (testing "fresh key pairs"
@@ -178,7 +182,9 @@
   (is (not= machine-code (device/device-code "wmark" "test-machine-2")))
   (is (nil? (device/device-code "wmark" nil)))
   (let [id (device/machine-id)]
-    (is (or (nil? id) (and (string? id) (not (str/blank? id)))))))
+    (is (or (nil? id) (and (string? id) (not (str/blank? id)))))
+    (is (or (nil? id) (boolean (re-matches #"D1-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}"
+                                           (device/device-code "wmark" id)))))))
 
 (deftest trial-seal
   (let [s (-> trial/empty-state (trial/record-use "pro/a") (trial/record-use "pro/a") (trial/record-use "pro/b"))
@@ -252,7 +258,9 @@
   (is (= "2026-10-25" (licensing/date-of-ms 1792972799000)))
   (is (re-matches #"\d{4}-\d{2}-\d{2}" (licensing/today)))
   (is (every? (fn [d]
-                (= #?(:clj (str (java.time.LocalDate/ofEpochDay d))
+                (= #?(:cljd (subs (.toIso8601String (DateTime/fromMillisecondsSinceEpoch (* d 86400000) .isUtc true))
+                                  0 10)
+                      :clj (str (java.time.LocalDate/ofEpochDay d))
                       :cljr (.ToString (.AddDays (System.DateTime. 1970 1 1 0 0 0 System.DateTimeKind/Utc) (double d))
                                        "yyyy-MM-dd" System.Globalization.CultureInfo/InvariantCulture))
                    (licensing/date-of-ms (* d 86400000))))

@@ -125,6 +125,10 @@
   "Dart packages of cloview's effect runners (http, storage, files)."
   ["http" "shared_preferences" "path_provider"])
 
+(defn- required-dart-packages []
+  (cond-> dart-packages
+    (some #{:licensing} (:modules (config))) (into ["crypto" "pointycastle"])))
+
 (defn- absolutize-local-roots [text base]
   (str/replace text #":local/root\s+\"([^\"]+)\""
                (fn [[_ rel]]
@@ -149,7 +153,7 @@
       (clojure {:dir dir} "-M:cljd" "init")
       (fs/delete-if-exists (fs/path dir "test" "widget_test.dart")))
     (let [pubspec (slurp (str (fs/path dir "pubspec.yaml")))
-          missing (remove #(re-find (re-pattern (str "(?m)^\\s+" % ":")) pubspec) dart-packages)]
+          missing (remove #(re-find (re-pattern (str "(?m)^\\s+" % ":")) pubspec) (required-dart-packages))]
       (when (seq missing)
         (apply p/shell {:dir dir :continue true} "flutter" "pub" "add" missing)))
     (println "prepared" dir)

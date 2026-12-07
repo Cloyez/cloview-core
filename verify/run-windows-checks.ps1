@@ -469,7 +469,7 @@ function Invoke-Clj([string]$Log, [string[]]$Arguments, [string]$WorkDir = $Repo
 # JSON quotes through flutter.bat, so cloview declares no bridges and adds packages here.
 # $FlutterVer: when it differs from the version that built the folder last time, the
 # ClojureDart build output is cleaned (`clj -M:cljd clean`) before compiling again.
-$DartPackages = @('http', 'shared_preferences', 'path_provider')
+$DartPackages = @('http', 'shared_preferences', 'path_provider', 'crypto', 'pointycastle')
 function Initialize-FlutterProject([string]$Log, [string]$ExampleRel, [string]$Dir, [string[]]$ExtraTestRels, [string]$FlutterVer) {
   $r = [ordered]@{}
   $example = Join-Path $RepoRoot $ExampleRel
@@ -820,7 +820,7 @@ if ($SkipFlutter) {
     $FlutterVerText = $fl.flutter_version
     $flutterDir = Join-Path $RepoRoot 'target\flutter-greeter'
     Write-Section $log06 'Prepare target\flutter-greeter (copy example, absolute :local/root paths, Dart packages)'
-    $prep = Initialize-FlutterProject $log06 'examples\greeter\flutter' $flutterDir @('modules\bridge\test') $fl.flutter_version
+    $prep = Initialize-FlutterProject $log06 'examples\greeter\flutter' $flutterDir @('modules\bridge\test', 'modules\licensing\test') $fl.flutter_version
     foreach ($k in $prep.Keys) { $fl[$k] = $prep[$k] }
 
     Write-Section $log06 'clj -M:cljd compile  (Greeter app: greeter.flutter.main and the cloview.flutter UI layer)'

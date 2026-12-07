@@ -21,6 +21,7 @@
            :cljd-diag {:extra-deps {cloview/cljd-diag {:local/root "../../../verify/cljd"}}
                        :main-opts ["-m" "cloview.verify.cljd-diag"]}
            :test {:extra-paths ["test"]
-                  :extra-deps {cloview/bridge {:local/root "../../../modules/bridge"}}}}
+                  :extra-deps {cloview/bridge {:local/root "../../../modules/bridge"}
+                               cloview/licensing {:local/root "../../../modules/licensing"}}}}
  :cljd/opts {:kind :flutter
              :main greeter.flutter.main}}
