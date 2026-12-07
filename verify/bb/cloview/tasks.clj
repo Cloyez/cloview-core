@@ -104,7 +104,8 @@
   "Flutter example apps: source folder, generated project folder, and extra test source
   folders copied into the project's test/ (cljd test only discovers namespaces inside the
   project folder). cloview-examples passes such a map to flutter-prepare! directly."
-  {"greeter" {:example "examples/greeter/flutter" :dir "target/flutter-greeter" :extra-tests []}})
+  {"greeter" {:example "examples/greeter/flutter" :dir "target/flutter-greeter"
+              :extra-tests ["modules/bridge/test"]}})
 
 (def min-flutter
   "ClojureDart 0.9.20261002 (cljd.flutter) uses AlignmentGeometry.topLeft & co., which

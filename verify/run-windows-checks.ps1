@@ -820,7 +820,7 @@ if ($SkipFlutter) {
     $FlutterVerText = $fl.flutter_version
     $flutterDir = Join-Path $RepoRoot 'target\flutter-greeter'
     Write-Section $log06 'Prepare target\flutter-greeter (copy example, absolute :local/root paths, Dart packages)'
-    $prep = Initialize-FlutterProject $log06 'examples\greeter\flutter' $flutterDir @() $fl.flutter_version
+    $prep = Initialize-FlutterProject $log06 'examples\greeter\flutter' $flutterDir @('modules\bridge\test') $fl.flutter_version
     foreach ($k in $prep.Keys) { $fl[$k] = $prep[$k] }
 
     Write-Section $log06 'clj -M:cljd compile  (Greeter app: greeter.flutter.main and the cloview.flutter UI layer)'

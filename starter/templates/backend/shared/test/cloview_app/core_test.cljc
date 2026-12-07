@@ -1,6 +1,7 @@
 (ns cloview-app.core-test
   "The app against an in-process stand-in of the backend (same wire protocol, no
-  process): runs on the JVM (bb test) and on the CLR (bb test:clr)."
+  process): runs on the JVM (bb test), on the CLR (bb test:clr) and on Dart
+  (bb test:flutter)."
   (:require [clojure.test :refer [deftest is]]
             [cloview.bridge :as bridge]
             [cloview.bridge.loopback :as loopback]

@@ -5,10 +5,10 @@
   (docs/POLYGLOT_BACKEND_ARCHITECTURE.md in the cloview-core repository).
 
   Handlers ask the backend with the :backend/call effect; the answer comes back as an
-  ordinary event. The entry points (javafx/, wpf/) install the bridge with the manifest
-  backend/backend-manifest.json. Tests use an in-process stand-in with the same contract
-  (`backend-contract`), which is also a quick way to prototype a method before writing
-  it in the backend's language."
+  ordinary event. The entry points (javafx/, wpf/, flutter/) install the bridge with the
+  manifest backend/backend-manifest.json. Tests use an in-process stand-in with the same
+  contract (`backend-contract`), which is also a quick way to prototype a method before
+  writing it in the backend's language."
   (:require [clojure.string :as str]
             [cloview.core.store :as st]))
 

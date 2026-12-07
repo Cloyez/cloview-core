@@ -128,7 +128,9 @@
                            (when-some [cancel (take-kill-check! id c)] (cancel))
                            (let [crashed? (not (contains? #{:stopping :stopped} (client/status c)))]
                              (client/closed! c info)
-                             (when crashed? (maybe-restart! id info))))
+                             ;; a start failure (:spawn, synchronous on JVM/CLR or async on Dart) is not restarted
+                             (when (and crashed? (not= :spawn (:reason info)))
+                               (maybe-restart! id info))))
                 :max-line-chars (:max_message_bytes manifest)
                 :on-too-large (fn [n] (when on-log (on-log id {:level "warn" :message (str "skipped a " n "-character line")})))})]
         (reset! t-atom t)

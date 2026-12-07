@@ -276,8 +276,10 @@ it once.
    command). Windows with an installed R 4.6.1 and ggplot2 4.0.3 passed on 2026-10-26.
 2. Add a `bb` task that assembles a portable R plus a CRAN snapshot into
    `backend/r/R` for a target.
-3. Flutter: the bridge's Dart process transport (`dart:io` `Process.start`), so the same
-   effect works on Flutter desktop.
+3. Flutter: the bridge's Dart process transport (`dart:io` `Process.start`) landed on
+   2026-12-07 (topic `bridge/cljd-process-transport`), so `:r/plot` works on Flutter
+   desktop as well (`rplot_test.cljc` runs on Dart and starts `backend.R` whenever
+   `Rscript` is on `PATH`).
 4. Optional extras: `plot/render` with `"format": "pdf"` for exports, and a `plot/data`
    method for plots that compute their own data.
 5. If a single-host app ever needs R in a hot loop, evaluate B1 (JRI on the JVM) behind

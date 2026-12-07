@@ -20,6 +20,7 @@
            ;; same as :cljd, plus the full cause chain of a compile error
            :cljd-diag {:extra-deps {cloview/cljd-diag {:local/root "../../../verify/cljd"}}
                        :main-opts ["-m" "cloview.verify.cljd-diag"]}
-           :test {:extra-paths ["test"]}}
+           :test {:extra-paths ["test"]
+                  :extra-deps {cloview/bridge {:local/root "../../../modules/bridge"}}}}
  :cljd/opts {:kind :flutter
              :main greeter.flutter.main}}

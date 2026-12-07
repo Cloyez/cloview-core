@@ -1,0 +1,32 @@
+(ns cloview-app.flutter.app-test
+  "A Flutter widget test of the app against the in-process backend stand-in
+  (bb test:flutter, together with the shared tests)."
+  (:require ["package:flutter_test/flutter_test.dart" :as ft]
+            [cljd.test :refer [deftest]]
+            [cloview.bridge :as bridge]
+            [cloview.bridge.loopback :as loopback]
+            [cloview.core.store :as st]
+            [cloview.flutter.app :as app]
+            [cloview-app.core :as core]))
+
+(def ^:private manifest
+  {:manifest_version 1 :id "engine" :protocol "cloview-bridge/1"
+   :command {:default ["unused"]} :start "on-launch"})
+
+(deftest renders-and-talks-to-backend
+  :runner (ft/testWidgets [tester])
+  (core/register!)
+  (let [^ft/WidgetTester tester tester
+        store (st/create-store {:db core/initial-db})]
+    (bridge/install! {:manifests [manifest]
+                      :transport-fn (loopback/transport-fn core/backend-contract {:name "stand-in"})
+                      :dispatch! (fn [ev] (st/dispatch! store ev))
+                      :on-status [:app/backend-status]})
+    (await (.pumpWidget tester (app/app-widget {:store store :view core/root :title "test"})))
+    (ft/expect (ft/find.text "Cloview App") ft/findsOneWidget)
+    (ft/expect (ft/find.text "backend: ready") ft/findsOneWidget)
+    (st/dispatch! store [:text/input "hello"])
+    (st/dispatch! store [:text/upper])
+    (await (.pump tester))
+    (ft/expect (ft/find.text "HELLO") ft/findsOneWidget)
+    (bridge/stop! :engine)))

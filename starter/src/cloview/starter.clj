@@ -156,8 +156,6 @@
     (when-not (some #{logic} modes) (fail "--logic must be same-host or backend"))
     (when (and backend (not (some #{backend} backend-langs)))
       (fail (str "--backend must be one of " (str/join ", " (map clojure.core/name backend-langs)))))
-    (when (and (= logic :backend) (= target :flutter))
-      (fail "--logic backend is not available with the flutter target yet (the bridge's Dart process transport is Stage 3); choose javafx or wpf"))
     (when-some [bad (seq (remove extras with))] (fail (str "unknown --with " (str/join ", " (map clojure.core/name bad)))))
     (when-not (checkout? root) (fail (str "no cloview-core checkout at " root " (pass --cloview <folder>)")))
     {:dir (str dir) :name name :title (if title (str/trim title) (default-title name)) :target target :logic logic
@@ -530,8 +528,6 @@
       (fail (str "the target must be one of " (str/join ", " (map clojure.core/name targets)))))
     (when (and enabled? (.exists (file project-dir (clojure.core/name target))))
       (fail (str (clojure.core/name target) " is already a target")))
-    (when (and (= :backend (:logic cfg)) (= target :flutter))
-      (fail "the flutter target cannot run Mode B (backend) apps yet (Stage 3)"))
     (when-not (checkout? root) (fail (str "no cloview-core checkout at " root " (cloview.edn :cloview :root)")))
     (let [files (target-files cfg target)
           ;; shared/deps-clr.edn may exist already (it is harmless to keep the user's copy)

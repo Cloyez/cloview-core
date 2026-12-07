@@ -2,14 +2,14 @@
 
 Status: **Mode B is implemented in `modules/bridge` (Stage 2-2b).**
 
-- Tested on Clojure/JVM and on ClojureCLR 1.12.6 and master, with an in-process backend
-  and with real child processes: the Java and Dart (`cmd /c dart …` on Windows, `dart …`
-  elsewhere, non-ASCII UTF-8 included) reference backends, and `backend.R`
-  (R_VISUALIZATION_INTEGRATION.md), plus descendant termination (`:kill!` reaching a
-  grandchild).
+- Tested on Clojure/JVM, on ClojureCLR 1.12.6 and master, and on ClojureDart (Flutter
+  desktop), with an in-process backend and with real child processes: the Java and Dart
+  (`cmd /c dart …` on Windows, `dart …` elsewhere, non-ASCII UTF-8 included) reference
+  backends, and `backend.R` (R_VISUALIZATION_INTEGRATION.md), plus descendant termination
+  (`:kill!` reaching a grandchild).
 - The C# reference backend builds and answers on .NET 8/10, including inside a generated
   Mode B WPF project on Windows.
-- ClojureDart has the contract but no process transport yet (§9).
+- On Android and iOS, `cloview.bridge.process/spawn` throws `{:reason :unsupported}` (§9).
 
 `bb init --logic backend` generates a Mode B app (README, "Start a project").
 
@@ -253,11 +253,13 @@ move it into the backend's language later.
 |---|---|
 | Clojure/JVM | ✅ `ProcessBuilder`; daemon reader threads; descendants killed on stop |
 | ClojureCLR | ✅ `ProcessStartInfo.ArgumentList`; UTF-8 pipes; `Kill(true)` |
-| ClojureDart | contract only: `process/spawn` throws `{:reason :unsupported}`, and calls fail with `:unsupported`. Stage 3: `dart:io` `Process.start` (Flutter desktop) |
+| ClojureDart | ✅ `dart:io` `Process.start` on desktop (queued pre-start writes, raw UTF-8 `stdin`, bounded-memory `stdout` scanner, `taskkill /F /T` / `pkill -KILL -P` tree termination); throws `{:reason :unsupported}` on Android and iOS |
 
 Stage 3 items:
 
-1. The Dart process transport, then R plots and the Dart reference backend on Flutter.
+1. The Dart process transport, R plots and the Dart reference backend on Flutter desktop.
+   Done on 2026-12-07 (topic `bridge/cljd-process-transport`, decision 105), including
+   `bb init` and `bb target:add` support for `--target flutter --logic backend`.
 2. A run on real Windows of `process_test`, `rplot_test` and a generated Mode B app, and
    confirming that `Kill(true)` reaches grandchildren there. Done: `rplot_test` on
    `windows-2025` since 2026-10-26; generated C# and Dart Mode B projects,
