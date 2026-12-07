@@ -18,7 +18,8 @@ SUMMARY = HERE / "ci_summary.py"
 
 
 def run(*args, cwd=None):
-    return subprocess.run([sys.executable, "-I", *map(str, args)], capture_output=True, text=True, cwd=cwd)
+    return subprocess.run([sys.executable, "-I", *map(str, args)], capture_output=True,
+                          text=True, encoding="utf-8", cwd=cwd)
 
 
 class ResultTool(unittest.TestCase):

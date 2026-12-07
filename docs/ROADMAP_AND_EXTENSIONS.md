@@ -10,10 +10,10 @@ it is documented so the V1 design does not block it, not because V1 needs it.
 |---|---|---|---|
 | Canonical views, store, reconcile | ✅ tested on Linux and Windows | ✅ tested on Windows (real WPF), and on Linux with stand-ins that are not shipped | ✅ Greeter widget tests passed on Windows (Flutter 3.47.8, 2026-10-25) |
 | Fitness example (now in [cloview-examples](https://github.com/echojustus/cloview-examples)) | ✅ 37/37 oracles + GUI smoke | ✅ 37/37 oracles + GUI smoke | ✅ 47 Dart tests + 37/37 oracles on Windows (2026-10-25) |
-| `modules/bridge` (Mode B backends) | ✅ incl. real Java and R child processes, on Linux and on Windows | ✅ same, on ClojureCLR 1.12.6 and master, and in the real WPF host on Windows | contract only: the process transport is Stage 3 |
+| `modules/bridge` (Mode B backends) | ✅ incl. real Java, Dart and R child processes and descendant termination, on Linux and on Windows | ✅ same, on ClojureCLR 1.12.6 and master, and in the real WPF host on Windows | contract only: the process transport is Stage 3 |
 | `cloview.bridge.rplot` (R plots) | ✅ with real R 4.3.3 (Linux) and R 4.6.1 (Windows) | ✅ with real R 4.3.3 (Linux) and R 4.6.1 (Windows, in the real WPF host) | Stage 3, with the process transport |
 | `modules/licensing` | ✅ Linux and Windows | ✅ Linux and Windows (real host) | `install!` refuses: the crypto is Stage 3 |
-| `bb init` project initializer (README, "Start a project") | ✅ generated projects tested (tests in a child JVM, entry points load against cljfx); the initializer's own tests pass on Windows | ⚠️ generated entry points run on ClojureCLR against WPF stand-ins, which exist only in the build sandbox and are not shipped (STAGE_2_2_DECISIONS.md item 39); a real `bb init` → `bb dev` on Windows is still to do | generated and checked statically; the ClojureDart compile of a generated project awaits a Windows run |
+| `bb init` project initializer (README, "Start a project") | ✅ generated projects tested (tests in a child JVM, entry points load against cljfx; Mode A, Mode B Dart and `bb target:add javafx` verified on Windows, 2026-12-07) | ✅ generated projects tested in the real WPF host on Windows (2026-12-07: shared tests, off-screen smoke, C# Mode B backend build and host tests, `bb target:add javafx`), and on Linux with stand-ins (STAGE_2_2_DECISIONS.md item 39) | ✅ generated project compiled and passed its Flutter widget tests on Windows (Flutter 3.47.8, 2026-12-07), and checked statically |
 
 Version baseline to keep in mind:
 
@@ -43,10 +43,14 @@ details.
    since 2026-11-01, and its `ci.yml` has the same two parts required (topic
    `ci/first-runs-recorded`): nothing of this item is left.
 1. **The Windows checks the harness does not cover yet** (WINDOWS_VERIFICATION_REPORT.md
-   §8.5): `bb init` → `bb test` / `bb test:clr` / `bb dev` for each target, the Dart
-   reference backend, and visual checks; R with `jsonlite` is covered since 2026-10-26
-   (windows-harness). The Stage 2-2b run itself passed every step. Tickets for them are
-   ready in `ops/jobs/` (DEVELOPMENT_WORKFLOW.md §8).
+   §8.5): R with `jsonlite` is covered since 2026-10-26 (`windows-harness`); generated
+   projects from `bb init` across all three targets, Mode B (C# and Dart) and
+   `bb target:add` passed on Windows on 2026-12-07 (retired ticket
+   `20261026-bb-init-windows`), and the Dart reference backend (`cmd /c dart …`,
+   non-ASCII UTF-8 included) and descendant termination are covered by
+   `cloview.bridge.process-test` on the JVM and the CLR (topic
+   `verify/bb-init-and-dart-backend`). Left: the owner's visual check of the running
+   apps (`ops/jobs/20261026-visual-check.md`, DEVELOPMENT_WORKFLOW.md §8).
 2. **ClojureDart process transport** (`dart:io` `Process.start`) for
    `cloview.bridge.process`. Then the bridge, R plots and the Dart reference backend
    work on Flutter desktop (POLYGLOT_BACKEND_ARCHITECTURE.md §9).

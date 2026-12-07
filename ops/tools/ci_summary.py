@@ -130,5 +130,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(encoding="utf-8")   # redirected on Windows, stdout is cp1252: no arrows
+    sys.stdout.reconfigure(encoding="utf-8")   # redirected on Windows, stdout/stderr are non-UTF-8
+    sys.stderr.reconfigure(encoding="utf-8")
     sys.exit(main(sys.argv))

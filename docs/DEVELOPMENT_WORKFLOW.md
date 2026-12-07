@@ -220,8 +220,10 @@ For Claude Code, delivering fixes as files (DELIVERY_DESIGN.md):
 
 For the operator (tickets in `ops/jobs/`):
 
-- `20261026-bb-init-windows`: generate a project for each target, then run its own
-  `bb test`, `bb test:clr` and a timed `bb dev` start.
+- `20261026-bb-init-windows`: generate a project for each target, plus a C# Mode B
+  project and `bb target:add`, and run their tests and WPF smoke on Windows. Done on
+  2026-12-07 (all 14 steps green on Windows 11 with JDK 11, .NET 10 and Flutter 3.47.8;
+  ticket retired).
 
 For the owner:
 
