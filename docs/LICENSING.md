@@ -1,9 +1,9 @@
 # Licensing: feature unlock and metered trials (`modules/licensing`)
 
-Status: **initial module, Stage 2-2b.** It runs on Clojure/JVM and ClojureCLR. The
-`licensing` suite (21 portable tests with 239 assertions, plus one JVM-only DER test)
-passes on ClojureCLR 1.12.6, ClojureCLR master and the JVM, and the seller's key tool has
-its own JVM test. ClojureDart support is a Stage 3 task (§11).
+Status: **runs on Clojure/JVM, ClojureCLR and ClojureDart.** The `licensing` suite (21
+portable tests with 241 assertions, plus one JVM-only DER test) passes on Clojure/JVM,
+ClojureCLR 1.12.6 / master and ClojureDart (Flutter 3.47.8), and the seller's key tool has
+its own JVM test (§11).
 
 `cloview.licensing` lets a small app ship one binary with a free tier, a metered trial
 of paid features, and offline licence keys that unlock them. There is no server, no
@@ -178,13 +178,15 @@ app update with the right key list brings it back. Only activating another key o
 
 ## 4. Cryptography
 
-`cloview.licensing.crypto` uses only what each runtime ships:
+`cloview.licensing.crypto` uses built-in platform libraries on the JVM and .NET, and two
+pure-Dart packages on ClojureDart (`crypto` and `pointycastle`, added automatically by
+`bb init --with licensing`):
 
 | | Clojure/JVM | ClojureCLR | ClojureDart |
 |---|---|---|---|
-| SHA-256, HMAC-SHA256 | `MessageDigest`, `Mac` | `SHA256`, `HMACSHA256` | Stage 3 (`package:crypto`) |
-| ES256 verify/sign | `SHA256withECDSA`, DER ↔ P1363 conversion in the namespace | `ECDsa` with `ECParameters`, P1363 native | Stage 3 (`package:pointycastle`) |
-| base64url, UTF-8 | `java.util.Base64`, `StandardCharsets` | `Convert` + alphabet swap, `Encoding.UTF8` | Stage 3 (`dart:convert`) |
+| SHA-256, HMAC-SHA256 | `MessageDigest`, `Mac` | `SHA256`, `HMACSHA256` | `package:crypto` (`sha256`, `Hmac`) |
+| ES256 verify/sign | `SHA256withECDSA`, DER ↔ P1363 conversion in the namespace | `ECDsa` with `ECParameters`, P1363 native | `package:pointycastle` (`ECDSASigner` on `secp256r1` + curve check, `FortunaRandom` seeded from `Random.secure`) |
+| base64url, UTF-8 | `java.util.Base64`, `StandardCharsets` | `Convert` + alphabet swap, `Encoding.UTF8` | `dart:convert` (`base64Url`, `utf8`) |
 
 Key formats are the same on every host:
 
@@ -192,8 +194,8 @@ Key formats are the same on every host:
 - private key: 32 bytes, the scalar;
 - signature: 64 bytes, `r‖s`.
 
-A key signed on the JVM verifies on ClojureCLR and the reverse; both directions are
-fixed vectors in the test suite.
+A key signed on the JVM verifies on ClojureCLR and ClojureDart, and the reverse; both the
+JVM- and CLR-signed keys are fixed vectors in the test suite.
 
 **Why ES256 rather than Ed25519.** Ed25519 keys and signatures are smaller and simpler,
 but neither desktop runtime gives it to us for free:
@@ -231,7 +233,10 @@ device-code = "D1-" + first 64 bits of HMAC-SHA256("cloview-device:" + product, 
 ```
 
 The machine id is read once in `install!`; only the derived code goes into the db and
-the dialog. Sources:
+the dialog. All three runtimes (Clojure/JVM, ClojureCLR and ClojureDart desktop via
+`dart:io`) read the same desktop OS sources, so the same machine produces the same
+`"D1-…"` code on every desktop target; on Android and iOS `machine-id` returns `nil`
+until platform-channel vendor IDs land (§12 item 2). Sources:
 
 | OS | Source | Notes |
 |---|---|---|
@@ -406,12 +411,13 @@ clojure -M:license device-code --product wmark           # this machine's code
 
 | | Clojure/JVM | ClojureCLR 1.12.6 / master | ClojureDart |
 |---|---|---|---|
-| Tokens, trials, device codes, gate, dialog | ✅ tested | ✅ tested | `install!` throws `{:reason :unsupported}` |
+| Tokens, trials, device codes, gate, dialog | ✅ tested | ✅ tested | ✅ tested (desktop device IDs; `nil` on Android/iOS) |
 | Key tool (`tool/`) | ✅ tested | — (JVM tool) | — |
 
 Tests: `clj -M:test licensing licensing-tool` (JVM). On ClojureCLR the `licensing` suite
 runs with the other portable suites (`CloViewHost --run-tests`, and
-`verify/run-windows-checks.ps1` step 04). What the suite covers:
+`verify/run-windows-checks.ps1` step 04); on ClojureDart it runs under `bb test:flutter`
+(`verify/run-windows-checks.ps1` step 06). What the suite covers:
 
 - SHA-256 and HMAC against FIPS/RFC 4231 vectors;
 - base64url;
@@ -437,8 +443,9 @@ runs with the other portable suites (`CloViewHost --run-tests`, and
 ## 12. Stage 3 work
 
 1. **ClojureDart crypto**: SHA-256/HMAC via `package:crypto`, ES256 via pointycastle,
-   base64url via `dart:convert`. Run the same test vectors, then lift the `install!`
-   guard.
+   base64url via `dart:convert`, plus desktop `device/machine-id` via `dart:io`. Done on
+   2026-12-07 (topic `licensing/cljd-crypto`, decision 106): all 21 portable tests pass
+   on Dart/Flutter 3.47.8 and the `install!` guard is lifted.
 2. **Mobile device ids** via platform channels: identifierForVendor and ANDROID_ID, never
    hardware ids.
 3. **`:revoked`** licence-id sets, and an optional `:on-check` hook for apps that do

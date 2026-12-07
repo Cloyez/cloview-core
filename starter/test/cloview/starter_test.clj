@@ -89,7 +89,8 @@
    {:target :javafx :logic :backend :backend :java}
    {:target :wpf :logic :backend :backend :csharp}
    {:target :flutter :logic :backend :backend :dart}
-   {:target :javafx :logic :backend :backend :dart :with ["licensing"]}])
+   {:target :javafx :logic :backend :backend :dart :with ["licensing"]}
+   {:target :flutter :logic :same-host :with ["licensing"]}])
 
 (deftest every-target-and-mode
   (doseq [{:keys [target logic backend with] :as combo} combos]

@@ -13,18 +13,32 @@
              Sysprep /generalize, copied by images cloned without it)
     macOS    IOPlatformUUID (ioreg)
     Linux    /etc/machine-id, else /var/lib/dbus/machine-id
-  Implemented on Clojure/JVM and ClojureCLR; nil on ClojureDart for now (Stage 3:
-  Android/iOS need vendor-scoped ids from platform channels, never hardware ids)."
+  Implemented on Clojure/JVM, ClojureCLR and ClojureDart desktop; nil on Android and iOS
+  (vendor-scoped ids need platform channels, never hardware ids)."
   (:require [clojure.string :as str]
             [cloview.core.text :as text]
-            [cloview.licensing.crypto :as crypto]))
+            [cloview.licensing.crypto :as crypto]
+            #?(:cljd ["dart:io" :as io])))
 
 (defn- clean [s]
   (when (string? s)
     (let [t (str/trim s)]
       (when-not (str/blank? t) t))))
 
-#?(:cljd nil
+#?(:cljd
+   (do
+     (defn- run [cmd]
+       (try
+         (let [res (io/Process.runSync (str (first cmd)) (mapv str (rest cmd)))]
+           (when (zero? (.-exitCode res))
+             (str (.-stdout res))))
+         (catch Object _ nil)))
+
+     (defn- read-file [path]
+       (let [f (io/File (str path))]
+         (when (.existsSync f)
+           (try (.readAsStringSync f)
+                (catch Object _ nil))))))
    :clj
    (do
      (defn- run [cmd]
@@ -61,24 +75,27 @@
   "This machine's id, or nil when it cannot be read (then device-bound keys cannot be
   activated; unbound keys and trials still work)."
   []
-  #?(:cljd nil
-     :default
-     (let [os (text/ascii-lower (str #?(:clj (System/getProperty "os.name")
-                                        ;; Environment.OSVersion says "Unix" on Linux and macOS
-                                        :cljr (cond (System.OperatingSystem/IsWindows) "windows"
-                                                    (System.OperatingSystem/IsMacOS) "macos"
-                                                    :else "linux"))))]
-       (cond
-         (str/includes? os "win")
-         ;; reg.exe on both runtimes: no registry assembly to load on ClojureCLR, and
-         ;; /reg:64 reads the 64-bit view from a 32-bit process too
-         (some->> (run ["reg" "query" "HKLM\\SOFTWARE\\Microsoft\\Cryptography" "/v" "MachineGuid" "/reg:64"])
-                  (re-find #"MachineGuid\s+REG_SZ\s+(\S+)") second clean)
-         (or (str/includes? os "mac") (str/includes? os "darwin"))
-         (some->> (run ["ioreg" "-rd1" "-c" "IOPlatformExpertDevice"])
-                  (re-find #"\"IOPlatformUUID\"\s*=\s*\"([^\"]+)\"") second clean)
-         :else
-         (or (clean (read-file "/etc/machine-id")) (clean (read-file "/var/lib/dbus/machine-id")))))))
+  (let [os (text/ascii-lower (str #?(:cljd io/Platform.operatingSystem
+                                     :clj (System/getProperty "os.name")
+                                     ;; Environment.OSVersion says "Unix" on Linux and macOS
+                                     :cljr (cond (System.OperatingSystem/IsWindows) "windows"
+                                                 (System.OperatingSystem/IsMacOS) "macos"
+                                                 (System.OperatingSystem/IsAndroid) "android"
+                                                 (System.OperatingSystem/IsIOS) "ios"
+                                                 :else "linux"))))]
+    (cond
+      (or (str/includes? os "android") (str/includes? os "ios"))
+      nil
+      (str/includes? os "win")
+      ;; reg.exe on every runtime: no registry assembly to load on ClojureCLR, and
+      ;; /reg:64 reads the 64-bit view from a 32-bit process too
+      (some->> (run ["reg" "query" "HKLM\\SOFTWARE\\Microsoft\\Cryptography" "/v" "MachineGuid" "/reg:64"])
+               (re-find #"MachineGuid\s+REG_SZ\s+(\S+)") second clean)
+      (or (str/includes? os "mac") (str/includes? os "darwin"))
+      (some->> (run ["ioreg" "-rd1" "-c" "IOPlatformExpertDevice"])
+               (re-find #"\"IOPlatformUUID\"\s*=\s*\"([^\"]+)\"") second clean)
+      :else
+      (or (clean (read-file "/etc/machine-id")) (clean (read-file "/var/lib/dbus/machine-id"))))))
 
 (defn device-code
   "The device code of `machine-id` for `product` (\"D1-4F2A-9C11-77B0-1E3D\"), or nil."

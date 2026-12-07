@@ -12,7 +12,7 @@ it is documented so the V1 design does not block it, not because V1 needs it.
 | Fitness example (now in [cloview-examples](https://github.com/echojustus/cloview-examples)) | ✅ 37/37 oracles + GUI smoke | ✅ 37/37 oracles + GUI smoke | ✅ 47 Dart tests + 37/37 oracles on Windows (2026-10-25) |
 | `modules/bridge` (Mode B backends) | ✅ incl. real Java, Dart and R child processes and descendant termination, on Linux and on Windows | ✅ same, on ClojureCLR 1.12.6 and master, and in the real WPF host on Windows | ✅ desktop (`dart:io` `Process.start`): real Java and Dart child processes, UTF-8 round-trip, oversize line skipping and descendant termination verified on Windows (Flutter 3.47.8, 2026-12-07); mobile throws `:unsupported` |
 | `cloview.bridge.rplot` (R plots) | ✅ with real R 4.3.3 (Linux) and R 4.6.1 (Windows) | ✅ with real R 4.3.3 (Linux) and R 4.6.1 (Windows, in the real WPF host) | ✅ effect, coalescing, `:ui/image` file rendering and process transport ready on Flutter desktop (`rplot-test` passes on Dart; real-R runs whenever `Rscript` is on `PATH`) |
-| `modules/licensing` | ✅ Linux and Windows | ✅ Linux and Windows (real host) | `install!` refuses: the crypto is Stage 3 |
+| `modules/licensing` | ✅ Linux and Windows | ✅ Linux and Windows (real host) | ✅ crypto (`package:crypto` + `pointycastle`), tokens, trials, gate, dialog and desktop device codes verified on Windows (Flutter 3.47.8, 2026-12-07); mobile `machine-id` is `nil` until platform-channel IDs land |
 | `bb init` project initializer (README, "Start a project") | ✅ generated projects tested (tests in a child JVM, entry points load against cljfx; Mode A, Mode B Dart and `bb target:add javafx` verified on Windows, 2026-12-07) | ✅ generated projects tested in the real WPF host on Windows (2026-12-07: shared tests, off-screen smoke, C# Mode B backend build and host tests, `bb target:add javafx`), and on Linux with stand-ins (STAGE_2_2_DECISIONS.md item 39) | ✅ generated project compiled and passed its Flutter widget tests on Windows (Flutter 3.47.8, 2026-12-07), and checked statically |
 
 Version baseline to keep in mind:
@@ -58,7 +58,11 @@ details.
    `bridge-test`, `process-test` (with real Java and Dart child processes) and
    `rplot-test` run under `bb test:flutter`.
 3. **ClojureDart licensing crypto** (`package:crypto` + pointycastle), run against the
-   same test vectors (LICENSING.md §12).
+   same test vectors (LICENSING.md §12). Done on 2026-12-07 (topic
+   `licensing/cljd-crypto`, decision 106): `cloview.licensing.crypto`, desktop
+   `device/machine-id` and `licensing/install!` run on ClojureDart, `bb init --with
+   licensing` wires `crypto` and `pointycastle` on Flutter, and `licensing-test` passes
+   under `bb test:flutter`.
 4. **Distribution of the modules** (open questions 8 and 11). Today generated apps use
    `:local/root` paths to a checkout, recorded in `cloview.edn` under `:cloview {:root …}`
    (STAGE_2_2_DECISIONS.md item 51). Git dependencies with `:deps/root`, and later

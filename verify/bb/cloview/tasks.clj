@@ -105,7 +105,7 @@
   folders copied into the project's test/ (cljd test only discovers namespaces inside the
   project folder). cloview-examples passes such a map to flutter-prepare! directly."
   {"greeter" {:example "examples/greeter/flutter" :dir "target/flutter-greeter"
-              :extra-tests ["modules/bridge/test"]}})
+              :extra-tests ["modules/bridge/test" "modules/licensing/test"]}})
 
 (def min-flutter
   "ClojureDart 0.9.20261002 (cljd.flutter) uses AlignmentGeometry.topLeft & co., which
@@ -113,8 +113,8 @@
   [3 35 0])
 
 (def dart-packages
-  "Dart packages of the cloview.fx.* :cljd branches (http, storage, file effects)."
-  ["http" "shared_preferences" "path_provider"])
+  "Dart packages of the cloview.fx.* and cloview.licensing.* :cljd branches."
+  ["http" "shared_preferences" "path_provider" "crypto" "pointycastle"])
 
 (defn flutter-version
   "[major minor patch] of the flutter on PATH, or nil."

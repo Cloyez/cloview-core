@@ -37,8 +37,8 @@
   Store (non-game PC apps may use a secure third-party purchase API; keys sold through
   your own shop fit that, on our reading). See docs/LICENSING.md §8.
 
-  Runs on Clojure/JVM and ClojureCLR. ClojureDart: install! throws {:reason
-  :unsupported} until the Dart crypto lands (Stage 3, cloview.licensing.crypto)."
+  Runs on Clojure/JVM, ClojureCLR and ClojureDart (on Dart, add the `crypto` and
+  `pointycastle` packages; `bb init --with licensing` adds them automatically)."
   (:require [cloview.core.store :as st]
             [cloview.core.tree :as t]
             [cloview.fx.timer :as timer]
@@ -294,15 +294,12 @@
     :machine-id    override (tests); default: cloview.licensing.device/machine-id
   Reads the machine id once (host I/O) and keeps only the derived device code in the db."
   [{:keys [product public-keys trial-secret] :as opts}]
-  #?(:cljd (throw (ex-info "cloview.licensing is not available on ClojureDart yet (Stage 3)"
-                           {:reason :unsupported}))
-     :default
-     (let [mid (if (contains? opts :machine-id) (:machine-id opts) (device/machine-id))]
-       (reset! cfg {:product product
-                    :public-keys public-keys
-                    :trial-secret (or trial-secret (str "cloview-trial:" product))
-                    :machine-id mid
-                    :device-code (device/device-code product mid)})
-       (st/register-handlers! handlers)
-       (t/reg-component! :cloview/license-modal (fn [props _children] (ui/license-modal-node props)))
-       :installed)))
+  (let [mid (if (contains? opts :machine-id) (:machine-id opts) (device/machine-id))]
+    (reset! cfg {:product product
+                 :public-keys public-keys
+                 :trial-secret (or trial-secret (str "cloview-trial:" product))
+                 :machine-id mid
+                 :device-code (device/device-code product mid)})
+    (st/register-handlers! handlers)
+    (t/reg-component! :cloview/license-modal (fn [props _children] (ui/license-modal-node props)))
+    :installed))
