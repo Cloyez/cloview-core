@@ -25,15 +25,22 @@
 ;;     type (Point, Rect, Size, Thickness, ...). ClojureCLR treats every value type as a
 ;;     primitive and rejects it ("Can't type hint a local with a primitive initializer"),
 ;;     so the namespace fails to load; leave the local unhinted (the type is inferred);
-;;   - ClojureDart host pass: in .cljc files under modules/ and examples/ (and every .cljc
-;;     file of an --app tree), a reader
+;;   - ClojureDart opt-in scope (docs/FLUTTER_TARGET.md): ClojureDart checks (:cljd,
+;;     cljd-host-pass, cljd-coverage) run on the frozen V1 cloview-core modules (core, fx,
+;;     flutter, bridge, licensing), starter/templates, verify/cljd/src, any core example
+;;     under examples/<name>/ that has a flutter/ folder (examples/greeter), and any
+;;     application <app>/ in an --app tree that has an <app>/flutter/ folder. Desktop-only
+;;     apps without <app>/flutter/ (and future desktop-only modules outside
+;;     frozen-cljd-modules) are checked on :clj and :cljr without ClojureDart restrictions.
+;;   - ClojureDart host pass: in .cljc files within the ClojureDart scope above, a reader
 ;;     conditional with a :clj branch must list :cljd BEFORE it. ClojureDart's first pass
 ;;     reads .cljc with the features #{:cljd :cljd/clj-host :clj}, so a :clj branch that
 ;;     comes first is selected there; at top level that breaks the build (e.g. a def
 ;;     hinted with a JVM type: "Can't resolve type ..."). Top-level conditionals need a
 ;;     :cljd branch even when it is just `:cljd nil`.
-;;   - ClojureDart coverage (`cljd-coverage`): in the code ClojureDart compiles (portable
-;;     module sources, shared app sources and tests, Flutter entry points), every symbol
+;;   - ClojureDart coverage (`cljd-coverage`): in the code ClojureDart compiles within the
+;;     ClojureDart scope above (portable module sources, shared app sources and tests,
+;;     Flutter entry points), every symbol
 ;;     must be defined by the pinned ClojureDart (verify/cljd/cljd-publics.edn of the core), by the
 ;;     file itself or by a local binding. The Stage 2-2 Windows run stopped on
 ;;     `with-redefs`, which ClojureDart does not have; this rule reports that kind of
@@ -55,7 +62,15 @@
 
 (def core-roots
   "Source folders of cloview-core, relative to its root."
-  ["modules" "examples" "starter" "verify/src" "verify/cljd/src"])
+  ["modules" "examples" "starter" "verify/src" "verify/test" "verify/cljd/src"])
+
+(def frozen-cljd-modules
+  "Frozen V1 cloview-core modules compiled or reachable under ClojureDart
+  (docs/FLUTTER_TARGET.md). Future desktop-only modules outside this set are checked on
+  :clj and :cljr without ClojureDart restrictions."
+  #{"core" "fx" "flutter" "bridge" "licensing"})
+
+(defonce ^:dynamic *invoke-main?* true)
 
 (def ^:dynamic *config*
   "{:core <cloview-core root> :apps [<app tree> ...]}: set by -main from the arguments."
@@ -84,15 +99,55 @@
   (let [core (:core *config*)]
     (if (= "." core) (io/file sub) (io/file core sub))))
 
+(defn- first-segment [^String rel]
+  (let [i (.indexOf rel "/")]
+    (if (pos? i) (subs rel 0 i) rel)))
+
+(defn app-has-flutter?
+  "True when the top-level `<app>` folder of `rel` inside `app-root` contains a
+  `flutter/` directory. Apps without `<app>/flutter/` target JVM/CLR desktop only and
+  are exempt from ClojureDart static checks."
+  [app-root rel]
+  (let [app-name (first-segment rel)]
+    (and (not (str/blank? app-name))
+         (.isDirectory (io/file app-root app-name "flutter")))))
+
+(defn core-cljd-entry?
+  "True when a cloview-core relative path `rel` belongs to the frozen ClojureDart scope:
+  `frozen-cljd-modules`, `examples/<name>` when `examples/<name>/flutter/` exists,
+  `starter/templates/`, or `verify/cljd/src/`."
+  [core-root rel]
+  (cond
+    (str/starts-with? rel "modules/")
+    (contains? frozen-cljd-modules (second (str/split rel #"/" 3)))
+
+    (str/starts-with? rel "examples/")
+    (let [example (second (str/split rel #"/" 3))]
+      (and (not (str/blank? example))
+           (.isDirectory (io/file core-root "examples" example "flutter"))))
+
+    (str/starts-with? rel "starter/templates/") true
+    (str/starts-with? rel "verify/cljd/src/") true
+    :else false))
+
 (defn source-entries
   "Every source file visible to `platform`: the core's (:app? false, :rel relative to the
-  core root) and the --app trees' (:app? true, :rel relative to the app tree)."
+  core root) and the --app trees' (:app? true, :rel relative to the app tree). For :cljd,
+  only frozen ClojureDart core entries and --app entries whose `<app>/flutter/` directory
+  exists are included."
   [platform]
   (let [{:keys [core apps]} *config*
-        visible? (fn [{:keys [file]}] (contains? (platform-exts platform) (ext file)))]
+        visible? (fn [{:keys [file]}] (contains? (platform-exts platform) (ext file)))
+        cljd? (= platform :cljd)]
     (concat
-     (for [r core-roots e (tree-files core (core-dir r)) :when (visible? e)] (assoc e :app? false))
-     (for [a apps e (tree-files a a) :when (visible? e)] (assoc e :app? true)))))
+     (for [r core-roots
+           e (tree-files core (core-dir r))
+           :when (and (visible? e) (or (not cljd?) (core-cljd-entry? core (:rel e))))]
+       (assoc e :app? false :root core))
+     (for [a apps
+           e (tree-files a a)
+           :when (and (visible? e) (or (not cljd?) (app-has-flutter? a (:rel e))))]
+       (assoc e :app? true :root a)))))
 
 (defn source-files [platform]
   (map :file (source-entries platform)))
@@ -282,9 +337,13 @@
         cljc? (fn [{:keys [file]}] (= "cljc" (ext file)))
         files (map :file
                    (if (seq apps)
-                     (for [a apps e (tree-files a a) :when (cljc? e)] e)
+                     (for [a apps
+                           e (tree-files a a)
+                           :when (and (cljc? e) (app-has-flutter? a (:rel e)))]
+                       e)
                      (for [r ["modules" "examples" "starter/templates"]
-                           e (tree-files core (core-dir r)) :when (cljc? e)]
+                           e (tree-files core (core-dir r))
+                           :when (and (cljc? e) (core-cljd-entry? core (:rel e)))]
                        e)))
         problems (atom [])]
     (doseq [f files]
@@ -314,17 +373,22 @@
 (defn- cljd-publics-file [] (io/file (:core *config*) "verify" "cljd" "cljd-publics.edn"))
 
 (defn- dart-compiled?
-  "Files ClojureDart compiles: portable module sources, shared app sources and tests
-  (the harness copies an example's shared/test into its Flutter project), Flutter entry
-  points and tests, and the app templates of the project initializer. For an --app tree
-  (`app?`), `rel` is relative to the tree: <app>/shared/src, <app>/shared/test, <app>/flutter."
-  [rel app?]
+  "Files ClojureDart compiles: frozen portable module sources, shared app sources and tests
+  of apps that include a `flutter/` folder (the harness copies an example's shared/test
+  into its Flutter project), Flutter entry points and tests, and the app templates of the
+  project initializer. For an --app tree (`app?`), `rel` is relative to `root`:
+  <app>/shared/src, <app>/shared/test, <app>/flutter."
+  [rel app? root]
   (if app?
-    (re-find #"^[^/]+/(shared/src|shared/test|flutter)/" rel)
-    (or (re-find #"^modules/(core|fx|flutter|bridge|licensing)/src/" rel)
-        (re-find #"^modules/(bridge|licensing)/test/" rel)
-        (re-find #"^examples/[^/]+/(shared/src|shared/test|flutter)/" rel)
-        (re-find #"^starter/templates/[^/]+/(shared/src|shared/test|flutter)/" rel))))
+    (and (app-has-flutter? root rel)
+         (boolean (re-find #"^[^/]+/(shared/src|shared/test|flutter)/" rel)))
+    (and (core-cljd-entry? root rel)
+         (boolean
+          (or (let [[seg0 seg1 seg2] (str/split rel #"/" 4)]
+                (and (= "modules" seg0) (contains? frozen-cljd-modules seg1) (= "src" seg2)))
+              (re-find #"^modules/(bridge|licensing)/test/" rel)
+              (re-find #"^examples/[^/]+/(shared/src|shared/test|flutter)/" rel)
+              (re-find #"^starter/templates/[^/]+/(shared/src|shared/test|flutter)/" rel))))))
 
 (def ^:private cljd-specials
   ;; cljd.compiler special forms (emit dispatch) and macros it expands itself
@@ -431,9 +495,9 @@
                         (some-> (get namespaces n) set)))
         core (into (set (map symbol (get namespaces "cljd.core"))) cljd-specials)
         apps? (boolean (seq (:apps *config*)))
-        files (for [{:keys [file rel app?]} (source-entries :cljd)
+        files (for [{:keys [file rel app? root]} (source-entries :cljd)
                     ;; with --app, only the app's files (the core is checked in its repository)
-                    :when (and (= app? apps?) (dart-compiled? rel app?))]
+                    :when (and (= app? apps?) (dart-compiled? rel app? root))]
                 file)
         problems (atom [])]
     (doseq [f files]
@@ -527,6 +591,17 @@
                            " (usage: static_check.clj [--core DIR] [--app DIR]...)")})
       cfg)))
 
+(defn run-checks
+  "Run all static checks for `cfg` ({:core <dir> :apps [<dir> ...]}), returning
+  {:results <sorted-map of pass -> {:files N :problems [...]}> :problems [...]}."
+  [cfg]
+  (binding [*config* cfg]
+    (let [results (assoc (into (sorted-map) (map (fn [p] [p (check-platform p)]) [:clj :cljr :cljd]))
+                         :cljd-host-pass (check-cljd-host-pass)
+                         :cljd-coverage (check-cljd-coverage))
+          problems (vec (mapcat :problems (vals results)))]
+      {:results results :problems problems})))
+
 (defn -main [& args]
   (let [cfg (parse-args args)
         missing (remove #(.isDirectory (io/file %)) (cons (:core cfg) (:apps cfg)))]
@@ -535,18 +610,15 @@
       (seq missing) (do (println "no such folder:" (str/join ", " missing)) (System/exit 2))
       (not (.isFile (io/file (:core cfg) "modules" "core" "src" "cloview" "core" "store.cljc")))
       (do (println "not a cloview-core checkout:" (:core cfg) "(pass --core DIR)") (System/exit 2)))
-    (binding [*config* cfg]
-      (let [results (assoc (into (sorted-map) (map (fn [p] [p (check-platform p)]) [:clj :cljr :cljd]))
-                           :cljd-host-pass (check-cljd-host-pass)
-                           :cljd-coverage (check-cljd-coverage))
-            problems (mapcat :problems (vals results))]
-        (when (seq (:apps cfg))
-          (println (str "app trees " (str/join ", " (:apps cfg)) " against cloview-core at " (:core cfg)
-                        " (core files are read for the index only)")))
-        (doseq [[p {:keys [files problems]}] results]
-          (println (format "%-14s %3d files  %s" (name p) files
-                           (if (seq problems) (str (count problems) " problem(s)") "OK"))))
-        (doseq [pr problems] (println "  -" pr))
-        (System/exit (if (seq problems) 1 0))))))
+    (let [{:keys [results problems]} (run-checks cfg)]
+      (when (seq (:apps cfg))
+        (println (str "app trees " (str/join ", " (:apps cfg)) " against cloview-core at " (:core cfg)
+                      " (core files are read for the index only)")))
+      (doseq [[p {:keys [files problems]}] results]
+        (println (format "%-14s %3d files  %s" (name p) files
+                         (if (seq problems) (str (count problems) " problem(s)") "OK"))))
+      (doseq [pr problems] (println "  -" pr))
+      (System/exit (if (seq problems) 1 0)))))
 
-(apply -main *command-line-args*)
+(when *invoke-main?*
+  (apply -main *command-line-args*))

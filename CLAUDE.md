@@ -1,14 +1,17 @@
 # cloview-core: notes for Claude Code
 
-One declarative `.cljc` UI rendered natively by cljfx/JavaFX (JVM), WPF (ClojureCLR) and
-Flutter (ClojureDart). Start with `README.md` ("Working in this repository") and
-`docs/ARCHITECTURE.md`. Decisions are recorded with alternatives in
-`docs/STAGE_2_2_DECISIONS.md`; open work is in `docs/ROADMAP_AND_EXTENSIONS.md`.
+One declarative `.cljc` UI rendered natively on desktop by cljfx/JavaFX (Clojure/JVM) and
+WPF (ClojureCLR), with Flutter (ClojureDart) preserved on `main` as an opt-in,
+feature-frozen V1 baseline (`docs/FLUTTER_TARGET.md`, decision 108). Start with
+`README.md` ("Working in this repository") and `docs/ARCHITECTURE.md`. Decisions are
+recorded with alternatives in `docs/STAGE_2_2_DECISIONS.md`; active Stage 3+ priorities
+are in `docs/ROADMAP_AND_EXTENSIONS.md`.
 
-The example apps (the fitness app and its frozen benchmark) live in **cloview-examples**,
-usually cloned next to this checkout (`../cloview-examples`). It uses these modules, this
-repository's `verify/static_check.clj` (`--core`/`--app`) and `verify/bb/cloview/tasks.clj`
-(see that namespace's docstring); keep those interfaces stable.
+The reference apps (`apps/fitness` with its frozen benchmark, `apps/quant`, and upcoming
+desktop examples) live in **cloview-examples**, usually cloned next to this checkout
+(`../cloview-examples`). It uses these modules, this repository's `verify/static_check.clj`
+(`--core`/`--app`) and `verify/bb/cloview/tasks.clj` (see that namespace's docstring);
+keep those interfaces stable.
 
 ## Collaboration contract
 
@@ -44,19 +47,25 @@ clojure -M:test            # JVM unit tests (all suites); R tests skip without R
 clojure -M:static-check    # calls and arities per platform, portability rules, ClojureDart coverage
 ```
 
-On Windows, these also apply: `verify/run-windows-checks.ps1`, steps 01–06. CI runs the
-Linux checks (`.github/workflows/ci.yml`); the harness runs on `windows-harness.yml`. A
-change to a module's API should also keep cloview-examples green (`clojure -M:fitness`
-and `clojure -M:static-check` there).
+On Windows, these also apply: `verify/run-windows-checks.ps1`, steps 01–05 (`-SkipFlutter`
+for JVM+CLR desktop work, plus step 06 when touching the frozen Flutter scope). CI runs
+the Linux checks (`.github/workflows/ci.yml`); the harness runs on `windows-harness.yml`.
+A change to a module's API should also keep cloview-examples green (`clojure -M:fitness`,
+`clojure -M:quant-test` and `clojure -M:static-check` there).
 
-## Portability rules (details: ARCHITECTURE.md §6)
+## Portability rules (details: ARCHITECTURE.md §6, FLUTTER_TARGET.md §3 & §7)
 
-- `:cljd` branch first in reader conditionals.
-- Only ClojureDart-defined symbols in Dart-compiled files: no `with-redefs`, `format` or
-  `slurp` without a reader conditional.
-- Ordinal string order, ASCII case changes for identifiers, no `str` of doubles in UI or
-  JSON.
-- No top-level side effects, no type hints on struct locals in `.cljr`.
+- **All shared / CLR code:** no `compare-and-set!` with a literal expected value (use
+  `swap-vals!`); ordinal string order (`cloview.core.order`); ASCII case changes for
+  identifiers (`cloview.core.text`); no `str` of doubles in UI or JSON; no type hints on
+  struct locals in `.cljr`.
+- **Frozen ClojureDart scope** (`core`, `fx`, `flutter`, `bridge`, `licensing`,
+  `starter/templates`, `examples/greeter`, and any `--app` carrying an `<app>/flutter/`
+  folder): `:cljd` branch first in reader conditionals (`:cljd nil` on top-level host-only
+  forms); only ClojureDart-defined symbols (`verify/cljd/cljd-publics.edn`) in
+  Dart-compiled files (no unguarded `with-redefs`, `format`, `locking` or `slurp`); no
+  top-level side effects. Desktop-only apps omitting `<app>/flutter/` (and future
+  desktop-only `modules/<mod>/`) are automatically exempt in `verify/static_check.clj`.
 
 ## Licences (README, "License"; decisions 98–101)
 
