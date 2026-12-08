@@ -53,3 +53,61 @@ plot_category_bars <- function(data, options) {
                       xlab = options$x_label %||% "", ylab = options$y_label %||% "")
   }
 }
+
+widget_plotly_bars <- function(data, options) {
+  if (!requireNamespace("plotly", quietly = TRUE)) {
+    stop("the plotly package is required for widget_plotly_bars")
+  }
+  cat_col <- options$x %||% names(data)[1]
+  val_col <- options$y %||% names(data)[2]
+  cats <- as.character(data[[cat_col]])
+  vals <- as.numeric(data[[val_col]])
+  fill <- options$fill %||% options$colour %||% "#0F6CBD"
+  df <- data.frame(category = factor(cats, levels = unique(cats)),
+                   value = vals,
+                   key = cats,
+                   stringsAsFactors = FALSE)
+  p <- plotly::plot_ly(df,
+                       x = ~category,
+                       y = ~value,
+                       customdata = ~key,
+                       type = "bar",
+                       marker = list(color = fill))
+  p <- plotly::layout(p,
+                      dragmode = options$dragmode %||% "select",
+                      xaxis = list(title = options$x_label %||% ""),
+                      yaxis = list(title = options$y_label %||% ""),
+                      margin = list(l = 48, r = 16, t = 24, b = 40))
+  plotly::config(p, displaylogo = FALSE)
+}
+
+widget_girafe_bars <- function(data, options) {
+  if (!requireNamespace("ggplot2", quietly = TRUE) || !requireNamespace("ggiraph", quietly = TRUE)) {
+    stop("the ggplot2 and ggiraph packages are required for widget_girafe_bars")
+  }
+  cat_col <- options$x %||% names(data)[1]
+  val_col <- options$y %||% names(data)[2]
+  cats <- as.character(data[[cat_col]])
+  vals <- as.numeric(data[[val_col]])
+  fill <- options$fill %||% options$colour %||% "#0F6CBD"
+  df <- data.frame(category = factor(cats, levels = unique(cats)),
+                   value = vals,
+                   tip = paste0(cats, ": ", vals),
+                   data_id = cats,
+                   stringsAsFactors = FALSE)
+  g <- ggplot2::ggplot(df, ggplot2::aes(x = category, y = value)) +
+    ggiraph::geom_col_interactive(ggplot2::aes(tooltip = tip, data_id = data_id),
+                                  fill = fill, width = 0.68) +
+    ggplot2::labs(x = options$x_label %||% NULL, y = options$y_label %||% NULL) +
+    ggplot2::theme_minimal(base_size = 12)
+  ggiraph::girafe(
+    ggobj = g,
+    width_svg = as.numeric(options$width_svg %||% 6.67),
+    height_svg = as.numeric(options$height_svg %||% 4.0),
+    options = list(
+      ggiraph::opts_selection(type = options$selection_type %||% "multiple",
+                              only_shiny = FALSE),
+      ggiraph::opts_sizing(rescale = TRUE, width = 1)
+    )
+  )
+}

@@ -9,6 +9,8 @@
                          :cloview/on-value-edited, with :min/:max applied before :value
     :cloview/image-view  ImageView loading :cloview/image-src safely and dispatching
                          :cloview/on-image-error {:src :error} once per failed :src
+    :cloview/interactive-plot StackPane > ImageView + Canvas overlay for :ui/interactive-plot
+    :cloview/webview     StackPane > WebView island with unified window.cloview JS bridge
     :cloview/split-pane  SplitPane + :cloview/on-divider-moved (first divider position)
     :cloview/tab-pane    TabPane + :cloview/selected-index / :cloview/on-selected-index-changed
     :cloview/native      escape hatch: user-created JavaFX node with :create/:update/:dispose
@@ -30,7 +32,8 @@
             [cljfx.prop :as prop]
             [clojure.java.io :as io]
             [cloview.core.reconcile :as reconcile]
-            [cloview.javafx.plot-canvas :as plot-canvas])
+            [cloview.javafx.plot-canvas :as plot-canvas]
+            [cloview.javafx.webview :as webview])
   (:import [javafx.application Platform]
            [javafx.beans.value ChangeListener]
            [javafx.scene Node]
@@ -317,6 +320,7 @@
    :cloview/slider slider
    :cloview/image-view image-view
    :cloview/interactive-plot plot-canvas/interactive-plot
+   :cloview/webview webview/webview
    :cloview/split-pane split-pane
    :cloview/tab-pane tab-pane
    :cloview/native native

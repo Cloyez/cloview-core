@@ -1,6 +1,7 @@
 # Reference R backend for the cloview bridge, protocol "cloview-bridge/1": renders plots
-# to PNG/SVG files that a cloview view shows with :ui/image (cloview.bridge.rplot,
-# docs/R_VISUALIZATION_INTEGRATION.md).
+# to PNG/SVG files + coordmaps (:ui/image, :ui/interactive-plot) and interactive htmlwidgets
+# to HTML bundles (:ui/webview) via cloview.bridge.plot and cloview.bridge.plot-r
+# (docs/R_VISUALIZATION_INTEGRATION.md).
 #
 #   Rscript --vanilla backend.R [plots.R ...]      (default: plots.R next to this file)
 #
@@ -10,7 +11,7 @@
 #
 # STATUS (2026-10-26): run on Linux with R 4.3.3 and Ubuntu 24.04's jsonlite 1.8.8,
 # ggplot2 3.4.4, ragg 1.2.7 and svglite 2.1.3, both over a raw pipe and through the
-# cloview launcher on Clojure/JVM and ClojureCLR (modules/bridge/test/.../rplot_test.cljc);
+# cloview launcher on Clojure/JVM and ClojureCLR (modules/bridge/test/.../plot_r_test.cljc);
 # through the launcher also on Windows (GitHub's windows-2025 runner) with R 4.6.1 and
 # CRAN's jsonlite 2.0.0, ggplot2 4.0.3, ragg 1.5.2 and svglite 2.2.2.
 # Not yet run on macOS.
@@ -76,9 +77,10 @@ error_msg <- function(id, code, message, data = NULL) {
 }
 
 # ---------------------------------------------------------------------------
-# plots
+# plots and htmlwidgets
 
 PLOTS <- list()
+WIDGETS <- list()
 
 load_plots <- function(files) {
   env <- new.env(parent = globalenv())
@@ -87,10 +89,12 @@ load_plots <- function(files) {
   console <- utils::capture.output(for (f in files) sys.source(f, envir = env))
   if (length(console)) message(paste(console, collapse = "\n"))
   for (fn in ls(env, pattern = "^plot_")) PLOTS[[sub("^plot_", "", fn)]] <<- get(fn, envir = env)
+  for (fn in ls(env, pattern = "^widget_")) WIDGETS[[sub("^widget_", "", fn)]] <<- get(fn, envir = env)
 }
 
 OUT_DIR <- Sys.getenv("CLOVIEW_R_OUT", file.path(tempdir(), "cloview-r"))
 dir.create(OUT_DIR, recursive = TRUE, showWarnings = FALSE)
+OUT_DIR <- normalizePath(OUT_DIR, winslash = "/", mustWork = TRUE)
 
 # data arrives as columns: {"date": ["2026-10-01", ...], "kg": [71.2, ...]}
 as_frame <- function(d) {
@@ -416,6 +420,295 @@ render <- function(id, p) {
   result_msg(id, res)
 }
 
+WIDGET_BRIDGE_HTML <- paste(
+  "<style id=\"cloview-widget-style\">html, body { margin: 0; padding: 0; overflow: hidden; }</style>",
+  "<script id=\"cloview-widget-bridge\">",
+  "(function() {",
+  "  var w = window;",
+  "  var q = w.__cloviewQueue = w.__cloviewQueue || [];",
+  "  var c = w.cloview = w.cloview || {};",
+  "  c._listeners = Array.isArray(c._listeners) ? c._listeners : [];",
+  "  if (typeof c.postMessage !== 'function') {",
+  "    c.postMessage = function(payload) {",
+  "      var json = JSON.stringify(payload === undefined ? null : payload);",
+  "      if (w.__cloviewHost && typeof w.__cloviewHost.postMessage === 'function') {",
+  "        w.__cloviewHost.postMessage(json);",
+  "      } else if (w.chrome && w.chrome.webview && typeof w.chrome.webview.postMessage === 'function') {",
+  "        w.chrome.webview.postMessage(json);",
+  "      } else {",
+  "        q.push(json);",
+  "      }",
+  "    };",
+  "  }",
+  "  if (typeof c.onHostData !== 'function') {",
+  "    c.onHostData = function(fn) {",
+  "      if (typeof fn === 'function') {",
+  "        c._listeners.push(fn);",
+  "        if (c.hostData !== undefined) {",
+  "          try { fn(c.hostData); } catch (e) {}",
+  "        }",
+  "      }",
+  "    };",
+  "  }",
+  "  if (typeof c._deliverHostData !== 'function') {",
+  "    c._deliverHostData = function(data) {",
+  "      c.hostData = data;",
+  "      var ls = c._listeners ? c._listeners.slice() : [];",
+  "      for (var i = 0; i < ls.length; i++) {",
+  "        try { ls[i](data); } catch (e) {}",
+  "      }",
+  "      if (typeof c._onHostData === 'function') {",
+  "        try { c._onHostData(data); } catch (e) {}",
+  "      }",
+  "      try {",
+  "        w.dispatchEvent(new CustomEvent('cloview:host-data', {detail: data}));",
+  "      } catch (e) {}",
+  "    };",
+  "  }",
+  "  w.cloviewSend = function(msg) {",
+  "    if (w.cloview && typeof w.cloview.postMessage === 'function') {",
+  "      w.cloview.postMessage(msg);",
+  "    }",
+  "  };",
+  "  function extractPlotlyPoints(ev) {",
+  "    var raw = (ev && Array.isArray(ev.points)) ? ev.points : [];",
+  "    var pts = [], keys = [], seen = {};",
+  "    for (var i = 0; i < raw.length; i++) {",
+  "      var p = raw[i] || {};",
+  "      var k = (p.customdata !== undefined && p.customdata !== null) ? p.customdata :",
+  "              (p.id !== undefined ? p.id : p.x);",
+  "      if (Array.isArray(k) && k.length === 1) k = k[0];",
+  "      if (k !== undefined && k !== null) {",
+  "        var ks = String(k);",
+  "        if (!seen[ks]) { seen[ks] = true; keys.push(k); }",
+  "      }",
+  "      pts.push({",
+  "        curve: p.curveNumber,",
+  "        point: (p.pointNumber !== undefined ? p.pointNumber : p.pointIndex),",
+  "        x: p.x,",
+  "        y: p.y,",
+  "        key: k",
+  "      });",
+  "    }",
+  "    return {points: pts, keys: keys};",
+  "  }",
+  "  function hookPlotly(el) {",
+  "    if (!el || el.__cloviewPlotlyHooked || typeof el.on !== 'function') return;",
+  "    el.__cloviewPlotlyHooked = true;",
+  "    el.on('plotly_selected', function(ev) {",
+  "      var info = extractPlotlyPoints(ev);",
+  "      w.cloviewSend({",
+  "        source: 'plotly',",
+  "        kind: info.points.length ? 'brush' : 'clear',",
+  "        x_range: (ev && ev.range && ev.range.x) ? ev.range.x : null,",
+  "        y_range: (ev && ev.range && ev.range.y) ? ev.range.y : null,",
+  "        keys: info.keys,",
+  "        points: info.points",
+  "      });",
+  "    });",
+  "    el.on('plotly_click', function(ev) {",
+  "      var info = extractPlotlyPoints(ev);",
+  "      w.cloviewSend({",
+  "        source: 'plotly',",
+  "        kind: 'click',",
+  "        keys: info.keys,",
+  "        points: info.points",
+  "      });",
+  "    });",
+  "    el.on('plotly_deselect', function() {",
+  "      w.cloviewSend({source: 'plotly', kind: 'clear', keys: [], points: []});",
+  "    });",
+  "    w.cloview.onHostData(function(d) {",
+  "      if (d && d.clear_selection && w.Plotly && typeof w.Plotly.restyle === 'function') {",
+  "        try { w.Plotly.restyle(el, {selectedpoints: [null]}); } catch (e) {}",
+  "      }",
+  "    });",
+  "  }",
+  "  function hookGirafe(el) {",
+  "    if (!el || el.__cloviewGirafeHooked) return;",
+  "    var svg = el.querySelector('svg');",
+  "    if (!svg) return;",
+  "    el.__cloviewGirafeHooked = true;",
+  "    var lastSig = '';",
+  "    function findSelectClass() {",
+  "      var styles = el.querySelectorAll('style');",
+  "      for (var i = 0; i < styles.length; i++) {",
+  "        var m = (styles[i].textContent || '').match(/\\.(select_data_[A-Za-z0-9_-]+)/);",
+  "        if (m) return m[1];",
+  "      }",
+  "      return 'cloview-selected';",
+  "    }",
+  "    function readSelected() {",
+  "      var nodes = el.querySelectorAll('svg [data-id]');",
+  "      var out = [], seen = {};",
+  "      for (var i = 0; i < nodes.length; i++) {",
+  "        var cls = nodes[i].getAttribute('class') || '';",
+  "        if (/\\b(select_data_|selected|cloview-selected)/i.test(cls)) {",
+  "          var id = nodes[i].getAttribute('data-id');",
+  "          if (id !== null && !seen[id]) { seen[id] = true; out.push(id); }",
+  "        }",
+  "      }",
+  "      return out;",
+  "    }",
+  "    function emitSelection(clickedId) {",
+  "      if (el.__cloviewSyncing) return;",
+  "      var sel = readSelected();",
+  "      var sig = JSON.stringify({c: clickedId, s: sel});",
+  "      if (sig !== lastSig) {",
+  "        lastSig = sig;",
+  "        w.cloviewSend({",
+  "          source: 'ggiraph',",
+  "          kind: 'select',",
+  "          clicked: clickedId,",
+  "          selected: sel",
+  "        });",
+  "      }",
+  "    }",
+  "    el.addEventListener('click', function(ev) {",
+  "      var t = ev.target;",
+  "      var hit = null;",
+  "      while (t && t !== el) {",
+  "        if (t.getAttribute && t.getAttribute('data-id') !== null) { hit = t; break; }",
+  "        t = t.parentNode;",
+  "      }",
+  "      var clickedId = hit ? hit.getAttribute('data-id') : null;",
+  "      setTimeout(function() { emitSelection(clickedId); }, 0);",
+  "    }, false);",
+  "    if (typeof MutationObserver === 'function') {",
+  "      var timer = null;",
+  "      var mo = new MutationObserver(function() {",
+  "        if (el.__cloviewSyncing) return;",
+  "        if (timer) clearTimeout(timer);",
+  "        timer = setTimeout(function() { emitSelection(null); }, 15);",
+  "      });",
+  "      mo.observe(svg, {attributes: true, subtree: true, attributeFilter: ['class']});",
+  "    }",
+  "    w.cloview.onHostData(function(d) {",
+  "      if (!d || (!d.clear_selection && !Array.isArray(d.selected))) return;",
+  "      var want = d.clear_selection ? [] : d.selected.map(String);",
+  "      var wantSet = {};",
+  "      for (var i = 0; i < want.length; i++) wantSet[want[i]] = true;",
+  "      var selCls = findSelectClass();",
+  "      var nodes = el.querySelectorAll('svg [data-id]');",
+  "      el.__cloviewSyncing = true;",
+  "      try {",
+  "        for (var j = 0; j < nodes.length; j++) {",
+  "          var node = nodes[j];",
+  "          var id = String(node.getAttribute('data-id'));",
+  "          var cur = (node.getAttribute('class') || '').split(/\\s+/).filter(Boolean);",
+  "          var filtered = cur.filter(function(cn) { return cn !== selCls && cn !== 'cloview-selected'; });",
+  "          if (wantSet[id]) filtered.push(selCls);",
+  "          node.setAttribute('class', filtered.join(' '));",
+  "        }",
+  "        lastSig = JSON.stringify({c: null, s: readSelected()});",
+  "      } finally {",
+  "        el.__cloviewSyncing = false;",
+  "      }",
+  "    });",
+  "  }",
+  "  function scanWidgets() {",
+  "    var pNodes = document.querySelectorAll('.plotly.html-widget');",
+  "    for (var i = 0; i < pNodes.length; i++) hookPlotly(pNodes[i]);",
+  "    var gNodes = document.querySelectorAll('.girafe');",
+  "    for (var j = 0; j < gNodes.length; j++) hookGirafe(gNodes[j]);",
+  "  }",
+  "  if (w.HTMLWidgets && typeof w.HTMLWidgets.addPostRenderHandler === 'function') {",
+  "    w.HTMLWidgets.addPostRenderHandler(scanWidgets);",
+  "  }",
+  "  if (document.readyState === 'loading') {",
+  "    document.addEventListener('DOMContentLoaded', scanWidgets);",
+  "  } else {",
+  "    scanWidgets();",
+  "  }",
+  "  w.addEventListener('load', function() {",
+  "    scanWidgets();",
+  "    setTimeout(scanWidgets, 50);",
+  "    setTimeout(scanWidgets, 250);",
+  "  });",
+  "  if (typeof MutationObserver === 'function' && document.documentElement) {",
+  "    var rootMo = new MutationObserver(scanWidgets);",
+  "    rootMo.observe(document.documentElement, {childList: true, subtree: true});",
+  "  }",
+  "})();",
+  "</script>",
+  sep = "\n"
+)
+
+inject_widget_bridge <- function(path) {
+  lines <- readLines(path, warn = FALSE, encoding = "UTF-8")
+  idx <- utils::tail(grep("</body>", lines, ignore.case = TRUE), 1L)
+  if (length(idx) == 1L) {
+    lines[idx] <- sub("</body>", paste0(WIDGET_BRIDGE_HTML, "\n</body>"), lines[idx], ignore.case = TRUE)
+  } else {
+    lines <- c(lines, WIDGET_BRIDGE_HTML)
+  }
+  con <- base::file(path, open = "wb")
+  on.exit(close(con), add = TRUE)
+  writeLines(enc2utf8(lines), con = con, useBytes = TRUE)
+}
+
+render_widget <- function(id, p) {
+  if (!is.list(p)) return(invalid(id, "params must be an object"))
+  name <- p$widget
+  if (!is_string(name)) return(invalid(id, "params.widget must be the name of a widget (a string)"))
+  f <- WIDGETS[[name]]
+  if (is.null(f)) {
+    return(error_msg(id, -32602, paste0("unknown widget '", name, "'"),
+                     list(widgets = I(as.character(sort(names(WIDGETS)))))))
+  }
+  for (k in c("width", "height")) {
+    if (!is.null(p[[k]]) && !is_positive(p[[k]])) return(invalid(id, paste0("params.", k, " must be a positive number")))
+  }
+  if (!is.null(p$tag) && !is_string(p$tag)) return(invalid(id, "params.tag must be a string"))
+  if (!is.null(p$background) && !is_string(p$background)) return(invalid(id, "params.background must be a string"))
+  if (!has("htmlwidgets")) {
+    return(error_msg(id, -32051, "the htmlwidgets package is required for widget/render", list(widget = name)))
+  }
+  width <- as.numeric(p$width %||% 640)
+  height <- as.numeric(p$height %||% 400)
+  bg <- p$background %||% "white"
+  stem <- gsub("[^A-Za-z0-9_-]", "_", sub("-[0-9]+$", "", p$tag %||% name))
+  counter <<- counter + 1L
+  path <- file.path(OUT_DIR, sprintf("widget-%s-%d-%d.html", stem, Sys.getpid(), counter))
+  started <- proc.time()[["elapsed"]]
+  console <- character()
+  failure <- tryCatch({
+    console <- utils::capture.output({
+      w <- f(as_frame(p$data), p$options %||% list())
+      if (!inherits(w, "htmlwidget")) {
+        stop("widget function did not return an htmlwidget")
+      }
+      if (is.null(w$sizingPolicy)) w$sizingPolicy <- htmlwidgets::sizingPolicy()
+      w$sizingPolicy$padding <- 0
+      if (is.null(w$sizingPolicy$browser)) w$sizingPolicy$browser <- list()
+      w$sizingPolicy$browser$fill <- TRUE
+      w$sizingPolicy$browser$padding <- 0
+      if (is.null(w$width)) w$width <- width
+      if (is.null(w$height)) w$height <- height
+      if (inherits(w, "girafe") && !is.null(w$x$settings$select) && isTRUE(w$x$settings$select$only_shiny)) {
+        w$x$settings$select$only_shiny <- FALSE
+      }
+      htmlwidgets::saveWidget(w, file = path, selfcontained = FALSE, libdir = "lib", background = bg)
+      inject_widget_bridge(path)
+      invisible(NULL)
+    })
+    NULL
+  }, error = function(e) e)
+  if (length(console)) message(paste(console, collapse = "\n"))
+  if (!is.null(failure)) {
+    unlink(path)
+    return(error_msg(id, -32050, conditionMessage(failure), list(widget = name)))
+  }
+  forget_old_files(paste0("widget-", stem), path)
+  res <- list(path = normalizePath(path, winslash = "/"),
+              widget = name,
+              format = "html",
+              width = width,
+              height = height,
+              ms = round(1000 * (proc.time()[["elapsed"]] - started)))
+  result_msg(id, res)
+}
+
 # ---------------------------------------------------------------------------
 # main loop
 
@@ -438,10 +731,11 @@ repeat {
   params <- msg$params %||% list()
   if (identical(method, "$/initialize")) {
     send(result_msg(id, list(protocol = PROTOCOL, name = "cloview-r", version = VERSION,
-                             methods = I(c("plot/render", "plot/list")),
+                             methods = I(c("plot/render", "plot/list", "widget/render", "widget/list")),
                              r = R.version.string,
                              packages = list(ggplot2 = has("ggplot2"), ragg = has("ragg"),
-                                             svglite = has("svglite")))))
+                                             svglite = has("svglite"), htmlwidgets = has("htmlwidgets"),
+                                             plotly = has("plotly"), ggiraph = has("ggiraph")))))
   } else if (identical(method, "$/ping")) {
     send(result_msg(id, "pong"))
   } else if (identical(method, "$/shutdown")) {
@@ -452,6 +746,11 @@ repeat {
   } else if (identical(method, "plot/render")) {
     # rule 2 holds even for a bug here: an unexpected R error is an answer, not an exit
     send(tryCatch(render(id, params),
+                  error = function(e) error_msg(id, -32603, paste("internal error:", conditionMessage(e)))))
+  } else if (identical(method, "widget/list")) {
+    send(result_msg(id, I(as.character(sort(names(WIDGETS))))))
+  } else if (identical(method, "widget/render")) {
+    send(tryCatch(render_widget(id, params),
                   error = function(e) error_msg(id, -32603, paste("internal error:", conditionMessage(e)))))
   } else {
     send(error_msg(id, -32601, paste("unknown method", method)))

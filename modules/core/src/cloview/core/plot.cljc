@@ -1,7 +1,8 @@
 ;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 (ns cloview.core.plot
   "Pure coordinate mapping, item hit-testing, axis value formatting and range brushing for
-  interactive R and native plots (:ui/interactive-plot, cloview.bridge.rplot).
+  interactive native and Mode B plots (:ui/interactive-plot, cloview.bridge.plot,
+  cloview.bridge.plot-r).
 
   Coordmap shape (produced by modules/bridge/backends/r/backend.R or built in Clojure):
     {:width  640

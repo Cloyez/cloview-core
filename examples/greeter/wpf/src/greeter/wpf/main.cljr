@@ -454,6 +454,98 @@
       (finally
         (try (System.IO.Directory/Delete tmp-dir true) (catch System.Exception _ nil))))))
 
+(def ^:private webview-smoke-html
+  (str "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body>"
+       "<div id=\"w\">cloview wpf webview2 smoke</div>"
+       "<script>"
+       "window.cloview.postMessage({source: \"plotly\", kind: \"brush\", keys: [\"Q2\", \"Q3\"]});"
+       "window.cloview.onHostData(function(d) {"
+       "  if (d && d.echo) {"
+       "    window.cloview.postMessage({kind: \"ack\", echo: d.echo});"
+       "  }"
+       "});"
+       "</script></body></html>"))
+
+(def ^:private webview-handlers
+  {:events-db
+   {:wv/loaded (fn [db [_ payload]] (update db :loads conj payload))
+    :wv/msg (fn [db [_ payload]] (update db :messages conj payload))
+    :wv/err (fn [db [_ payload]] (update db :errors conj payload))
+    :wv/bridge (fn [db [_ data]] (assoc db :bridge-data data))
+    :wv/src (fn [db [_ src]] (assoc db :src src))}})
+
+(defn- webview-smoke-view [db]
+  [:ui/column {:gap 6 :style {:padding 8} :test-id "wv-root"}
+   [:ui/webview (cond-> {:test-id "wv-island"
+                         :src (:src db)
+                         :width 480
+                         :height 300
+                         :on-load [:wv/loaded]
+                         :on-message [:wv/msg]
+                         :on-error [:wv/err]}
+                  (contains? db :bridge-data)
+                  (assoc :bridge-data (:bridge-data db)))]])
+
+(defn- pump-until! [pred max-ms]
+  (let [sw (System.Diagnostics.Stopwatch/StartNew)]
+    (loop []
+      (dispatch/pump!)
+      (cond
+        (pred) true
+        (>= (.ElapsedMilliseconds sw) (long max-ms)) false
+        :else (do (System.Threading.Thread/Sleep 25) (recur))))))
+
+(defn- webview-checks! [rep]
+  (st/register-handlers! webview-handlers)
+  (let [init-src {:html webview-smoke-html}
+        missing-src {:file (System.IO.Path/Combine (System.IO.Path/GetTempPath)
+                                                   (str "cloview-missing-" (System.Guid/NewGuid) ".html"))}
+        store (st/create-store {:db {:src init-src
+                                     :loads []
+                                     :messages []
+                                     :errors []}})
+        {:keys [window rctx unmount!]} (app/mount! {:store store
+                                                    :view webview-smoke-view
+                                                    :title "webview2 smoke"
+                                                    :width 520 :height 360
+                                                    :offscreen? true})
+        _ (show! rep window "webview-smoke")
+        ^Border wv-el (by-id rctx "wv-island")]
+    (report/check! rep "webview/node-mounted" true (instance? Border wv-el)
+                   {:critical? false})
+    (pump-until!
+     #(or (seq (:errors (st/db store)))
+          (and (= 1 (count (:loads (st/db store))))
+               (= 1 (count (:messages (st/db store))))))
+     12000)
+    (report/check! rep "webview/on-load-dispatched"
+                   [init-src]
+                   (mapv :src (:loads (st/db store)))
+                   {:critical? false})
+    (report/check! rep "webview/js-post-message-received"
+                   {:source "plotly" :kind "brush" :keys ["Q2" "Q3"]}
+                   (first (:messages (st/db store)))
+                   {:critical? false})
+    (st/dispatch! store [:wv/bridge {:echo "from-clojure"}])
+    (pump-until! #(= 2 (count (:messages (st/db store)))) 8000)
+    (report/check! rep "webview/bridge-data-round-trip-ack"
+                   {:kind "ack" :echo "from-clojure"}
+                   (second (:messages (st/db store)))
+                   {:critical? false})
+    (st/dispatch! store [:wv/src missing-src])
+    (pump-until! #(= 1 (count (:errors (st/db store)))) 4000)
+    (report/check! rep "webview/missing-file-dispatches-on-error"
+                   missing-src
+                   (:src (first (:errors (st/db store))))
+                   {:critical? false})
+    (unmount!)
+    (dispatch/pump!)
+    (report/check! rep "webview/disposed-on-unmount" true
+                   (boolean (:disposed? @(wpf/state wv-el)))
+                   {:critical? false})
+    (.Close ^Window window)
+    (dispatch/pump!)))
+
 (defn run-headless-smoke!
   "Off-screen WPF smoke. Writes JSON to `out-path`; returns 0 when every critical
   Greeter check passed, 1 otherwise."
@@ -477,6 +569,11 @@
       (desktop-system-checks! rep)
       (catch System.Exception e
         (swap! rep update :checks conj {:id "desktop-system/run" :ok false :critical false :actual (str e)})
+        (println (str e))))
+    (try
+      (webview-checks! rep)
+      (catch System.Exception e
+        (swap! rep update :checks conj {:id "webview/run" :ok false :critical false :actual (str e)})
         (println (str e))))
     (let [final (report/finish rep started (report/now-ms))]
       (report/write-json! out-path final)

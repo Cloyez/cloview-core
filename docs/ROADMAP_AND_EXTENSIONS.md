@@ -17,7 +17,7 @@ item 108).
 | Canonical views, store, reconcile | ✅ tested on Linux and Windows | ✅ tested on Windows (real WPF), and on Linux with stand-ins that are not shipped | ✅ Greeter widget tests passed on Windows (Flutter 3.47.8, 2026-10-25) |
 | Reference apps in [cloview-examples](https://github.com/echojustus/cloview-examples) (`fitness` + `quant`) | ✅ Fitness 37/37 oracles + GUI smoke; Quant Java backend parity + GUI smoke | ✅ Fitness 37/37 oracles + GUI smoke; Quant Java backend parity + GUI smoke | ✅ Fitness 47 Dart tests + 37/37 oracles; Quant widget test + Dart-to-Java stdio parity |
 | `modules/bridge` (Mode B backends) | ✅ incl. real Java, Dart and R child processes and descendant termination, on Linux and on Windows | ✅ same, on ClojureCLR 1.12.6 and master, and in the real WPF host on Windows | ✅ desktop (`dart:io` `Process.start`, item 105): real Java and Dart child processes, UTF-8 round-trip, oversize line skipping and descendant termination on Windows; mobile throws `:unsupported` |
-| `cloview.bridge.rplot` (R plots) | ✅ with real R 4.3.3 (Linux) and R 4.6.1 / 4.6.2 (Windows), incl. Tier 1 native `interactive-plot-view` (`:ui/interactive-plot`) | ✅ with real R 4.3.3 (Linux) and R 4.6.1 / 4.6.2 (Windows, in the real WPF host), incl. Tier 1 native `interactive-plot-view` (`:ui/interactive-plot`) | ✅ effect, coalescing, `:ui/image` file rendering (and `:cljd` fallback in `interactive-plot-view`) and desktop process transport (`rplot-test` passes on Dart) |
+| `cloview.bridge.plot` + `cloview.bridge.plot-r` (Mode B plots & widgets) | Verified: universal `:plot/render` + `:widget/render` and R `4.3.3` (Linux) / `4.6.1` & `4.6.2` (Windows), incl. Tier 1 `interactive-plot-view` (`:ui/interactive-plot`) and Tier 2 `widget-view` (`:ui/webview` + `plotly` / `ggiraph`) | Verified: same in the real WPF host (`Canvas` overlay + `WebView2` `window.cloview` bridge, with lazy fallback for non-WebView2 `.csproj` hosts) | Verified: effect, coalescing, `:ui/image` file rendering (and `:cljd` fallbacks in `interactive-plot-view` / `widget-view`) and desktop process transport (`plot-test` & `plot-r-test` pass on Dart) |
 | `modules/licensing` | ✅ Linux and Windows | ✅ Linux and Windows (real host) | ✅ crypto (`package:crypto` + `pointycastle`, item 106), tokens, trials, gate, dialog and desktop device codes verified on Windows; mobile `machine-id` is `nil` |
 | `bb init` project initializer (README, "Start a project") | ✅ generated projects tested (child JVM tests, cljfx entry points; Mode A, Mode B and `bb target:add` verified on Windows, 2026-12-07) | ✅ generated projects tested in the real WPF host on Windows (shared tests, off-screen smoke, C# Mode B backend build and host tests, `bb target:add`, any-depth `bb.edn` item 107) | ✅ generated projects compiled and passed Flutter widget tests on Windows (2026-12-07), and checked statically |
 
@@ -80,10 +80,10 @@ Continue steady advancement of the shared `.cljc` core and the two primary deskt
     :gnome | :modern` (`:theme :light | :dark`, `:fluent? true`, `CLOVIEW_DESIGN`) or
     custom user `:stylesheets` URIs (`cloview.javafx.theme`), with selective `JMetro`
     (`:fluent`) and `AtlantaFX` (`:modern`) style incorporation planned next.
-- **Desktop control extensions *(implemented, decisions 109, 111)*:**
+- **Desktop control extensions *(implemented, decisions 109, 111–112)*:**
   `cloview.core.tree/desktop-tags` (`:ui/progress`, `:ui/slider`, `:ui/divider`,
-  `:ui/text-area`, `:ui/interactive-plot`) rendered natively on both JavaFX and WPF while
-  keeping `v1-tags` frozen for the V1 Flutter baseline.
+  `:ui/text-area`, `:ui/interactive-plot`, `:ui/webview`) rendered natively on both JavaFX
+  and WPF while keeping `v1-tags` frozen for the V1 Flutter baseline.
 - **Module distribution coordinates:** support git dependencies with `:deps/root` (and
   evaluate Clojars / NuGet release packaging; open questions 11 and 15) in `bb init` so
   generated desktop projects do not require a sibling `cloview-core` checkout.
@@ -141,11 +141,12 @@ committing to implementation:
    module isolation under `modules/avalonia` so `modules/core` and `modules/wpf` carry
    zero Avalonia coupling.
 
-#### 2.4 Priority 4 — Interactive R visualization (`cloview.bridge.rplot` evolution)
+#### 2.4 Priority 4 — Interactive Mode B & R visualization (`cloview.bridge.plot` + `cloview.bridge.plot-r`) *(implemented, decisions 111–112)*
 
-Evolve `cloview.bridge.rplot` ([`docs/R_VISUALIZATION_INTEGRATION.md`](R_VISUALIZATION_INTEGRATION.md))
-from static PNG rendering into interactive desktop data exploration in two complementary
-tiers:
+Deliver interactive desktop data exploration across language-agnostic Mode B workers
+(`cloview.bridge.plot` for Scicloj, R, Python, Julia, etc.) and the R companion module
+(`cloview.bridge.plot-r`, [`docs/R_VISUALIZATION_INTEGRATION.md`](R_VISUALIZATION_INTEGRATION.md))
+in two complementary tiers:
 
 - **Tier 1 — Native interactive plot overlay (`interactive-plot-view`, zero browser
   engine) *(implemented, decision 111)*:**
@@ -159,27 +160,35 @@ tiers:
     `:x` / `:y` / `:xy` range-brushing and persisted `:selection` reconstruction model,
     paired with `:ui/interactive-plot` in `cloview.core.tree/desktop-tags`.
   - `cloview.javafx.plot-canvas`, `cloview.wpf.plot-canvas` and
-    `cloview.bridge.rplot/interactive-plot-view` deliver 60–120 fps range brushing with
+    `cloview.bridge.plot/interactive-plot-view` deliver 60–120 fps range brushing with
     live dynamic axis readout badges and summary pills, zero-store-traffic local Canvas
     hover crosshairs and snapped tooltips, bar/point click selection, and persisted
     selection highlighting across JavaFX and WPF without loading a browser engine or
     coupling the desktop host modules to `modules/bridge`.
-- **Tier 2 — Rich `htmlwidgets` via native/toolkit WebView islands:**
-  - Add a `"widget/render"` method in `backend.R` supporting interactive R widget packages
-    (`plotly`, `ggiraph`, `echarts4r`, `dygraphs`) serialized to local self-contained HTML
-    bundles.
-  - Display widgets inside toolkit/system WebView islands (WPF
-    `Microsoft.Web.WebView2`, JavaFX `javafx.scene.web.WebView`) wired with a lightweight
-    bidirectional JS `postMessage` <-> Clojure store event bridge (`[:r/widget-select ...]`).
+- **Tier 2 — Rich `htmlwidgets` & HTML/JS islands via native/toolkit WebView
+  (`widget-view`, `:ui/webview`) *(implemented, decision 112)*:**
+  - `cloview.core.tree/desktop-tags` adds `:ui/webview`, backed on JavaFX by
+    `cloview.javafx.webview` (`javafx.scene.web.WebView` with strong JNI GC bridge retention
+    and pre-`SUCCEEDED` inline-script message queueing) and on WPF by `cloview.wpf.webview`
+    (`Microsoft.Web.WebView2` `1.0.2903.40`, lazily loaded via reflection so older consumer
+    `.csproj` hosts without `WebView2` build and degrade cleanly), sharing a 100% identical
+    bidirectional `window.cloview` (`postMessage` / `onHostData` / `hostData`) JS contract.
+  - `modules/bridge/backends/r/backend.R` adds `"widget/render"` and `"widget/list"` using
+    `htmlwidgets::saveWidget(..., selfcontained = FALSE, libdir = "lib")` (no `pandoc`
+    required) with an injected `<script id="cloview-widget-bridge">` wiring `plotly`
+    (`widget_plotly_bars`) and `ggiraph` (`widget_girafe_bars`) selections and inbound
+    `:bridge-data` commands; `cloview.bridge.plot` provides language-agnostic `:plot/render`
+    and `:widget/render` state/coalescing/views while `cloview.bridge.plot-r` provides
+    `plot-r/manifest` and `:r/plot` / `:r/widget` convenience aliases.
 
 #### 2.5 Priority 5 — Dedicated R example app and gallery-wide UI/UX polish (`cloview-examples`)
 
 - **Dedicated interactive R example application (`apps/<r-app>/`):** build a desktop-first
   reference application in `cloview-examples` targeting JavaFX and WPF (omitting
   `flutter/`, exercising `verify/static_check.clj`'s desktop-only app path) that showcases
-  `cloview.bridge.rplot`, Tier 1 native interactive plot overlays, linked brushing/filtering
-  and Tier 2 `htmlwidgets` islands (with deterministic loopback/fixture fallbacks when
-  `Rscript` is absent in CI).
+  `cloview.bridge.plot` and `cloview.bridge.plot-r`, Tier 1 native interactive plot overlays,
+  linked brushing/filtering and Tier 2 `htmlwidgets` islands (with deterministic
+  loopback/fixture fallbacks when `Rscript` is absent in CI).
 - **Gallery-wide UI/UX polish across all three example apps:** upgrade visual hierarchy,
   typography, surface cards, spacing rhythm, semantic colour tokens and theme polish
   (pairing `cloview.core.theme`'s `:fluent`, `:gnome` and `:modern` design tokens with

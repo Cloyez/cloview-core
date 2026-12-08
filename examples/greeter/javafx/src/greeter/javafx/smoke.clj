@@ -15,6 +15,7 @@
             [cloview.core.store :as st]
             [cloview.javafx.app :as app]
             [cloview.javafx.plot-canvas :as plot-canvas]
+            [cloview.javafx.webview :as webview]
             [cloview.verify.report :as report]
             [greeter.core :as g]
             [greeter.kitchen-sink :as ks])
@@ -489,6 +490,110 @@
         (.delete corrupt-file)
         (.delete (.toFile tmp-dir))))))
 
+(def ^:private webview-smoke-html
+  (str "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body>"
+       "<div id=\"w\">cloview webview smoke</div>"
+       "<script>"
+       "window.cloview.postMessage({source: \"plotly\", kind: \"brush\", keys: [\"Q2\", \"Q3\"]});"
+       "window.cloview.onHostData(function(d) {"
+       "  if (d && d.echo) {"
+       "    window.cloview.postMessage({kind: \"ack\", echo: d.echo});"
+       "  }"
+       "});"
+       "</script></body></html>"))
+
+(def ^:private webview-handlers
+  {:events-db
+   {:wv/loaded (fn [db [_ payload]] (update db :loads conj payload))
+    :wv/msg (fn [db [_ payload]] (update db :messages conj payload))
+    :wv/err (fn [db [_ payload]] (update db :errors conj payload))
+    :wv/bridge (fn [db [_ data]] (assoc db :bridge-data data))
+    :wv/src (fn [db [_ src]] (assoc db :src src))}})
+
+(defn- webview-smoke-view [db]
+  [:ui/column {:gap 6 :style {:padding 8} :test-id "wv-root"}
+   [:ui/webview (cond-> {:test-id "wv-island"
+                         :src (:src db)
+                         :width 480
+                         :height 300
+                         :on-load [:wv/loaded]
+                         :on-message [:wv/msg]
+                         :on-error [:wv/err]}
+                  (contains? db :bridge-data)
+                  (assoc :bridge-data (:bridge-data db)))]])
+
+(defn- wait-webview-until! [pred max-ms]
+  (let [deadline (+ (System/currentTimeMillis) (long max-ms))]
+    (loop []
+      (settle!)
+      (cond
+        (pred) true
+        (>= (System/currentTimeMillis) deadline) false
+        :else (do (Thread/sleep 25) (recur))))))
+
+(defn- webview-checks! [rep]
+  (st/register-handlers! webview-handlers)
+  (let [errors (atom [])
+        init-src {:html webview-smoke-html}
+        missing-src {:file "v:/Cloview/cloview-core/target/nonexistent-widget.html"}
+        store (st/create-store {:db {:src init-src
+                                     :loads []
+                                     :messages []
+                                     :errors []}})
+        stage-p (promise)
+        {:keys [mounted stop!]}
+        (app/start! {:store store
+                     :view webview-smoke-view
+                     :title "webview smoke"
+                     :showing false
+                     :install-effects? false
+                     :error-handler (fn [^Throwable e]
+                                      (swap! errors conj (str e))
+                                      (.printStackTrace e))
+                     :wrap-desc (fn [desc]
+                                  {:fx/type fx/ext-on-instance-lifecycle
+                                   :on-created #(deliver stage-p %)
+                                   :desc desc})})]
+    (deref mounted timeout-ms nil)
+    (settle!)
+    (let [^Stage stage (deref stage-p timeout-ms nil)
+          ^StackPane wv-node (on-fx #(lookup stage "wv-island"))]
+      (report/check! rep "webview/node-mounted" true (instance? StackPane wv-node)
+                     {:critical? false})
+      (wait-webview-until!
+       #(and (= 1 (count (:loads (st/db store))))
+             (= 1 (count (:messages (st/db store)))))
+       8000)
+      (report/check! rep "webview/on-load-dispatched"
+                     [init-src]
+                     (mapv :src (:loads (st/db store)))
+                     {:critical? false})
+      (report/check! rep "webview/js-post-message-received"
+                     {:source "plotly" :kind "brush" :keys ["Q2" "Q3"]}
+                     (first (:messages (st/db store)))
+                     {:critical? false})
+      ;; Force JVM GC before round-trip to prove strong JNI bridge retention
+      (System/gc)
+      (st/dispatch! store [:wv/bridge {:echo "from-clojure"}])
+      (wait-webview-until! #(= 2 (count (:messages (st/db store)))) 8000)
+      (report/check! rep "webview/bridge-data-round-trip-ack"
+                     {:kind "ack" :echo "from-clojure"}
+                     (second (:messages (st/db store)))
+                     {:critical? false})
+      (st/dispatch! store [:wv/src missing-src])
+      (wait-webview-until! #(= 1 (count (:errors (st/db store)))) 4000)
+      (report/check! rep "webview/missing-file-dispatches-on-error"
+                     missing-src
+                     (:src (first (:errors (st/db store))))
+                     {:critical? false})
+      (report/check! rep "webview/render-errors" [] @errors {:critical? false})
+      (stop!)
+      (settle!)
+      (report/check! rep "webview/disposed-on-unmount" true
+                     (:disposed? (on-fx #(webview/webview-state wv-node)))
+                     {:critical? false})
+      (on-fx #(.close stage)))))
+
 (defn run-smoke! [out]
   (g/register!)
   (ks/register!)
@@ -507,6 +612,11 @@
       (desktop-system-checks! rep)
       (catch Throwable e
         (swap! rep update :checks conj {:id "desktop-system/run" :ok false :critical false :actual (str e)})
+        (.printStackTrace e)))
+    (try
+      (webview-checks! rep)
+      (catch Throwable e
+        (swap! rep update :checks conj {:id "webview/run" :ok false :critical false :actual (str e)})
         (.printStackTrace e)))
     (let [final (report/finish rep started (report/now-ms))]
       (report/write-json! out final)
