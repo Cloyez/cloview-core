@@ -260,17 +260,33 @@ mounts `:ui/webview` (`cloview.core.tree/desktop-tags`):
     `webview.clj` wraps `javafx.scene.web.WebView` in a `StackPane`, retains a strong
     reference to the `CloViewJsBridge` instance on both the `StackPane` and `WebView`
     properties maps (preventing JVM GC from collecting OpenJFX WebKit's weak JNI
-    `JSObject.setMember` reference), and injects a pre-`SUCCEEDED` queue shim for inline
-    `{:html ...}` scripts so synchronous `window.cloview.postMessage(...)` calls during HTML
-    parsing are queued and flushed on `Worker$State/SUCCEEDED`.
+    `JSObject.setMember` reference), guards `:on-load`, `:on-error` and `:on-message` with
+    the active `:load-token` across `:src` transitions, enforces strict
+    `:init-script` -> `:bridge-data` -> `:on-load` ordering on `Worker$State/SUCCEEDED`
+    (routing `:init-script` exceptions to `:on-error`), and injects a pre-`SUCCEEDED` queue
+    shim for inline `{:html ...}` scripts so synchronous `window.cloview.postMessage(...)`
+    calls during HTML parsing are queued and flushed on `Worker$State/SUCCEEDED`. (Note on
+    OpenJFX WebKit vs WebView2 pre-init timing: `inject-queue-shim` covers `{:html ...}` and
+    Cloview's `"widget/render"` HTML files embed their own bridge script, whereas custom
+    external `{:file ...}` or `{:url ...}` pages on JavaFX should invoke `window.cloview`
+    after `DOMContentLoaded` / `load` or on the `cloview:host-data` event.)
   - **WPF (`cloview.wpf.webview`, `CloViewHost.csproj`):** embeds
-    `Microsoft.Web.WebView2` (`1.0.2903.40`) inside `Border > Grid`, sharing a writable
-    user-data folder under `%TEMP%/cloview-webview2` and registering the `window.cloview`
-    bootstrap via `CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync` before initial
-    navigation. `cloview.wpf.hostops` resolves `cloview.wpf.webview` lazily and `webview.cljr`
-    reflects over `Microsoft.Web.WebView2.*` dynamically with `try/catch` + async fault
-    handling so existing consumer `.csproj` hosts generated without `Microsoft.Web.WebView2`
-    (or machines without the Evergreen runtime) compile, load, and degrade gracefully to a
+    `Microsoft.Web.WebView2` (`1.0.2903.40`) inside `Border > Grid`, isolating its
+    `UserDataFolder` per application (`cloview.wpf.webview/resolve-user-data-dir`:
+    `CLOVIEW_WEBVIEW2_USER_DATA_DIR` override, else
+    `%TEMP%/cloview-webview2/<app-slug>-<hash8>` with automatic one-shot per-PID `-p<pid>`
+    fallback retry if `CoreWebView2Environment.CreateAsync` encounters a directory/options
+    lock), and registering the `window.cloview` bootstrap via
+    `CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync` before initial navigation.
+    `NavigationStarting` / `NavigationCompleted` correlate each navigation by `NavigationId`
+    and suppress superseded `OperationCanceled` aborts during rapid `:src` switches,
+    `:on-message` is guarded by `:load-token`, and `:init-script` runs inside an `(0,eval)`
+    result envelope over `ExecuteScriptAsync` before `:page-loaded?` unlocks `:bridge-data`
+    delivery and `:on-load` (routing JS syntax or runtime errors to `:on-error`).
+    `cloview.wpf.hostops` resolves `cloview.wpf.webview` lazily and `webview.cljr` reflects
+    over `Microsoft.Web.WebView2.*` dynamically with `try/catch` + async fault handling so
+    existing consumer `.csproj` hosts generated without `Microsoft.Web.WebView2` (or
+    machines without the Evergreen runtime) compile, load, and degrade gracefully to a
     fallback `Border > TextBlock` + `:on-error` event.
 - **Unified bidirectional `window.cloview` JS contract (identical on JavaFX and WPF):**
   - **JS -> Clojure:** `window.cloview.postMessage(payload)` serializes any JSON value,
@@ -440,8 +456,10 @@ it once.
   and summary pills, persisted `:selection` updates, and brush clearing) and `:ui/webview`
   (verifying live `:on-load`, JS `window.cloview.postMessage` -> Clojure `:on-message`
   delivery, Clojure `:bridge-data` -> JS `window.cloview.onHostData` -> JS `postMessage`
-  round-trip acknowledgement, missing-file `:on-error` reporting, and clean disposal on
-  unmount).
+  round-trip acknowledgement, rapid `:src` A -> B switching without bogus `:on-error` or
+  stale messages, strict `:init-script` -> `:bridge-data` -> `:on-load` ordering,
+  `:init-script` error -> `:on-error` reporting, app-scoped WebView2 `resolve-user-data-dir`
+  isolation on WPF, missing-file `:on-error` reporting, and clean disposal on unmount).
 - **Encoding finding.** The first version opened stdin with `encoding = "UTF-8"`. In a
   non-UTF-8 locale (LANG unset, as a GUI app on macOS or a minimal container may start
   the worker), R converted each line to the native encoding. It stopped at the first

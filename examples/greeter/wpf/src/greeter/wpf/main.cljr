@@ -5,9 +5,11 @@
     start!               normal app (Program.cs passes the System.Windows.Application)
     run-headless-smoke!  --headless-smoke : off-screen WPF checks -> JSON report, exit code
     run-tests!           --run-tests      : the portable unit tests on the CLR -> JSON, exit code"
-  (:require [cloview.wpf.app :as app]
+  (:require [clojure.string :as str]
+            [cloview.wpf.app :as app]
             [cloview.wpf.dispatch :as dispatch]
             [cloview.wpf.interop :as wpf]
+            [cloview.wpf.webview :as webview]
             [cloview.core.components :as comp]
             [cloview.core.reconcile :as r]
             [cloview.core.store :as st]
@@ -466,23 +468,64 @@
        "});"
        "</script></body></html>"))
 
+(def ^:private webview-rapid-a-html
+  (str "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body>"
+       "<div>rapid page A</div>"
+       "<script>setTimeout(function(){ window.cloview.postMessage({page: \"A\"}); }, 50);</script>"
+       "</body></html>"))
+
+(def ^:private webview-rapid-b-html
+  (str "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body>"
+       "<div>rapid page B</div>"
+       "<script>window.cloview.postMessage({page: \"B\"});</script>"
+       "</body></html>"))
+
+(def ^:private webview-init-order-html
+  "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><div>init order</div></body></html>")
+
+(def ^:private webview-init-boom-html
+  "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><div>init boom</div></body></html>")
+
+(def ^:private webview-order-init-script
+  "window.__seq = ['init']; window.cloview.onHostData(function(d){ window.cloview.postMessage({seq: window.__seq.concat([d.tag])}); });")
+
 (def ^:private webview-handlers
   {:events-db
    {:wv/loaded (fn [db [_ payload]] (update db :loads conj payload))
     :wv/msg (fn [db [_ payload]] (update db :messages conj payload))
     :wv/err (fn [db [_ payload]] (update db :errors conj payload))
     :wv/bridge (fn [db [_ data]] (assoc db :bridge-data data))
-    :wv/src (fn [db [_ src]] (assoc db :src src))}})
+    :wv/src (fn [db [_ src]] (assoc db :src src))
+    :wv/reset-log (fn [db _] (assoc db :loads [] :messages [] :errors []))
+    :wv/mount-init-test (fn [db [_ {:keys [src init-script bridge-data]}]]
+                          {:wv-key :init-test
+                           :src src
+                           :init-script init-script
+                           :bridge-data bridge-data
+                           :loads []
+                           :messages []
+                           :errors []})
+    :wv/switch-init (fn [db [_ {:keys [src init-script]}]]
+                      (-> db
+                          (dissoc :bridge-data)
+                          (assoc :src src
+                                 :init-script init-script
+                                 :loads []
+                                 :messages []
+                                 :errors [])))}})
 
 (defn- webview-smoke-view [db]
   [:ui/column {:gap 6 :style {:padding 8} :test-id "wv-root"}
-   [:ui/webview (cond-> {:test-id "wv-island"
+   [:ui/webview (cond-> {:key (:wv-key db :main)
+                         :test-id "wv-island"
                          :src (:src db)
                          :width 480
                          :height 300
                          :on-load [:wv/loaded]
                          :on-message [:wv/msg]
                          :on-error [:wv/err]}
+                  (contains? db :init-script)
+                  (assoc :init-script (:init-script db))
                   (contains? db :bridge-data)
                   (assoc :bridge-data (:bridge-data db)))]])
 
@@ -496,11 +539,34 @@
         :else (do (System.Threading.Thread/Sleep 25) (recur))))))
 
 (defn- webview-checks! [rep]
+  ;; Test C: App-scoped WebView2 UserDataFolder isolation
+  (let [saved-override (System.Environment/GetEnvironmentVariable "CLOVIEW_WEBVIEW2_USER_DATA_DIR")
+        udir (try
+               (System.Environment/SetEnvironmentVariable "CLOVIEW_WEBVIEW2_USER_DATA_DIR" nil)
+               (webview/resolve-user-data-dir)
+               (finally
+                 (System.Environment/SetEnvironmentVariable "CLOVIEW_WEBVIEW2_USER_DATA_DIR" saved-override)))
+        leaf (System.IO.Path/GetFileName udir)
+        parent-name (some-> (System.IO.Path/GetDirectoryName udir)
+                            System.IO.Path/GetFileName)]
+    (report/check! rep "webview/user-data-dir-app-scoped"
+                   [true "cloview-webview2" true]
+                   [(str/includes? (str udir) "cloview-webview2")
+                    parent-name
+                    (boolean (and (string? leaf)
+                                  (not= leaf "cloview-webview2")
+                                  (re-matches #"[A-Za-z0-9_-]+-[0-9a-f]{8}" leaf)))]
+                   {:critical? false}))
   (st/register-handlers! webview-handlers)
   (let [init-src {:html webview-smoke-html}
+        rapid-a-src {:html webview-rapid-a-html}
+        rapid-b-src {:html webview-rapid-b-html}
+        init-order-src {:html webview-init-order-html}
+        init-boom-src {:html webview-init-boom-html}
         missing-src {:file (System.IO.Path/Combine (System.IO.Path/GetTempPath)
                                                    (str "cloview-missing-" (System.Guid/NewGuid) ".html"))}
-        store (st/create-store {:db {:src init-src
+        store (st/create-store {:db {:wv-key :main
+                                     :src init-src
                                      :loads []
                                      :messages []
                                      :errors []}})
@@ -532,17 +598,66 @@
                    {:kind "ack" :echo "from-clojure"}
                    (second (:messages (st/db store)))
                    {:critical? false})
+    ;; Test A: Rapid :src switch A -> B before A settles (0 :on-error, only B's message)
+    (st/dispatch! store [:wv/reset-log])
+    (dispatch/pump!)
+    (st/dispatch! store [:wv/src rapid-a-src])
+    (dispatch/pump!)
+    (st/dispatch! store [:wv/src rapid-b-src])
+    (pump-until!
+     #(or (seq (:errors (st/db store)))
+          (and (some (fn [l] (= rapid-b-src (:src l))) (:loads (st/db store)))
+               (seq (:messages (st/db store)))))
+     10000)
+    (System.Threading.Thread/Sleep 80)
+    (dispatch/pump!)
+    (report/check! rep "webview/rapid-switch-no-error"
+                   []
+                   (:errors (st/db store))
+                   {:critical? false})
+    (report/check! rep "webview/rapid-switch-only-b-message"
+                   [{:page "B"}]
+                   (:messages (st/db store))
+                   {:critical? false})
+    ;; Missing file :on-error
+    (st/dispatch! store [:wv/reset-log])
+    (dispatch/pump!)
     (st/dispatch! store [:wv/src missing-src])
     (pump-until! #(= 1 (count (:errors (st/db store)))) 4000)
     (report/check! rep "webview/missing-file-dispatches-on-error"
                    missing-src
                    (:src (first (:errors (st/db store))))
                    {:critical? false})
-    (unmount!)
-    (dispatch/pump!)
-    (report/check! rep "webview/disposed-on-unmount" true
-                   (boolean (:disposed? @(wpf/state wv-el)))
+    ;; Test B: :init-script ordering before initial :bridge-data + throwing :init-script -> :on-error
+    (st/dispatch! store [:wv/mount-init-test {:src init-order-src
+                                              :init-script webview-order-init-script
+                                              :bridge-data {:tag "host"}}])
+    (pump-until!
+     #(or (seq (:errors (st/db store)))
+          (and (= 1 (count (:loads (st/db store))))
+               (= 1 (count (:messages (st/db store))))))
+     12000)
+    (report/check! rep "webview/init-script-before-bridge-data"
+                   {:seq ["init" "host"]}
+                   (first (:messages (st/db store)))
                    {:critical? false})
+    (st/dispatch! store [:wv/switch-init {:src init-boom-src
+                                          :init-script "throw new Error('init-boom');"}])
+    (pump-until! #(= 1 (count (:errors (st/db store)))) 10000)
+    (dispatch/pump!)
+    (report/check! rep "webview/init-script-error-dispatches-on-error"
+                   [init-boom-src true []]
+                   [(:src (first (:errors (st/db store))))
+                    (str/includes? (str (:error (first (:errors (st/db store))))) "init-boom")
+                    (:loads (st/db store))]
+                   {:critical? false})
+    (let [^Border wv-el-active (by-id rctx "wv-island")]
+      (unmount!)
+      (dispatch/pump!)
+      (report/check! rep "webview/disposed-on-unmount" [true true]
+                     [(boolean (:disposed? @(wpf/state wv-el)))
+                      (boolean (:disposed? @(wpf/state wv-el-active)))]
+                     {:critical? false}))
     (.Close ^Window window)
     (dispatch/pump!)))
 

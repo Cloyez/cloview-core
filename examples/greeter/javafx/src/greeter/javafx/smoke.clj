@@ -502,23 +502,64 @@
        "});"
        "</script></body></html>"))
 
+(def ^:private webview-rapid-a-html
+  (str "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body>"
+       "<div>rapid page A</div>"
+       "<script>setTimeout(function(){ window.cloview.postMessage({page: \"A\"}); }, 50);</script>"
+       "</body></html>"))
+
+(def ^:private webview-rapid-b-html
+  (str "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body>"
+       "<div>rapid page B</div>"
+       "<script>window.cloview.postMessage({page: \"B\"});</script>"
+       "</body></html>"))
+
+(def ^:private webview-init-order-html
+  "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><div>init order</div></body></html>")
+
+(def ^:private webview-init-boom-html
+  "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><div>init boom</div></body></html>")
+
+(def ^:private webview-order-init-script
+  "window.__seq = ['init']; window.cloview.onHostData(function(d){ window.cloview.postMessage({seq: window.__seq.concat([d.tag])}); });")
+
 (def ^:private webview-handlers
   {:events-db
    {:wv/loaded (fn [db [_ payload]] (update db :loads conj payload))
     :wv/msg (fn [db [_ payload]] (update db :messages conj payload))
     :wv/err (fn [db [_ payload]] (update db :errors conj payload))
     :wv/bridge (fn [db [_ data]] (assoc db :bridge-data data))
-    :wv/src (fn [db [_ src]] (assoc db :src src))}})
+    :wv/src (fn [db [_ src]] (assoc db :src src))
+    :wv/reset-log (fn [db _] (assoc db :loads [] :messages [] :errors []))
+    :wv/mount-init-test (fn [db [_ {:keys [src init-script bridge-data]}]]
+                          {:wv-key :init-test
+                           :src src
+                           :init-script init-script
+                           :bridge-data bridge-data
+                           :loads []
+                           :messages []
+                           :errors []})
+    :wv/switch-init (fn [db [_ {:keys [src init-script]}]]
+                      (-> db
+                          (dissoc :bridge-data)
+                          (assoc :src src
+                                 :init-script init-script
+                                 :loads []
+                                 :messages []
+                                 :errors [])))}})
 
 (defn- webview-smoke-view [db]
   [:ui/column {:gap 6 :style {:padding 8} :test-id "wv-root"}
-   [:ui/webview (cond-> {:test-id "wv-island"
+   [:ui/webview (cond-> {:key (:wv-key db :main)
+                         :test-id "wv-island"
                          :src (:src db)
                          :width 480
                          :height 300
                          :on-load [:wv/loaded]
                          :on-message [:wv/msg]
                          :on-error [:wv/err]}
+                  (contains? db :init-script)
+                  (assoc :init-script (:init-script db))
                   (contains? db :bridge-data)
                   (assoc :bridge-data (:bridge-data db)))]])
 
@@ -535,8 +576,13 @@
   (st/register-handlers! webview-handlers)
   (let [errors (atom [])
         init-src {:html webview-smoke-html}
+        rapid-a-src {:html webview-rapid-a-html}
+        rapid-b-src {:html webview-rapid-b-html}
+        init-order-src {:html webview-init-order-html}
+        init-boom-src {:html webview-init-boom-html}
         missing-src {:file "v:/Cloview/cloview-core/target/nonexistent-widget.html"}
-        store (st/create-store {:db {:src init-src
+        store (st/create-store {:db {:wv-key :main
+                                     :src init-src
                                      :loads []
                                      :messages []
                                      :errors []}})
@@ -580,18 +626,65 @@
                      {:kind "ack" :echo "from-clojure"}
                      (second (:messages (st/db store)))
                      {:critical? false})
+      ;; Test A: Rapid :src switch A -> B before A settles (0 :on-error, only B's message)
+      (st/dispatch! store [:wv/reset-log])
+      (settle!)
+      (st/dispatch! store [:wv/src rapid-a-src])
+      (on-fx (fn [] nil))
+      (st/dispatch! store [:wv/src rapid-b-src])
+      (wait-webview-until!
+       #(and (some (fn [l] (= rapid-b-src (:src l))) (:loads (st/db store)))
+             (seq (:messages (st/db store))))
+       8000)
+      (Thread/sleep 80)
+      (settle!)
+      (report/check! rep "webview/rapid-switch-no-error"
+                     []
+                     (:errors (st/db store))
+                     {:critical? false})
+      (report/check! rep "webview/rapid-switch-only-b-message"
+                     [{:page "B"}]
+                     (:messages (st/db store))
+                     {:critical? false})
+      ;; Missing file :on-error
+      (st/dispatch! store [:wv/reset-log])
+      (settle!)
       (st/dispatch! store [:wv/src missing-src])
       (wait-webview-until! #(= 1 (count (:errors (st/db store)))) 4000)
       (report/check! rep "webview/missing-file-dispatches-on-error"
                      missing-src
                      (:src (first (:errors (st/db store))))
                      {:critical? false})
-      (report/check! rep "webview/render-errors" [] @errors {:critical? false})
-      (stop!)
-      (settle!)
-      (report/check! rep "webview/disposed-on-unmount" true
-                     (:disposed? (on-fx #(webview/webview-state wv-node)))
+      ;; Test B: :init-script ordering before initial :bridge-data + throwing :init-script -> :on-error
+      (st/dispatch! store [:wv/mount-init-test {:src init-order-src
+                                                :init-script webview-order-init-script
+                                                :bridge-data {:tag "host"}}])
+      (wait-webview-until!
+       #(and (= 1 (count (:loads (st/db store))))
+             (= 1 (count (:messages (st/db store)))))
+       8000)
+      (report/check! rep "webview/init-script-before-bridge-data"
+                     {:seq ["init" "host"]}
+                     (first (:messages (st/db store)))
                      {:critical? false})
+      (st/dispatch! store [:wv/switch-init {:src init-boom-src
+                                            :init-script "throw new Error('init-boom');"}])
+      (wait-webview-until! #(= 1 (count (:errors (st/db store)))) 8000)
+      (settle!)
+      (report/check! rep "webview/init-script-error-dispatches-on-error"
+                     [init-boom-src true []]
+                     [(:src (first (:errors (st/db store))))
+                      (str/includes? (str (:error (first (:errors (st/db store))))) "init-boom")
+                      (:loads (st/db store))]
+                     {:critical? false})
+      (let [^StackPane wv-node-active (on-fx #(lookup stage "wv-island"))]
+        (report/check! rep "webview/render-errors" [] @errors {:critical? false})
+        (stop!)
+        (settle!)
+        (report/check! rep "webview/disposed-on-unmount" [true true]
+                       [(:disposed? (on-fx #(webview/webview-state wv-node)))
+                        (:disposed? (on-fx #(webview/webview-state wv-node-active)))]
+                       {:critical? false}))
       (on-fx #(.close stage)))))
 
 (defn run-smoke! [out]

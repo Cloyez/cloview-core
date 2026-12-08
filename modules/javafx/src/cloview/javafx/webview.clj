@@ -8,9 +8,21 @@
     - `window.cloview.postMessage(payload)` -> `:on-message` (decoded Clojure data)
     - `:bridge-data` -> `window.cloview.onHostData(fn)` / `window.cloview.hostData` /
       `CustomEvent('cloview:host-data', {detail: data})`
-  Inline `<script>` calls executed during `{:html ...}` parsing before `Worker$State/SUCCEEDED`
-  are captured by an injected queue shim (`window.__cloviewQueue`) and flushed immediately
-  once the host bridge attaches."
+
+  Cross-host lifecycle & timing guarantees:
+    - Monotonic `:load-token` guards `:on-load`, `:on-error`, and `:on-message` so stale
+      callbacks queued across rapid `:src` switches or unmount are dropped.
+    - On `Worker$State/SUCCEEDED`, `window.cloview` bootstrap runs first, followed strictly by
+      `:init-script` -> initial `:bridge-data` delivery -> `:on-load` (any `:init-script`
+      exception routes to `:on-error` and suppresses `:on-load`).
+    - Pre-init timing note (OpenJFX WebKit vs WebView2): unlike WebView2's
+      `AddScriptToExecuteOnDocumentCreatedAsync`, OpenJFX WebKit attaches `window.__cloviewHost`
+      on `Worker$State/SUCCEEDED`. Inline `<script>` calls executed during `{:html ...}`
+      parsing before `SUCCEEDED` are captured by `inject-queue-shim` (`window.__cloviewQueue`)
+      and flushed once the bridge attaches (and Cloview's `\"widget/render\"` HTML bundles embed
+      their own bridge script), whereas custom external `{:file ...}` or `{:url ...}` pages on
+      JavaFX should invoke `window.cloview` after `DOMContentLoaded` / `load` or on the
+      `cloview:host-data` event."
   (:require [cljfx.component :as component]
             [cljfx.composite :as composite]
             [cljfx.fx.stack-pane :as fx.stack-pane]
@@ -108,6 +120,7 @@
    (fn []
      (let [st @state-atom]
        (when (and (not (:disposed? st))
+                  (or (not= k :on-message) (not (:idle-blank? st)))
                   (or (nil? token-guard) (= token-guard (:load-token st))))
          (when-some [^ChangeListener l (get st k)]
            (.changed l nil nil payload)))))))
@@ -129,13 +142,15 @@
       nil)))
 
 (defn- handle-js-post-message! [state-atom ^String json-str]
-  (when (and (some? json-str) (not (:disposed? @state-atom)))
-    (let [parsed (try
-                   [::ok (codec/read-json json-str {:keywordize? true})]
-                   (catch Throwable _
-                     [::malformed nil]))]
-      (when (= ::ok (first parsed))
-        (fire-listener-later! state-atom :on-message nil (second parsed))))))
+  (let [st @state-atom]
+    (when (and (some? json-str) (not (:disposed? st)) (not (:idle-blank? st)))
+      (let [msg-token (:load-token st)
+            parsed (try
+                     [::ok (codec/read-json json-str {:keywordize? true})]
+                     (catch Throwable _
+                       [::malformed nil]))]
+        (when (= ::ok (first parsed))
+          (fire-listener-later! state-atom :on-message msg-token (second parsed)))))))
 
 (defn- load-webview-src! [^WebEngine engine state-atom has-src? src]
   (let [token (long (inc (long (:load-token @state-atom 0))))]

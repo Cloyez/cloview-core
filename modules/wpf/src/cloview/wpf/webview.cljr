@@ -8,6 +8,18 @@
     - `:bridge-data` -> `window.cloview.onHostData(fn)` / `window.cloview.hostData` /
       `CustomEvent('cloview:host-data', {detail: data})`
 
+  Cross-host lifecycle & isolation guarantees:
+    - App-scoped `UserDataFolder` (`resolve-user-data-dir`) under
+      `%TEMP%\\cloview-webview2\\<app-slug>-<hash8>` (overridable via
+      `CLOVIEW_WEBVIEW2_USER_DATA_DIR`) with automatic one-shot per-PID fallback retry when
+      `CoreWebView2Environment.CreateAsync` encounters a profile/options lock.
+    - `NavigationStarting` / `NavigationCompleted` `NavigationId` correlation and
+      `OperationCanceled` suppression so rapid `:src` switches never misattribute an aborted
+      navigation's failure to the superseding `:src`.
+    - Monotonic `:load-token` guards `:on-message`, `:on-load`, and `:on-error`.
+    - Strict `:init-script` -> `:bridge-data` -> `:on-load` ordering via an `(0,eval)` result
+      envelope over `ExecuteScriptAsync`, routing syntax/runtime JS failures to `:on-error`.
+
   Backward-compatibility guard: WebView2 assemblies and types are resolved dynamically at
   runtime rather than imported at compile time, and control/environment initialization is
   guarded with try/catch + async fault handling. Existing consumer `.csproj` hosts built
@@ -162,28 +174,107 @@
       (deliver!)
       (.OnCompleted aw (gen-delegate System.Action [] (deliver!))))))
 
-(def ^:private shared-env-task (atom nil))
+(defn- sanitize-app-slug [raw]
+  (let [cleaned (-> (str raw)
+                    (str/replace #"[^A-Za-z0-9_-]+" "-")
+                    (str/replace #"^-+|-+$" ""))]
+    (if (str/blank? cleaned) "cloview" cleaned)))
+
+(defn- fnv1a-32-hex8 [^String s]
+  (let [bs (.GetBytes System.Text.Encoding/UTF8 (or s ""))
+        n (alength bs)
+        h (loop [i 0
+                 acc 2166136261]
+            (if (< i n)
+              (let [b (bit-and (long (aget bs i)) 255)
+                    next-acc (bit-and (* (bit-xor acc b) 16777619) 4294967295)]
+                (recur (inc i) next-acc))
+              acc))
+        hex-chars "0123456789abcdef"]
+    (apply str
+           (map (fn [shift]
+                  (nth hex-chars (int (bit-and (bit-shift-right h shift) 15))))
+                [28 24 20 16 12 8 4 0]))))
+
+(defn resolve-user-data-dir
+  "Resolve the app-scoped WebView2 `UserDataFolder` path:
+  returns `(System.IO.Path/GetFullPath dir)` when `CLOVIEW_WEBVIEW2_USER_DATA_DIR` is
+  non-blank, otherwise `%TEMP%\\cloview-webview2\\<app-slug>-<hash8>` where `<app-slug>`
+  derives from `CLOVIEW_APP_ID` or the current process name and `<hash8>` is the 8-hex
+  32-bit FNV-1a hash of `BaseDirectory|CLOJURE_LOAD_PATH`."
+  []
+  (let [override (System.Environment/GetEnvironmentVariable "CLOVIEW_WEBVIEW2_USER_DATA_DIR")]
+    (if (and (string? override) (not (str/blank? override)))
+      (System.IO.Path/GetFullPath (.Trim ^String override))
+      (let [env-id (System.Environment/GetEnvironmentVariable "CLOVIEW_APP_ID")
+            proc-name (try (.ProcessName (System.Diagnostics.Process/GetCurrentProcess))
+                           (catch System.Exception _ nil))
+            raw-slug (or (when (and (string? env-id) (not (str/blank? env-id))) env-id)
+                         (when (and (string? proc-name) (not (str/blank? proc-name))) proc-name)
+                         "cloview")
+            slug (sanitize-app-slug raw-slug)
+            seed (str System.AppContext/BaseDirectory
+                      "|"
+                      (System.Environment/GetEnvironmentVariable "CLOJURE_LOAD_PATH"))
+            hash8 (fnv1a-32-hex8 seed)]
+        (System.IO.Path/Combine (System.IO.Path/GetTempPath)
+                                "cloview-webview2"
+                                (str slug "-" hash8))))))
+
+(def ^:private shared-env-state (atom nil))
+
+(defn- start-create-env-task! [^System.Reflection.MethodInfo create-env-mi ^String udir]
+  (try
+    (System.IO.Directory/CreateDirectory udir)
+    [nil (.Invoke create-env-mi nil (into-array System.Object [nil udir nil]))]
+    (catch System.Exception e
+      [(or (some-> (.InnerException e) .Message) (.Message e) (str e)) nil])))
+
+(defn- task-usable? [^System.Threading.Tasks.Task t]
+  (and (some? t)
+       (not (.IsFaulted t))
+       (not (.IsCanceled t))))
+
+(defn- acquire-pid-fallback-env! [create-env-mi disp base-dir failed-task callback]
+  (let [cur @shared-env-state]
+    (if (and cur
+             (:retried? cur)
+             (not (identical? (:task cur) failed-task))
+             (task-usable? (:task cur)))
+      (on-task-done! (:task cur) disp true callback)
+      (let [pid (try (.Id (System.Diagnostics.Process/GetCurrentProcess))
+                     (catch System.Exception _ 0))
+            pid-dir (str base-dir "-p" pid)
+            res (start-create-env-task! create-env-mi pid-dir)]
+        (if-some [err (first res)]
+          (dispatch/post! disp (fn [] (callback err nil)))
+          (let [t (second res)]
+            (reset! shared-env-state {:task t :retried? true :base-dir base-dir})
+            (on-task-done! t disp true callback)))))))
 
 (defn- acquire-env! [disp callback]
   (let [{:keys [^System.Reflection.MethodInfo create-env-mi]} @wv2-api
-        existing @shared-env-task
-        usable-task (when (and existing
-                               (not (.IsFaulted ^System.Threading.Tasks.Task existing))
-                               (not (.IsCanceled ^System.Threading.Tasks.Task existing)))
-                      existing)]
-    (if usable-task
-      (on-task-done! usable-task disp true callback)
-      (let [res (try
-                  (let [udir (System.IO.Path/Combine (System.IO.Path/GetTempPath) "cloview-webview2")]
-                    (System.IO.Directory/CreateDirectory udir)
-                    (let [t (.Invoke create-env-mi nil (into-array System.Object [nil udir nil]))]
-                      (reset! shared-env-task t)
-                      [nil t]))
-                  (catch System.Exception e
-                    [(or (some-> (.InnerException e) .Message) (.Message e) (str e)) nil]))]
-        (if-some [err (first res)]
-          (dispatch/post! disp (fn [] (callback err nil)))
-          (on-task-done! (second res) disp true callback))))))
+        cur @shared-env-state
+        usable (when (and cur (task-usable? (:task cur))) cur)]
+    (if usable
+      (on-task-done! (:task usable) disp true
+        (fn [err env]
+          (if (or (nil? err) (:retried? usable))
+            (callback err env)
+            (acquire-pid-fallback-env! create-env-mi disp (:base-dir usable) (:task usable) callback))))
+      (let [base-dir (try (resolve-user-data-dir)
+                          (catch System.Exception _
+                            (System.IO.Path/Combine (System.IO.Path/GetTempPath) "cloview-webview2")))
+            res (start-create-env-task! create-env-mi base-dir)]
+        (if (first res)
+          (acquire-pid-fallback-env! create-env-mi disp base-dir nil callback)
+          (let [t (second res)]
+            (reset! shared-env-state {:task t :retried? false :base-dir base-dir})
+            (on-task-done! t disp true
+              (fn [err env]
+                (if (nil? err)
+                  (callback nil env)
+                  (acquire-pid-fallback-env! create-env-mi disp base-dir t callback))))))))))
 
 (defn- invoke-1! [target ^String method-name ^String arg]
   (let [mi (.GetMethod (.GetType ^Object target)
@@ -293,6 +384,46 @@
     :else
     {:kind :error :error (str "Unsupported WebView :src " (pr-str src))}))
 
+(defn- expected-url-uri [^String url]
+  (try (.AbsoluteUri (System.Uri. url))
+       (catch System.Exception _ (str url))))
+
+(defn- expected-html-uri [^String html]
+  (let [s (or html "")]
+    (if (zero? (.Length s))
+      "data:text/html;charset=utf-8;base64,"
+      (str "data:text/html;charset=utf-8;base64,"
+           (System.Convert/ToBase64String (.GetBytes System.Text.Encoding/UTF8 s))))))
+
+(defn- queue-pending-nav [s nav]
+  (let [q (conj (vec (take-last 15 (:pending-navs s))) nav)]
+    (assoc s :pending-nav nav :pending-navs q)))
+
+(defn- prune-nav-by-id [m]
+  (if (> (count m) 16)
+    (select-keys m (take-last 16 (sort (keys m))))
+    m))
+
+(defn- claim-pending-nav [s nav-uri]
+  (let [q (vec (:pending-navs s))
+        idx (when (and (seq q) (string? nav-uri) (not (str/blank? nav-uri)))
+              (first (keep-indexed
+                      (fn [i item]
+                        (when (= nav-uri (:uri item)) i))
+                      q)))]
+    (if (some? idx)
+      (let [matched (nth q idx)
+            rem-q (subvec q (inc idx))]
+        [matched
+         (assoc s
+                :pending-navs rem-q
+                :pending-nav (peek rem-q))])
+      [(or (:pending-nav s)
+           {:token (:load-token s)
+            :src (:src s)
+            :idle? (:idle-nav? s)})
+       (assoc (dissoc s :pending-nav) :pending-navs [])])))
+
 (defn- navigate-current-src! [border]
   (let [{:keys [core-wv2 ready? fallback? fallback-error disposed? has-src? src load-token]} (st border)]
     (when-not disposed?
@@ -304,111 +435,235 @@
             :error
             (do
               (when (and ready? core-wv2)
-                (st-swap! border assoc :idle-nav? true :page-loaded? false)
+                (st-swap! border
+                          (fn [s]
+                            (-> s
+                                (assoc :idle-nav? true :page-loaded? false)
+                                (queue-pending-nav {:token load-token
+                                                    :src nil
+                                                    :idle? true
+                                                    :uri (expected-html-uri "")}))))
                 (try (invoke-1! core-wv2 "NavigateToString" "") (catch System.Exception _ nil)))
               (post-web-error! border load-token src (:error v)))
 
             :idle
             (when (and ready? core-wv2)
-              (st-swap! border assoc :idle-nav? true :page-loaded? false :navigating-src nil)
+              (st-swap! border
+                        (fn [s]
+                          (-> s
+                              (assoc :idle-nav? true :page-loaded? false :navigating-src nil)
+                              (queue-pending-nav {:token load-token
+                                                  :src nil
+                                                  :idle? true
+                                                  :uri (expected-html-uri "")}))))
               (try (invoke-1! core-wv2 "NavigateToString" "") (catch System.Exception _ nil)))
 
             :url
             (when (and ready? core-wv2)
-              (st-swap! border assoc
-                        :idle-nav? false
-                        :page-loaded? false
-                        :navigating-token load-token
-                        :navigating-src src
-                        :has-delivered-bridge-data? false
-                        :delivered-bridge-data nil)
-              (try
-                (invoke-1! core-wv2 "Navigate" (:url v))
-                (catch System.Exception e
-                  (post-web-error! border load-token src (or (.Message e) (str e))))))
+              (let [u (:url v)]
+                (st-swap! border
+                          (fn [s]
+                            (-> s
+                                (assoc :idle-nav? false
+                                       :page-loaded? false
+                                       :navigating-token load-token
+                                       :navigating-src src
+                                       :has-delivered-bridge-data? false
+                                       :delivered-bridge-data nil)
+                                (queue-pending-nav {:token load-token
+                                                    :src src
+                                                    :idle? false
+                                                    :uri (expected-url-uri u)}))))
+                (try
+                  (invoke-1! core-wv2 "Navigate" u)
+                  (catch System.Exception e
+                    (st-swap! border (fn [s] (assoc (dissoc s :pending-nav) :pending-navs [])))
+                    (post-web-error! border load-token src (or (.Message e) (str e)))))))
 
             :html
             (when (and ready? core-wv2)
-              (st-swap! border assoc
-                        :idle-nav? false
-                        :page-loaded? false
-                        :navigating-token load-token
-                        :navigating-src src
-                        :has-delivered-bridge-data? false
-                        :delivered-bridge-data nil)
-              (try
-                (invoke-1! core-wv2 "NavigateToString" (:html v))
-                (catch System.Exception e
-                  (post-web-error! border load-token src (or (.Message e) (str e))))))))))))
+              (let [h (:html v)]
+                (st-swap! border
+                          (fn [s]
+                            (-> s
+                                (assoc :idle-nav? false
+                                       :page-loaded? false
+                                       :navigating-token load-token
+                                       :navigating-src src
+                                       :has-delivered-bridge-data? false
+                                       :delivered-bridge-data nil)
+                                (queue-pending-nav {:token load-token
+                                                    :src src
+                                                    :idle? false
+                                                    :uri (expected-html-uri h)}))))
+                (try
+                  (invoke-1! core-wv2 "NavigateToString" h)
+                  (catch System.Exception e
+                    (st-swap! border (fn [s] (assoc (dissoc s :pending-nav) :pending-navs [])))
+                    (post-web-error! border load-token src (or (.Message e) (str e)))))))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Async CoreWebView2 initialization
+
+(defn- read-nav-id [^System.Type at args]
+  (try
+    (when-some [p (.GetProperty at "NavigationId")]
+      (when-some [v (.GetValue p args nil)]
+        (System.Convert/ToInt64 v)))
+    (catch System.Exception _ nil)))
+
+(defn- wrap-init-script [^String init-js]
+  (str "(function(){try{(0,eval)("
+       (codec/write-json init-js)
+       ");return {ok:true};}catch(e){return {ok:false,error:String((e&&e.message)||e)};}})()"))
+
+(defn- parse-init-script-outcome [res-json]
+  (try
+    (let [v (codec/read-json (str res-json) {:keywordize? true})
+          v2 (if (string? v)
+               (codec/read-json v {:keywordize? true})
+               v)]
+      (if (map? v2)
+        v2
+        {:ok false :error (str "Unexpected :init-script result: " res-json)}))
+    (catch System.Exception e
+      {:ok false :error (or (.Message e) (str e))})))
 
 (defn- attach-core-events! [border core-wv2]
   (let [{:keys [disp emit]} (st border)
         core-t (.GetType ^Object core-wv2)
         msg-ev (.GetEvent core-t "WebMessageReceived")
+        nav-start-ev (.GetEvent core-t "NavigationStarting")
         nav-ev (.GetEvent core-t "NavigationCompleted")
         msg-del (when msg-ev
                   (fn->event-delegate
                    (.EventHandlerType msg-ev)
                    (fn [_ args]
-                     (when-not (:disposed? (st border))
-                       (let [at (.GetType ^Object args)
-                             json-str (or (try
-                                            (when-some [m (.GetMethod at "TryGetWebMessageAsString")]
-                                              (.Invoke m args nil))
-                                            (catch System.Exception _ nil))
-                                          (try
-                                            (when-some [p (.GetProperty at "WebMessageAsJson")]
-                                              (.GetValue p args nil))
-                                            (catch System.Exception _ nil)))]
-                         (when (and (string? json-str) (not (str/blank? json-str)))
-                           (let [parsed (try
-                                          [::ok (codec/read-json json-str {:keywordize? true})]
-                                          (catch System.Exception _
-                                            [::malformed nil]))]
-                             (when (= ::ok (first parsed))
-                               (dispatch/post! disp
-                                 (fn []
-                                   (when-not (:disposed? (st border))
-                                     (emit :on-message (second parsed)))))))))))))
+                     (let [s (st border)
+                           msg-token (or (:active-nav-token s) (:load-token s))]
+                       (when (and (not (:disposed? s))
+                                  (not (:idle-nav? s))
+                                  (= msg-token (:load-token s)))
+                         (let [at (.GetType ^Object args)
+                               json-str (or (try
+                                              (when-some [m (.GetMethod at "TryGetWebMessageAsString")]
+                                                (.Invoke m args nil))
+                                              (catch System.Exception _ nil))
+                                            (try
+                                              (when-some [p (.GetProperty at "WebMessageAsJson")]
+                                                (.GetValue p args nil))
+                                              (catch System.Exception _ nil)))]
+                           (when (and (string? json-str) (not (str/blank? json-str)))
+                             (let [parsed (try
+                                            [::ok (codec/read-json json-str {:keywordize? true})]
+                                            (catch System.Exception _
+                                              [::malformed nil]))]
+                               (when (= ::ok (first parsed))
+                                 (dispatch/post! disp
+                                   (fn []
+                                     (let [s' (st border)]
+                                       (when (and (not (:disposed? s'))
+                                                  (not (:idle-nav? s'))
+                                                  (= msg-token (:load-token s')))
+                                         (emit :on-message (second parsed)))))))))))))))
+        nav-start-del (when nav-start-ev
+                        (fn->event-delegate
+                         (.EventHandlerType nav-start-ev)
+                         (fn [_ args]
+                           (when-not (:disposed? (st border))
+                             (let [at (.GetType ^Object args)
+                                   nav-id (read-nav-id at args)
+                                   nav-uri (try
+                                             (when-some [p (.GetProperty at "Uri")]
+                                               (some-> (.GetValue p args nil) str))
+                                             (catch System.Exception _ nil))]
+                               (when (some? nav-id)
+                                 (st-swap! border
+                                           (fn [s]
+                                             (let [[meta s'] (claim-pending-nav s nav-uri)
+                                                   by-id (prune-nav-by-id
+                                                          (assoc (or (:nav-by-id s') {}) nav-id meta))]
+                                               (assoc s'
+                                                      :nav-by-id by-id
+                                                      :active-nav-token (:token meta)))))))))))
         nav-del (when nav-ev
                   (fn->event-delegate
                    (.EventHandlerType nav-ev)
                    (fn [_ args]
-                     (let [s (st border)]
-                       (when (and (not (:disposed? s)) (not (:idle-nav? s)))
-                         (let [at (.GetType ^Object args)
-                               ok? (boolean (when-some [p (.GetProperty at "IsSuccess")]
-                                              (.GetValue p args nil)))
-                               cur-token (:navigating-token s)
-                               cur-src (:navigating-src s)]
+                     (let [at (.GetType ^Object args)
+                           nav-id (read-nav-id at args)
+                           ok? (boolean (when-some [p (.GetProperty at "IsSuccess")]
+                                          (.GetValue p args nil)))
+                           status (when-some [p (.GetProperty at "WebErrorStatus")]
+                                    (str (.GetValue p args nil)))
+                           [s _] (if (some? nav-id)
+                                   (swap-vals! (wpf/state border) update :nav-by-id dissoc nav-id)
+                                   [(st border) nil])
+                           nav-meta (when (some? nav-id) (get (:nav-by-id s) nav-id))]
+                       (when-not (or (:disposed? s)
+                                     (nil? nav-meta)
+                                     (:idle? nav-meta)
+                                     (not= (:token nav-meta) (:load-token s)))
+                         (let [nav-token (:token nav-meta)
+                               nav-src (:src nav-meta)]
                            (if ok?
-                             (do
-                               (st-swap! border assoc :page-loaded? true :loaded-src cur-src)
-                               (let [init-js (:init-script (st border))]
-                                 (when (and (string? init-js) (not (str/blank? init-js)))
-                                   (try (invoke-1! core-wv2 "ExecuteScriptAsync" init-js)
-                                        (catch System.Exception _ nil))))
-                               (when (:has-bridge-data? (st border))
-                                 (deliver-bridge-data! border))
-                               (dispatch/post! disp
-                                 (fn []
-                                   (let [s' (st border)]
-                                     (when (and (not (:disposed? s'))
-                                                (= cur-token (:navigating-token s')))
-                                       (emit :on-load {:src cur-src}))))))
-                             (let [status (when-some [p (.GetProperty at "WebErrorStatus")]
-                                            (str (.GetValue p args nil)))]
-                               (post-web-error! border cur-token cur-src
+                             (let [complete-load!
+                                   (fn []
+                                     (let [s' (st border)]
+                                       (when (and (not (:disposed? s'))
+                                                  (= nav-token (:load-token s')))
+                                         (st-swap! border assoc
+                                                   :page-loaded? true
+                                                   :loaded-src nav-src)
+                                         (when (:has-bridge-data? (st border))
+                                           (deliver-bridge-data! border))
+                                         (dispatch/post! disp
+                                           (fn []
+                                             (let [s'' (st border)]
+                                               (when (and (not (:disposed? s''))
+                                                          (= nav-token (:load-token s'')))
+                                                 (emit :on-load {:src nav-src}))))))))
+                                   init-js (:init-script (st border))]
+                               (if (and (string? init-js) (not (str/blank? init-js)))
+                                 (let [exec-res (try
+                                                  [nil (invoke-1! core-wv2
+                                                                  "ExecuteScriptAsync"
+                                                                  (wrap-init-script init-js))]
+                                                  (catch System.Exception e
+                                                    [(or (some-> (.InnerException e) .Message)
+                                                         (.Message e)
+                                                         (str e))
+                                                     nil]))]
+                                   (if-some [sync-err (first exec-res)]
+                                     (post-web-error! border nav-token nav-src sync-err)
+                                     (on-task-done! (second exec-res) disp true
+                                       (fn [task-err res-json]
+                                         (let [s' (st border)]
+                                           (when (and (not (:disposed? s'))
+                                                      (= nav-token (:load-token s')))
+                                             (if task-err
+                                               (post-web-error! border nav-token nav-src task-err)
+                                               (let [outcome (parse-init-script-outcome res-json)]
+                                                 (if (:ok outcome)
+                                                   (complete-load!)
+                                                   (post-web-error! border nav-token nav-src
+                                                                    (or (not-empty (str (:error outcome)))
+                                                                        "WebView2 :init-script failed")))))))))))
+                                 (complete-load!)))
+                             (when-not (or (= status "OperationCanceled")
+                                           (:disposed? (st border))
+                                           (:idle-nav? (st border))
+                                           (not= nav-token (:load-token (st border))))
+                               (post-web-error! border nav-token nav-src
                                                 (str "WebView2 navigation failed"
                                                      (when (seq status) (str ": " status))))))))))))]
     (when (and msg-ev msg-del) (.AddEventHandler msg-ev core-wv2 msg-del))
+    (when (and nav-start-ev nav-start-del) (.AddEventHandler nav-start-ev core-wv2 nav-start-del))
     (when (and nav-ev nav-del) (.AddEventHandler nav-ev core-wv2 nav-del))
     (st-swap! border assoc
               :event-subs (cond-> []
                             (and msg-ev msg-del) (conj {:ev msg-ev :target core-wv2 :del msg-del})
+                            (and nav-start-ev nav-start-del) (conj {:ev nav-start-ev :target core-wv2 :del nav-start-del})
                             (and nav-ev nav-del) (conj {:ev nav-ev :target core-wv2 :del nav-del})))))
 
 (defn- install-bootstrap-and-navigate! [border core-wv2 disp]
@@ -504,7 +759,11 @@
            :loaded-src ::none
            :navigating-src ::none
            :load-token 0
+           :active-nav-token nil
            :err-token nil
+           :pending-nav nil
+           :pending-navs []
+           :nav-by-id {}
            :init-script nil
            :has-bridge-data? false
            :bridge-data nil
@@ -598,6 +857,9 @@
               :disposed? true
               :ready? false
               :page-loaded? false
+              :pending-nav nil
+              :pending-navs []
+              :nav-by-id {}
               :wv2 nil
               :core-wv2 nil
               :event-subs [])
