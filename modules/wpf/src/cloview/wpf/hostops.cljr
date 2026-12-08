@@ -35,7 +35,8 @@
             [cloview.core.tree :as t]
             [cloview.wpf.dispatch :as dispatch]
             [cloview.wpf.gif :as gif]
-            [cloview.wpf.interop :as wpf]))
+            [cloview.wpf.interop :as wpf]
+            [cloview.wpf.plot-canvas :as plot-canvas]))
 
 (import '[System.ComponentModel DependencyPropertyDescriptor]
         '[System.Windows FrameworkElement UIElement Visibility HorizontalAlignment
@@ -498,6 +499,9 @@
       (st-swap! img assoc :emit emit :disp (dispatch/current-dispatcher))
       img)
 
+    :ui/interactive-plot
+    (plot-canvas/create-plot-element ops-state emit)
+
     :ui/tabs
     (let [tc (TabControl.)]
       (.add_SelectionChanged tc
@@ -540,7 +544,7 @@
   (when (contains? changed :test-id) (wpf/set-test-id! el (:test-id changed)))
   (when (contains? changed :disabled?) (wpf/set-dp! el "IsEnabled" (when (:disabled? changed) false)))
   (when (contains? changed :style)
-    (when-not (contains? #{:ui/modal :ui/native :ui/button :ui/divider} tag)
+    (when-not (contains? #{:ui/modal :ui/native :ui/button :ui/divider :ui/interactive-plot} tag)
       (wpf/apply-style! el (:style changed) (contains? text-bearing tag))))
   (case tag
     (:ui/column :ui/row)
@@ -679,6 +683,9 @@
       (when (contains? changed :src) (set-image-src! img (:src changed)))
       (when (contains? changed :fit) (.set_Stretch img (stretch (:fit changed)))))
 
+    :ui/interactive-plot
+    (plot-canvas/patch-plot-element! ops-state el changed)
+
     :ui/tabs
     (when (contains? changed :selected)
       (st-swap! el assoc :selected (:selected changed))
@@ -779,6 +786,9 @@
     :ui/image
     (do (gif/stop! (:gif (st el)))
         (st-swap! el (fn [s] (-> s (dissoc :gif) (update :load-token (fnil inc 0))))))
+
+    :ui/interactive-plot
+    (plot-canvas/destroy-plot-element! el)
 
     :ui/slider
     (let [{:keys [value-dpd value-handler]} (st el)]

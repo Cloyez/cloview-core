@@ -450,6 +450,50 @@
       (:width ns) (assoc :fit-width (:width ns))
       (:height ns) (assoc :fit-height (:height ns)))))
 
+(defmethod ->desc :ui/interactive-plot [{:keys [props]}]
+  (let [ns (style/normalize (:style props))
+        cm (:coordmap props)
+        w (double (or (:width props) (:width ns) (:width cm) 640.0))
+        h (double (or (:height props) (:height ns) (:height cm) 400.0))
+        ns-sized (assoc ns :width w :height h)
+        design (or (:design props) (:design *design-spec*) :fluent)
+        theme (or (:theme props) (:mode *design-spec*) :light)
+        show-crosshair? (if (contains? props :show-crosshair?)
+                          (boolean (:show-crosshair? props))
+                          (if (contains? props :hovered?)
+                            (boolean (:hovered? props))
+                            true))
+        show-axis-guides? (if (contains? props :show-axis-guides?)
+                            (boolean (:show-axis-guides? props))
+                            true)
+        show-tooltip? (if (contains? props :show-tooltip?)
+                        (boolean (:show-tooltip? props))
+                        true)
+        base (common props ns-sized (join-css (box-css ns-sized) (host-css ns-sized)))]
+    (merge (cond-> base
+             (and (not (:cursor ns)) (seq (:panels cm)))
+             (assoc :cursor :crosshair))
+           {:fx/type :cloview/interactive-plot
+            :cloview/plot-spec {:width w
+                                :height h
+                                :fit (:fit props :fill)
+                                :has-src? (contains? props :src)
+                                :src (:src props)
+                                :coordmap cm
+                                :brush (:brush props :x)
+                                :controlled-selection? (contains? props :selection)
+                                :selection (:selection props)
+                                :show-crosshair? show-crosshair?
+                                :show-axis-guides? show-axis-guides?
+                                :show-tooltip? show-tooltip?
+                                :design design
+                                :theme theme
+                                :explicit-cursor? (some? (:cursor ns))}}
+           (events {:cloview/on-plot-brush (ev (:on-brush props) :value)
+                    :cloview/on-plot-click (ev (:on-click props) :value)
+                    :cloview/on-plot-hover (ev (:on-hover props) :value)
+                    :cloview/on-image-error (ev (:on-error props) :value)}))))
+
 (defmethod ->desc :ui/split-view [{:keys [props children]}]
   (let [ns (style/normalize (:style props))]
     (merge (common props ns (host-css ns))

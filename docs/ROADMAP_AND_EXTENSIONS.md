@@ -17,7 +17,7 @@ item 108).
 | Canonical views, store, reconcile | ✅ tested on Linux and Windows | ✅ tested on Windows (real WPF), and on Linux with stand-ins that are not shipped | ✅ Greeter widget tests passed on Windows (Flutter 3.47.8, 2026-10-25) |
 | Reference apps in [cloview-examples](https://github.com/echojustus/cloview-examples) (`fitness` + `quant`) | ✅ Fitness 37/37 oracles + GUI smoke; Quant Java backend parity + GUI smoke | ✅ Fitness 37/37 oracles + GUI smoke; Quant Java backend parity + GUI smoke | ✅ Fitness 47 Dart tests + 37/37 oracles; Quant widget test + Dart-to-Java stdio parity |
 | `modules/bridge` (Mode B backends) | ✅ incl. real Java, Dart and R child processes and descendant termination, on Linux and on Windows | ✅ same, on ClojureCLR 1.12.6 and master, and in the real WPF host on Windows | ✅ desktop (`dart:io` `Process.start`, item 105): real Java and Dart child processes, UTF-8 round-trip, oversize line skipping and descendant termination on Windows; mobile throws `:unsupported` |
-| `cloview.bridge.rplot` (R plots) | ✅ with real R 4.3.3 (Linux) and R 4.6.1 (Windows) | ✅ with real R 4.3.3 (Linux) and R 4.6.1 (Windows, in the real WPF host) | ✅ effect, coalescing, `:ui/image` file rendering and desktop process transport (`rplot-test` passes on Dart) |
+| `cloview.bridge.rplot` (R plots) | ✅ with real R 4.3.3 (Linux) and R 4.6.1 / 4.6.2 (Windows), incl. Tier 1 native `interactive-plot-view` (`:ui/interactive-plot`) | ✅ with real R 4.3.3 (Linux) and R 4.6.1 / 4.6.2 (Windows, in the real WPF host), incl. Tier 1 native `interactive-plot-view` (`:ui/interactive-plot`) | ✅ effect, coalescing, `:ui/image` file rendering (and `:cljd` fallback in `interactive-plot-view`) and desktop process transport (`rplot-test` passes on Dart) |
 | `modules/licensing` | ✅ Linux and Windows | ✅ Linux and Windows (real host) | ✅ crypto (`package:crypto` + `pointycastle`, item 106), tokens, trials, gate, dialog and desktop device codes verified on Windows; mobile `machine-id` is `nil` |
 | `bb init` project initializer (README, "Start a project") | ✅ generated projects tested (child JVM tests, cljfx entry points; Mode A, Mode B and `bb target:add` verified on Windows, 2026-12-07) | ✅ generated projects tested in the real WPF host on Windows (shared tests, off-screen smoke, C# Mode B backend build and host tests, `bb target:add`, any-depth `bb.edn` item 107) | ✅ generated projects compiled and passed Flutter widget tests on Windows (2026-12-07), and checked statically |
 
@@ -80,9 +80,10 @@ Continue steady advancement of the shared `.cljc` core and the two primary deskt
     :gnome | :modern` (`:theme :light | :dark`, `:fluent? true`, `CLOVIEW_DESIGN`) or
     custom user `:stylesheets` URIs (`cloview.javafx.theme`), with selective `JMetro`
     (`:fluent`) and `AtlantaFX` (`:modern`) style incorporation planned next.
-- **Desktop control extensions *(implemented, decision 109)*:** `cloview.core.tree/desktop-tags`
-  (`:ui/progress`, `:ui/slider`, `:ui/divider`, `:ui/text-area`) rendered natively on both
-  JavaFX and WPF while keeping `v1-tags` frozen for the V1 Flutter baseline.
+- **Desktop control extensions *(implemented, decisions 109, 111)*:**
+  `cloview.core.tree/desktop-tags` (`:ui/progress`, `:ui/slider`, `:ui/divider`,
+  `:ui/text-area`, `:ui/interactive-plot`) rendered natively on both JavaFX and WPF while
+  keeping `v1-tags` frozen for the V1 Flutter baseline.
 - **Module distribution coordinates:** support git dependencies with `:deps/root` (and
   evaluate Clojars / NuGet release packaging; open questions 11 and 15) in `bb init` so
   generated desktop projects do not require a sibling `cloview-core` checkout.
@@ -147,16 +148,22 @@ from static PNG rendering into interactive desktop data exploration in two compl
 tiers:
 
 - **Tier 1 — Native interactive plot overlay (`interactive-plot-view`, zero browser
-  engine):**
-  - Extend `modules/bridge/backends/r/backend.R` (`ggplot2::ggplot_build`) to export panel
-    pixel-to-data coordinate mappings (panel pixel bounds, data domains, discrete/log/date
-    axis transforms) and point/bar hit boxes alongside the rendered PNG.
-  - Pair the metadata with a shared `.cljc` coordinate transform and selection state model,
-    rendered through thin JavaFX (`Canvas`) and WPF (`Canvas`) `:ui/native` overlays atop
-    the plot image.
-  - Deliver 60–120 fps range brushing with live dynamic axis readouts, hover crosshairs
-    and tooltips, point/bar click selection, and linked multi-plot updates without
-    loading a browser engine.
+  engine) *(implemented, decision 111)*:**
+  - `modules/bridge/backends/r/backend.R` (`ggplot2::ggplot_build` + `ggplot_gtable` +
+    `grid::deviceLoc`, plus base-R `par("usr")` / `par("plt")` fallback) and `plots.R`
+    (`plot_category_bars`, `plot_weight_trend`, `plot_histogram`) export panel logical-pixel
+    bounds, data domains, discrete/date/datetime/continuous axis ticks and bar/point hit
+    boxes (`coordmap`, capped at 400 items) alongside the rendered PNG/SVG.
+  - `cloview.core.plot` provides a 100% pure `.cljc` (`:cljd`-clean) coordinate transform,
+    hit-testing, Howard Hinnant date formatting, adaptive integer-math number formatting,
+    `:x` / `:y` / `:xy` range-brushing and persisted `:selection` reconstruction model,
+    paired with `:ui/interactive-plot` in `cloview.core.tree/desktop-tags`.
+  - `cloview.javafx.plot-canvas`, `cloview.wpf.plot-canvas` and
+    `cloview.bridge.rplot/interactive-plot-view` deliver 60–120 fps range brushing with
+    live dynamic axis readout badges and summary pills, zero-store-traffic local Canvas
+    hover crosshairs and snapped tooltips, bar/point click selection, and persisted
+    selection highlighting across JavaFX and WPF without loading a browser engine or
+    coupling the desktop host modules to `modules/bridge`.
 - **Tier 2 — Rich `htmlwidgets` via native/toolkit WebView islands:**
   - Add a `"widget/render"` method in `backend.R` supporting interactive R widget packages
     (`plotly`, `ggiraph`, `echarts4r`, `dygraphs`) serialized to local self-contained HTML

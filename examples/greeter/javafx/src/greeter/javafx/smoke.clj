@@ -14,6 +14,7 @@
             [cloview.core.components :as comp]
             [cloview.core.store :as st]
             [cloview.javafx.app :as app]
+            [cloview.javafx.plot-canvas :as plot-canvas]
             [cloview.verify.report :as report]
             [greeter.core :as g]
             [greeter.kitchen-sink :as ks])
@@ -26,6 +27,7 @@
             Slider SplitPane Tab TabPane TextArea TextField ToggleButton]
            [javafx.scene.effect DropShadow]
            [javafx.scene.image ImageView]
+           [javafx.scene.layout StackPane]
            [javafx.scene.paint Color]
            [javafx.scene.shape Rectangle]
            [javafx.stage Stage Window]))
@@ -223,6 +225,39 @@
       (Thread/sleep 20)
       (recur (inc i)))))
 
+(def ^:private sample-plot-coordmap
+  {:width 640
+   :height 360
+   :panels
+   [{:panel 1
+     :bbox {:left 40.0 :right 600.0 :top 20.0 :bottom 320.0}
+     :domain {:x [0.5 4.5] :y [0.0 250.0]}
+     :axes {:x {:kind "discrete"
+                :ticks [{:pos 1 :label "Q1"}
+                        {:pos 2 :label "Q2"}
+                        {:pos 3 :label "Q3"}
+                        {:pos 4 :label "Q4"}]}
+            :y {:kind "continuous"
+                :ticks [{:pos 0 :label "0"}
+                        {:pos 100 :label "100"}
+                        {:pos 200 :label "200"}]}}
+     :items [{:index 1 :kind "bar" :x 1 :y 120
+              :xmin 0.65 :xmax 1.35 :ymin 0 :ymax 120
+              :bbox {:left 61.0 :right 159.0 :top 176.0 :bottom 320.0}
+              :label "Q1"}
+             {:index 2 :kind "bar" :x 2 :y 210
+              :xmin 1.65 :xmax 2.35 :ymin 0 :ymax 210
+              :bbox {:left 201.0 :right 299.0 :top 68.0 :bottom 320.0}
+              :label "Q2"}
+             {:index 3 :kind "bar" :x 3 :y 220
+              :xmin 2.65 :xmax 3.35 :ymin 0 :ymax 220
+              :bbox {:left 341.0 :right 439.0 :top 56.0 :bottom 320.0}
+              :label "Q3"}
+             {:index 4 :kind "bar" :x 4 :y 180
+              :xmin 3.65 :xmax 4.35 :ymin 0 :ymax 180
+              :bbox {:left 481.0 :right 579.0 :top 104.0 :bottom 320.0}
+              :label "Q4"}]}]})
+
 (def ^:private desktop-handlers
   {:events-db
    {:ds/progress (fn [db [_ v indet?]] (assoc db :progress v :indet? (boolean indet?)))
@@ -230,7 +265,9 @@
     :ds/notes (fn [db [_ s]] (assoc db :notes s))
     :ds/view (fn [db [_ id]] (assoc db :view id))
     :ds/img-src (fn [db [_ src]] (assoc db :img-src src))
-    :ds/img-err (fn [db [_ payload]] (update db :img-errors conj payload))}})
+    :ds/img-err (fn [db [_ payload]] (update db :img-errors conj payload))
+    :ds/plot-brush (fn [db [_ b]] (assoc db :plot-sel b))
+    :ds/plot-click (fn [db [_ c]] (assoc db :plot-click c))}})
 
 (defn- desktop-view [db]
   [:ui/column {:gap 8 :style {:padding 12} :test-id "ds-root"}
@@ -265,7 +302,18 @@
                         :test-id "ds-stat"}]
    [:cloview/callout {:title "Notice" :text "Design systems active" :tone :accent :test-id "ds-callout"}]
    [:ui/image {:test-id "ds-image" :src (:img-src db) :on-error [:ds/img-err]
-               :style {:width 32 :height 32}}]])
+               :style {:width 32 :height 32}}]
+   [:ui/interactive-plot {:test-id "ds-plot"
+                          :src (:plot-src db)
+                          :coordmap sample-plot-coordmap
+                          :width 640
+                          :height 360
+                          :brush :x
+                          :selection (:plot-sel db)
+                          :design :fluent
+                          :on-brush [:ds/plot-brush]
+                          :on-click [:ds/plot-click]
+                          :on-error [:ds/img-err]}]])
 
 (defn- desktop-system-checks! [rep]
   (comp/register!)
@@ -286,7 +334,8 @@
             corrupt-src {:file (.getAbsolutePath corrupt-file)}
             store (st/create-store {:db {:progress 0.4 :indet? false :slider 25.0
                                          :notes "line 1\nline 2" :view :controls
-                                         :img-src valid-src :img-errors []}
+                                         :img-src valid-src :plot-src valid-src
+                                         :plot-sel nil :plot-click nil :img-errors []}
                                     :on-event (fn [e _] (swap! events conj e))})
             ^Stage stage (mount! store desktop-view "desktop system" errors {:design :fluent})
             ^Stage gnome-stage (mount! (st/create-store {:db g/initial-db})
@@ -328,7 +377,9 @@
               ^Button btn-p (on-fx #(lookup stage "ds-btn-primary"))
               ^Button btn-d (on-fx #(lookup stage "ds-btn-danger"))
               ^Node card (on-fx #(lookup stage "ds-card"))
-              ^ImageView iv (on-fx #(lookup stage "ds-image"))]
+              ^ImageView iv (on-fx #(lookup stage "ds-image"))
+              ^StackPane plot-node (on-fx #(lookup stage "ds-plot"))
+              drv (on-fx #(plot-canvas/driver plot-node))]
           (report/check! rep "desktop/progress-mounted" 0.4 (on-fx #(.getProgress pb)) {:critical? false})
           (st/dispatch! store [:ds/progress 0.8 true])
           (settle!)
@@ -385,6 +436,51 @@
                          [[:ds/slider 55.0] [:ds/slider 75.0]
                           [:ds/notes "alpha\nbeta"] [:ds/notes "abc"]]
                          (vec (filter #(contains? #{:ds/slider :ds/notes} (first %)) @events))
+                         {:critical? false})
+          ;; :ui/interactive-plot hover, bar click, X-range brushing, dynamic axis badges, persisted :selection, and clear
+          (wait-until! (fn [] (:image-loaded? (on-fx #((:state drv))))))
+          (report/check! rep "plot/mounted-and-crosshair-cursor"
+                         [true true Cursor/CROSSHAIR]
+                         (on-fx #(let [s ((:state drv))]
+                                   [(:image-loaded? s) (:has-coordmap? s) (.getCursor plot-node)]))
+                         {:critical? false})
+          (let [ev-count-before (count @events)
+                h-state (on-fx #((:hover! drv) 250.0 170.0))]
+            (settle!)
+            (report/check! rep "plot/hover-local-zero-store-traffic"
+                           [ev-count-before "Q2: 210" ["Q2" "125"]]
+                           [(count @events) (:tooltip h-state) (:axis-badges h-state)]
+                           {:critical? false}))
+          (on-fx #((:click! drv) 250.0 200.0))
+          (settle!)
+          (report/check! rep "plot/bar-click-dispatches"
+                         ["Q2" 210]
+                         [(get-in (st/db store) [:plot-click :x-label])
+                          (get-in (st/db store) [:plot-click :y])]
+                         {:critical? false})
+          (on-fx #((:brush! drv) [190.0 180.0] [450.0 120.0]))
+          (settle!)
+          (report/check! rep "plot/x-brush-range-and-dynamic-badges"
+                         [["Q2" "Q3"] 430 ["Q2" "Q3"] "Q2 .. Q3 (2 bars, sum 430)"]
+                         (let [s (on-fx #((:state drv)))]
+                           [(get-in (st/db store) [:plot-sel :x-labels])
+                            (get-in (st/db store) [:plot-sel :y-sum])
+                            (:axis-badges s)
+                            (:summary-pill s)])
+                         {:critical? false})
+          (st/dispatch! store [:ds/plot-brush {:x-labels ["Q4"]}])
+          (settle!)
+          (report/check! rep "plot/persisted-selection-and-merged-badge"
+                         [1 ["Q4"] "Q4 (1 bar, sum 180)"]
+                         (let [s (on-fx #((:state drv)))]
+                           [(:highlighted-count s) (:axis-badges s) (:summary-pill s)])
+                         {:critical? false})
+          (on-fx #((:clear! drv)))
+          (settle!)
+          (report/check! rep "plot/clear-resets-selection"
+                         [nil nil nil]
+                         (let [s (on-fx #((:state drv)))]
+                           [(:plot-sel (st/db store)) (:active-brush s) (:summary-pill s)])
                          {:critical? false})
           (report/check! rep "desktop/render-errors" [] @errors {:critical? false}))
         (on-fx #(.close stage)))
