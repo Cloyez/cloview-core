@@ -85,7 +85,12 @@
    :ui/divider   {:kind :control :children :none}
    :ui/text-area {:kind :control :children :none
                   :events {:on-change :string}
-                  :controlled {:prop :value :event :on-change :default ""}}})
+                  :controlled {:prop :value :event :on-change :default ""}}
+   :ui/interactive-plot {:kind :control :children :none
+                         :events {:on-brush :value
+                                  :on-click :value
+                                  :on-hover :value
+                                  :on-error :value}}})
 
 (def all-tags
   "Every canonical tag (`v1-tags` merged with `desktop-tags`)."

@@ -21,7 +21,8 @@
            cloview.core.order-test
            cloview.core.memo-test
            cloview.core.text-test
-           cloview.core.components-test]
+           cloview.core.components-test
+           cloview.core.plot-test]
    :fx '[cloview.fx.fx-test
          cloview.fx.codec-test]
    :bridge '[cloview.bridge.bridge-test

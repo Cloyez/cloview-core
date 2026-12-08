@@ -199,6 +199,30 @@
           "desktop controls stretch across columns")
       (is (= [:always :always nil :always] (mapv :h-box/hgrow (:children row)))
           "progress, slider and text-area grow in rows; vertical divider stays intrinsic")))
+  (testing ":ui/interactive-plot pure cljfx description and optional event listeners"
+    (let [cm {:width 640 :height 360 :panels [{:panel 1 :bbox {:left 40 :right 600 :top 20 :bottom 320}
+                                               :domain {:x [0 4] :y [0 200]}}]}
+          d (cv/translate [:ui/interactive-plot {:test-id "r-plot-bars"
+                                                 :src {:file "/tmp/bars.png"}
+                                                 :coordmap cm
+                                                 :brush :x
+                                                 :selection {:x-labels ["Q2" "Q3"]}
+                                                 :on-brush [:plot/brushed]
+                                                 :on-click [:plot/clicked]
+                                                 :on-error [:plot/err]}])]
+      (is (= :cloview/interactive-plot (:fx/type d)))
+      (is (= "r-plot-bars" (:id d)))
+      (is (= :crosshair (:cursor d)))
+      (is (= [640.0 360.0] [(:pref-width d) (:pref-height d)]))
+      (is (= {:file "/tmp/bars.png"} (get-in d [:cloview/plot-spec :src])))
+      (is (= :x (get-in d [:cloview/plot-spec :brush])))
+      (is (true? (get-in d [:cloview/plot-spec :controlled-selection?])))
+      (is (= {:x-labels ["Q2" "Q3"]} (get-in d [:cloview/plot-spec :selection])))
+      (is (= {::cv/event [:plot/brushed] ::cv/kind :value} (:cloview/on-plot-brush d)))
+      (is (= {::cv/event [:plot/clicked] ::cv/kind :value} (:cloview/on-plot-click d)))
+      (is (= {::cv/event [:plot/err] ::cv/kind :value} (:cloview/on-image-error d)))
+      (is (not (contains? d :cloview/on-plot-hover))
+          "omitting :on-hover attaches no listener so hover stays local to the Canvas")))
   (testing "button :variant across designs and explicit :style override"
     (let [p (cv/translate [:ui/button {:label "Save" :variant :primary}])
           g (binding [cv/*design-spec* {:design :gnome :mode :light}]

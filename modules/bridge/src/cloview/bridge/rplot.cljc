@@ -12,8 +12,11 @@
               :data {:date [\"2026-10-01\" \"2026-10-08\"] :kg [71.2 70.8]}
               :width 640 :height 360}}          ; logical px; :scale 2 (default) renders 1280x720
 
-    ;; in the view:
+    ;; in the view (static :ui/image, or native desktop interactive overlay):
     (rplot/plot-view db :weight-trend {})
+    (rplot/interactive-plot-view db :weight-trend {:brush :x :selection (:brush db)
+                                                   :on-brush [:chart/brush]
+                                                   :on-click [:chart/click]})
 
   :r/plot keys: :id (keyword, the slot), :plot (name of an R function plot_<name>),
   :data, :options (passed to the R function), :width :height (logical px, default
@@ -21,7 +24,7 @@
 
   State: [:cloview/r-plots id] =
     {:status :rendering|:ready|:failed :seq n :spec spec :pending spec
-     :image {:path :width :height :width-px :height-px :format :ms} :error \"...\"}
+     :image {:path :width :height :width-px :height-px :format :ms :coordmap} :error \"...\"}
   One request per slot is in flight at a time. A new :r/plot for a slot that is still
   rendering replaces the waiting one (:pending) and is sent when the current render
   ends, so a window resize that asks for twenty sizes renders at most two. R works
@@ -102,13 +105,15 @@
       (let [{:keys [width height]} (:spec (plot-state db id))]
         (finish db id n {:status :ready
                          :error nil
-                         :image {:path (:path result)
-                                 :width (or width 640)
-                                 :height (or height 400)
-                                 :width-px (:width_px result)
-                                 :height-px (:height_px result)
-                                 :format (:format result)
-                                 :ms (:ms result)}})))
+                         :image (cond-> {:path (:path result)
+                                         :width (or width 640)
+                                         :height (or height 400)
+                                         :width-px (:width_px result)
+                                         :height-px (:height_px result)
+                                         :format (:format result)
+                                         :ms (:ms result)}
+                                  (some? (:coordmap result))
+                                  (assoc :coordmap (:coordmap result)))})))
 
     :r/plot-failed
     (fn [{:keys [db]} [_ id n failure]]
@@ -158,3 +163,75 @@
       :else
       [:ui/text {:key [:cloview/r-plot id] :test-id (str test-id "-note") :style note-style
                  :text (or empty-text "No plot yet")}])))
+
+(defn interactive-plot-view
+  "Interactive desktop view of plot `id`: renders `:ui/interactive-plot` on JavaFX and
+  WPF with 60-120 fps native Canvas range brushing, dynamic axis badges, hover crosshairs
+  and bar/point click selection driven by the R worker's `:coordmap` (gracefully falling
+  back to `:ui/image` on the frozen V1 ClojureDart target).
+
+  Options:
+    :brush             `:x` (default), `:y`, `:xy`, or `:none`
+    :selection         persisted brush selection map (`{:x-range ...}`, `{:x-labels ...}`)
+    :show-crosshair?   boolean (default true; `:hovered?` alias also accepted)
+    :show-axis-guides? boolean (default true)
+    :show-tooltip?     boolean (default true)
+    :fit               `:fill` (default, 1:1 coordinate alignment), `:contain`, `:cover`
+    :design :theme     design system (`:fluent` | `:gnome` | `:modern`) & mode (`:light` | `:dark`)
+    :on-brush          event vector dispatched with brush map on release, or nil on clear
+    :on-click          event vector dispatched with `{:panel :x :y :x-label :y-label :item}`
+    :on-hover          optional event vector (omit to keep 120 fps hover 100% local)
+    :on-error          optional image load error event vector
+    :style             style map merged onto the plot size
+    :empty-text        placeholder text before the first render"
+  ([db id] (interactive-plot-view db id {}))
+  ([db id {:keys [style empty-text] :as opts}]
+   (let [{:keys [status image error]} (plot-state db id)
+         test-id (or (:test-id opts)
+                     (str "r-plot-" (str/replace (codec/json-key id) "/" "-")))]
+     (cond
+       image
+       [:ui/column {:key [:cloview/r-plot id] :gap 4}
+        #?(:cljd
+           [:ui/image (cond-> {:test-id test-id
+                               :src {:file (:path image)}
+                               :fit :contain
+                               :style (merge {:width (:width image) :height (:height image)} style)}
+                        (some? (:on-error opts)) (assoc :on-error (:on-error opts)))]
+           :default
+           [:ui/interactive-plot
+            (cond-> {:test-id test-id
+                     :src {:file (:path image)}
+                     :width (:width image)
+                     :height (:height image)
+                     :coordmap (:coordmap image)
+                     :brush (or (:brush opts) :x)
+                     :style (merge {:width (:width image) :height (:height image)} style)}
+              (contains? opts :fit) (assoc :fit (:fit opts))
+              (contains? opts :selection) (assoc :selection (:selection opts))
+              (contains? opts :hovered?) (assoc :hovered? (:hovered? opts))
+              (contains? opts :show-crosshair?) (assoc :show-crosshair? (:show-crosshair? opts))
+              (contains? opts :show-axis-guides?) (assoc :show-axis-guides? (:show-axis-guides? opts))
+              (contains? opts :show-tooltip?) (assoc :show-tooltip? (:show-tooltip? opts))
+              (some? (:design opts)) (assoc :design (:design opts))
+              (some? (:theme opts)) (assoc :theme (:theme opts))
+              (some? (:on-brush opts)) (assoc :on-brush (:on-brush opts))
+              (some? (:on-click opts)) (assoc :on-click (:on-click opts))
+              (some? (:on-hover opts)) (assoc :on-hover (:on-hover opts))
+              (some? (:on-error opts)) (assoc :on-error (:on-error opts)))])
+        (case status
+          :rendering [:ui/text {:test-id (str test-id "-note") :style note-style :text "Updating the plot..."}]
+          :failed [:ui/text {:test-id (str test-id "-note") :style (assoc note-style :color "#B3261E") :wrap? true
+                             :text (str "The plot could not be updated: " error)}]
+          nil)]
+
+       (= :failed status)
+       [:ui/text {:key [:cloview/r-plot id] :test-id (str test-id "-note") :wrap? true
+                  :style (assoc note-style :color "#B3261E") :text (str "The plot could not be drawn: " error)}]
+
+       (= :rendering status)
+       [:ui/text {:key [:cloview/r-plot id] :test-id (str test-id "-note") :style note-style :text "Drawing the plot..."}]
+
+       :else
+       [:ui/text {:key [:cloview/r-plot id] :test-id (str test-id "-note") :style note-style
+                  :text (or empty-text "No plot yet")}]))))

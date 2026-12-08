@@ -1,0 +1,690 @@
+;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
+(ns cloview.wpf.plot-canvas
+  "Native 60-120 fps WPF overlay canvas for :ui/interactive-plot.
+
+  Layers a hardware-accelerated System.Windows.Controls.Canvas over an Image inside a
+  Border > Grid. Hover repaints crosshairs, axis readout pills, item highlights and
+  snapped tooltips locally on the Canvas without store traffic when :on-hover is omitted;
+  drag-brushing draws live range selection overlays with dynamic axis badges and
+  dispatches :on-brush on release."
+  (:require [cloview.core.color :as color]
+            [cloview.core.plot :as plot]
+            [cloview.core.style :as style]
+            [cloview.core.theme :as core-theme]
+            [cloview.wpf.dispatch :as dispatch]
+            [cloview.wpf.gif :as gif]
+            [cloview.wpf.interop :as wpf]))
+
+(import '[System.Windows CornerRadius FontWeights Size Thickness UIElement]
+        '[System.Windows.Controls Border Canvas Grid Image TextBlock]
+        '[System.Windows.Input Cursors Key KeyEventHandler MouseButtonEventHandler
+          MouseButtonState MouseEventHandler]
+        '[System.Windows.Media Brushes Color DoubleCollection SolidColorBrush Stretch]
+        '[System.Windows.Media.Imaging BitmapCacheOption BitmapImage]
+        '[System.Windows.Shapes Ellipse Line Rectangle])
+
+;; ---------------------------------------------------------------------------
+;; Brushes & overlay vector primitives
+
+(defn- wpf-solid-brush
+  ([c]
+   (let [{:keys [r g b a]} (color/parse! c)
+         b-out (SolidColorBrush. (Color/FromArgb (byte a) (byte r) (byte g) (byte b)))]
+     (.Freeze b-out)
+     b-out))
+  ([c alpha-frac]
+   (let [{:keys [r g b]} (color/parse! c)
+         a (int (+ (* (double (plot/clamp alpha-frac 0.0 1.0)) 255.0) 0.5))
+         b-out (SolidColorBrush. (Color/FromArgb (byte a) (byte r) (byte g) (byte b)))]
+     (.Freeze b-out)
+     b-out)))
+
+(defn- add-line! [^Canvas canvas x1 y1 x2 y2 stroke thickness dashed?]
+  (let [ln (Line.)]
+    (.set_X1 ln (double x1))
+    (.set_Y1 ln (double y1))
+    (.set_X2 ln (double x2))
+    (.set_Y2 ln (double y2))
+    (.set_Stroke ln stroke)
+    (.set_StrokeThickness ln (double thickness))
+    (.set_IsHitTestVisible ln false)
+    (when dashed?
+      (let [dc (DoubleCollection.)]
+        (.Add dc 4.0)
+        (.Add dc 3.0)
+        (.set_StrokeDashArray ln dc)))
+    (.Add (.Children canvas) ln)
+    ln))
+
+(defn- add-rect! [^Canvas canvas left top width height fill stroke thickness]
+  (let [rc (Rectangle.)]
+    (.set_Width rc (double (max 1.0 width)))
+    (.set_Height rc (double (max 1.0 height)))
+    (when fill (.set_Fill rc fill))
+    (when stroke
+      (.set_Stroke rc stroke)
+      (.set_StrokeThickness rc (double thickness)))
+    (.set_IsHitTestVisible rc false)
+    (Canvas/SetLeft rc (double left))
+    (Canvas/SetTop rc (double top))
+    (.Add (.Children canvas) rc)
+    rc))
+
+(defn- add-circle! [^Canvas canvas cx cy radius fill stroke thickness]
+  (let [d (* 2.0 (double radius))
+        el (Ellipse.)]
+    (.set_Width el d)
+    (.set_Height el d)
+    (when fill (.set_Fill el fill))
+    (when stroke
+      (.set_Stroke el stroke)
+      (.set_StrokeThickness el (double thickness)))
+    (.set_IsHitTestVisible el false)
+    (Canvas/SetLeft el (- (double cx) (double radius)))
+    (Canvas/SetTop el (- (double cy) (double radius)))
+    (.Add (.Children canvas) el)
+    el))
+
+(defn- make-pill [text font-size bg border-brush fg]
+  (let [tb (doto (TextBlock.)
+             (.set_Text (str text))
+             (.set_FontSize (double font-size))
+             (.set_FontWeight FontWeights/SemiBold)
+             (.set_Foreground fg))
+        pill (doto (Border.)
+               (.set_Background bg)
+               (.set_CornerRadius (CornerRadius. 8.0))
+               (.set_Padding (Thickness. 7.0 2.0 7.0 2.0))
+               (.set_IsHitTestVisible false)
+               (.set_Child tb))]
+    (when border-brush
+      (.set_BorderBrush pill border-brush)
+      (.set_BorderThickness pill (Thickness. 1.0)))
+    (.Measure pill (Size. System.Double/PositiveInfinity System.Double/PositiveInfinity))
+    pill))
+
+(defn- pill-width [^Border pill fallback-text]
+  (let [dw (.Width (.DesiredSize pill))]
+    (if (pos? dw)
+      dw
+      (+ (* 6.5 (double (count (str fallback-text)))) 14.0))))
+
+(defn- pill-height [^Border pill]
+  (let [dh (.Height (.DesiredSize pill))]
+    (if (pos? dh) dh 18.0)))
+
+(defn- add-pill!
+  [^Canvas canvas text font-size anchor-x top-y align bg border-brush fg canvas-w canvas-h]
+  (let [pill (make-pill text font-size bg border-brush fg)
+        pw (pill-width pill text)
+        ph (pill-height pill)
+        raw-x (case align
+                :center (- (double anchor-x) (* 0.5 pw))
+                :right (- (double anchor-x) pw)
+                (double anchor-x))
+        x (plot/clamp raw-x 2.0 (max 2.0 (- (double canvas-w) pw 2.0)))
+        y (plot/clamp (double top-y) 2.0 (max 2.0 (- (double canvas-h) ph 2.0)))]
+    (Canvas/SetLeft pill x)
+    (Canvas/SetTop pill y)
+    (.Add (.Children canvas) pill)
+    {:x x :y y :width pw :height ph :text (str text)}))
+
+;; ---------------------------------------------------------------------------
+;; Resilient image loading (once-per-:src :on-error contract)
+
+(def ^:private image-http-client
+  (delay (System.Net.Http.HttpClient.)))
+
+(defn- decode-bitmap-bytes [^bytes data]
+  (let [ms (System.IO.MemoryStream. data false)]
+    (try
+      (let [bi (BitmapImage.)]
+        (.BeginInit bi)
+        (.set_CacheOption bi BitmapCacheOption/OnLoad)
+        (.set_StreamSource bi ms)
+        (.EndInit bi)
+        (.Freeze bi)
+        bi)
+      (finally
+        (.Dispose ms)))))
+
+(defn- post-image-error! [border ^Image img token src msg]
+  (let [s @(wpf/state border)
+        {:keys [disp emit]} s]
+    (when (and disp emit (= token (:load-token s)) (not= token (:err-token s)))
+      (swap! (wpf/state border) assoc :err-token token)
+      (.set_Source img nil)
+      (dispatch/post! disp
+                      (fn []
+                        (when (= token (:load-token @(wpf/state border)))
+                          (emit :on-error {:src src :error (str msg)})))))))
+
+(defn- load-local-image! [border ^Image img token src ^String path]
+  (let [full (System.IO.Path/GetFullPath path)]
+    (if-not (System.IO.File/Exists full)
+      (post-image-error! border img token src (str "Image file not found: " path))
+      (try
+        (if (gif/gif-path? full)
+          (let [uri (System.Uri. full System.UriKind/Absolute)
+                anim (gif/decode uri)]
+            (if anim
+              (swap! (wpf/state border) assoc :gif (gif/start! img anim))
+              (post-image-error! border img token src (str "Failed to decode GIF: " path))))
+          (let [bytes (System.IO.File/ReadAllBytes full)
+                bi (decode-bitmap-bytes bytes)]
+            (.set_Source img bi)))
+        (catch System.Exception ex
+          (post-image-error! border img token src (or (.Message ex) (str ex))))))))
+
+(defn- load-plot-image! [border ^Image img src]
+  (gif/stop! (:gif @(wpf/state border)))
+  (let [token (long (inc (long (or (:load-token @(wpf/state border)) 0))))]
+    (swap! (wpf/state border) (fn [s] (-> s (dissoc :gif) (assoc :load-token token))))
+    (.set_Source img nil)
+    (when (some? src)
+      (cond
+        (and (map? src) (:file src))
+        (load-local-image! border img token src (str (:file src)))
+
+        (and (map? src) (:asset src))
+        (load-local-image! border img token src
+                           (System.IO.Path/Combine System.AppContext/BaseDirectory
+                                                   "assets"
+                                                   (str (:asset src))))
+
+        (or (string? src) (and (map? src) (:url src)))
+        (let [raw-url (str (if (string? src) src (:url src)))]
+          (try
+            (let [uri (System.Uri. raw-url System.UriKind/Absolute)
+                  scheme (.ToLowerInvariant (.Scheme uri))]
+              (cond
+                (= scheme "file")
+                (load-local-image! border img token src (.LocalPath uri))
+
+                (or (= scheme "http") (= scheme "https"))
+                (let [disp (:disp @(wpf/state border))]
+                  (future
+                    (let [res (try
+                                (let [cts (System.Threading.CancellationTokenSource. 15000)
+                                      resp (.Result (.GetAsync ^System.Net.Http.HttpClient @image-http-client
+                                                               uri
+                                                               (.Token cts)))]
+                                  (if (.IsSuccessStatusCode resp)
+                                    {:bytes (.Result (.ReadAsByteArrayAsync (.Content resp)))}
+                                    {:error (str "HTTP " (System.Convert/ToInt32 (.StatusCode resp))
+                                                 " loading " raw-url)}))
+                                (catch System.Exception ex
+                                  {:error (str (or (some-> (.InnerException ex) .Message)
+                                                   (.Message ex)
+                                                   ex))}))]
+                      (when disp
+                        (dispatch/post! disp
+                                        (fn []
+                                          (when (= token (:load-token @(wpf/state border)))
+                                            (if-some [err (:error res)]
+                                              (post-image-error! border img token src err)
+                                              (try
+                                                (.set_Source img (decode-bitmap-bytes (:bytes res)))
+                                                (catch System.Exception dex
+                                                  (post-image-error! border img token src
+                                                                     (or (.Message dex) (str dex)))))))))))))
+
+                :else
+                (post-image-error! border img token src (str "Unsupported image URI scheme: " scheme))))
+            (catch System.Exception ex
+              (post-image-error! border img token src (or (.Message ex) (str ex))))))
+
+        :else
+        (post-image-error! border img token src (str "Unsupported image :src " (pr-str src)))))))
+
+(defn- stretch-of [fit]
+  (case fit :cover Stretch/UniformToFill :contain Stretch/Uniform Stretch/Fill))
+
+;; ---------------------------------------------------------------------------
+;; Overlay painting
+
+(defn- effective-brush [st]
+  (let [{:keys [drag-brush controlled-selection? selection local-brush coordmap brush]} st]
+    (or drag-brush
+        (when (some? selection)
+          (plot/selection->brush coordmap selection brush))
+        (when-not controlled-selection?
+          local-brush))))
+
+(defn- find-panel-by-id [coordmap panel-id]
+  (or (some #(when (= panel-id (:panel %)) %) (:panels coordmap))
+      (first (:panels coordmap))))
+
+(defn- tooltip-text [hit]
+  (when hit
+    (let [lbl (str (:label (:item hit) ""))
+          xl (str (:x-label hit ""))
+          yl (str (:y-label hit ""))]
+      (if (and (seq lbl) (not= lbl xl))
+        (str lbl " (" xl ", " yl ")")
+        (str xl ": " yl)))))
+
+(defn- paint-overlay! [border]
+  (let [st @(wpf/state border)
+        ^Canvas canvas (:canvas st)
+        ^Image img (:plot-image st)
+        w (double (:plot-width st 640.0))
+        h (double (:plot-height st 400.0))
+        p (core-theme/resolve-spec (:plot-design st :fluent) (:plot-theme st :light))
+        accent-hex (:accent p "#0F6CBD")
+        accent (wpf-solid-brush accent-hex)
+        accent-fill (wpf-solid-brush accent-hex 0.14)
+        accent-item-fill (wpf-solid-brush accent-hex 0.22)
+        accent-fg (wpf-solid-brush (:text-on-accent p "#FFFFFF"))
+        surface-bg (wpf-solid-brush (:bg-elevated p "#FFFFFF") 0.96)
+        surface-border (wpf-solid-brush (:accent-border p accent-hex))
+        surface-fg (wpf-solid-brush (:text-primary p "#1A1D23"))
+        crosshair-stroke (wpf-solid-brush (:text-secondary p "#525866") 0.60)
+        axis-pill-bg (wpf-solid-brush (if (= :dark (:mode p)) "#E6EDF3" "#1F2328") 0.92)
+        axis-pill-fg (wpf-solid-brush (if (= :dark (:mode p)) "#0D1117" "#FFFFFF"))
+        brush-map (effective-brush st)
+        hover (when-not (:dragging? st) (:hover st))
+        show-guides? (boolean (:show-axis-guides? st true))
+        show-crosshair? (boolean (:show-crosshair? st true))
+        show-tooltip? (boolean (:show-tooltip? st true))
+        badges (volatile! [])
+        summary-pill (volatile! nil)
+        tip-out (volatile! nil)]
+    (.Clear (.Children canvas))
+
+    ;; 1. Active or persisted brush range, item highlights, axis badges & summary pill
+    (when-some [{:keys [rect panel-bbox mode x-min-label x-max-label y-min-label y-max-label
+                        items summary-label panel]} brush-map]
+      (let [rl (double (:left rect))
+            rr (double (:right rect))
+            rt (double (:top rect))
+            rb (double (:bottom rect))
+            rw (max 1.0 (- rr rl))
+            rh (max 1.0 (- rb rt))
+            p-obj (find-panel-by-id (:coordmap st) panel)]
+        ;; Range fill + edge lines
+        (add-rect! canvas rl rt rw rh accent-fill nil 0.0)
+        (case mode
+          :x (do (add-line! canvas rl rt rl rb accent 1.5 false)
+                 (add-line! canvas rr rt rr rb accent 1.5 false)
+                 (add-line! canvas rl rt rr rt accent 1.0 false)
+                 (add-line! canvas rl rb rr rb accent 1.0 false))
+          :y (do (add-line! canvas rl rt rr rt accent 1.5 false)
+                 (add-line! canvas rl rb rr rb accent 1.5 false)
+                 (add-line! canvas rl rt rl rb accent 1.0 false)
+                 (add-line! canvas rr rt rr rb accent 1.0 false))
+          (add-rect! canvas rl rt rw rh nil accent 1.5))
+
+        ;; Highlight matched bars and points
+        (when p-obj
+          (doseq [it items]
+            (if (= :bar (plot/item-kind it))
+              (let [bb (plot/item-pixel-bbox p-obj it)
+                    bl (double (:left bb))
+                    br (double (:right bb))
+                    bt (double (:top bb))
+                    bbot (double (:bottom bb))]
+                (add-rect! canvas bl bt (max 1.0 (- br bl)) (max 1.0 (- bbot bt))
+                           accent-item-fill accent 1.75))
+              (let [[ix iy] (plot/item-pixel-point p-obj it)]
+                (add-circle! canvas ix iy 4.5 surface-bg accent 2.0)))))
+
+        ;; Dynamic X/Y axis readout badges
+        (when (and show-guides? (map? panel-bbox))
+          (let [pb-left (double (:left panel-bbox))
+                pb-bottom (double (:bottom panel-bbox))]
+            (when (contains? #{:x :xy} mode)
+              (let [y-pos (+ pb-bottom 3.0)
+                    p1 (make-pill (str x-min-label) 11.0 accent nil accent-fg)
+                    p2 (make-pill (str x-max-label) 11.0 accent nil accent-fg)
+                    w1 (pill-width p1 x-min-label)
+                    w2 (pill-width p2 x-max-label)
+                    merge? (or (= x-min-label x-max-label)
+                               (< (- rr rl) (+ (* 0.5 w1) (* 0.5 w2) 8.0)))]
+                (if merge?
+                  (let [txt (if (= x-min-label x-max-label)
+                              (str x-min-label)
+                              (str x-min-label " \u2014 " x-max-label))]
+                    (add-pill! canvas txt 11.0 (* 0.5 (+ rl rr)) y-pos :center
+                               accent nil accent-fg w h)
+                    (vswap! badges conj txt))
+                  (do
+                    (add-pill! canvas (str x-min-label) 11.0 rl y-pos :center
+                               accent nil accent-fg w h)
+                    (add-pill! canvas (str x-max-label) 11.0 rr y-pos :center
+                               accent nil accent-fg w h)
+                    (vswap! badges into [(str x-min-label) (str x-max-label)])))))
+            (when (contains? #{:y :xy} mode)
+              (let [x-pos (- pb-left 4.0)
+                    merge-y? (or (= y-min-label y-max-label) (< (- rb rt) 22.0))]
+                (if merge-y?
+                  (let [txt (if (= y-min-label y-max-label)
+                              (str y-min-label)
+                              (str y-min-label " \u2014 " y-max-label))]
+                    (add-pill! canvas txt 11.0 x-pos (- (* 0.5 (+ rt rb)) 9.0) :right
+                               accent nil accent-fg w h)
+                    (vswap! badges conj txt))
+                  (do
+                    (add-pill! canvas (str y-max-label) 11.0 x-pos (- rt 9.0) :right
+                               accent nil accent-fg w h)
+                    (add-pill! canvas (str y-min-label) 11.0 x-pos (- rb 9.0) :right
+                               accent nil accent-fg w h)
+                    (vswap! badges into [(str y-min-label) (str y-max-label)])))))))
+
+        ;; Floating Range Summary Pill
+        (when (and show-guides? (seq summary-label))
+          (add-pill! canvas (str summary-label) 11.0 (* 0.5 (+ rl rr)) (+ rt 6.0) :center
+                     surface-bg surface-border surface-fg w h)
+          (vreset! summary-pill (str summary-label)))))
+
+    ;; 2. Hover crosshair, live axis pills & snapped item tooltip
+    (when-some [{:keys [px py panel-bbox x-label y-label hit panel]} hover]
+      (let [p-obj (find-panel-by-id (:coordmap st) panel)
+            [hx hy] (if (and hit p-obj (= :point (plot/item-kind (:item hit))))
+                      (plot/item-pixel-point p-obj (:item hit))
+                      [px py])
+            hx (double hx)
+            hy (double hy)
+            pl (double (:left panel-bbox))
+            pr (double (:right panel-bbox))
+            pt (double (:top panel-bbox))
+            pb (double (:bottom panel-bbox))]
+        (when show-crosshair?
+          (add-line! canvas hx pt hx pb crosshair-stroke 1.0 true)
+          (add-line! canvas pl hy pr hy crosshair-stroke 1.0 true)
+          (when (and show-guides? (nil? brush-map))
+            (let [snapped-pt? (and hit p-obj (= :point (plot/item-kind (:item hit))))
+                  xl (if hit (:x-label hit) x-label)
+                  yl (if snapped-pt? (:y-label hit) y-label)]
+              (add-pill! canvas (str xl) 11.0 hx (+ pb 3.0) :center
+                         axis-pill-bg nil axis-pill-fg w h)
+              (add-pill! canvas (str yl) 11.0 (- pl 4.0) (- hy 9.0) :right
+                         axis-pill-bg nil axis-pill-fg w h)
+              (vswap! badges into [(str xl) (str yl)]))))
+
+        ;; Highlight hovered bar or point
+        (when (and hit p-obj)
+          (let [it (:item hit)]
+            (if (= :bar (plot/item-kind it))
+              (let [bb (plot/item-pixel-bbox p-obj it)
+                    bl (double (:left bb))
+                    br (double (:right bb))
+                    bt (double (:top bb))
+                    bbot (double (:bottom bb))]
+                (add-rect! canvas bl bt (max 1.0 (- br bl)) (max 1.0 (- bbot bt))
+                           nil accent 2.0))
+              (let [[ix iy] (plot/item-pixel-point p-obj it)]
+                (add-circle! canvas ix iy 7.5 (wpf-solid-brush accent-hex 0.22) nil 0.0)
+                (add-circle! canvas ix iy 3.5 accent surface-bg 1.5)))))
+
+        ;; Floating tooltip card
+        (when (and show-tooltip? hit)
+          (when-some [tip (tooltip-text hit)]
+            (let [probe (make-pill tip 11.5 axis-pill-bg accent axis-pill-fg)
+                  tw (pill-width probe tip)
+                  tx (if (> (+ hx 12.0 tw) (- w 4.0))
+                       (- hx tw 10.0)
+                       (+ hx 12.0))
+                  ty (if (< (- hy 26.0) 4.0)
+                       (+ hy 10.0)
+                       (- hy 26.0))]
+              (add-pill! canvas tip 11.5 tx ty :left
+                         axis-pill-bg accent axis-pill-fg w h)
+              (vreset! tip-out tip))))))
+
+    (let [snap {:width w
+                :height h
+                :image-loaded? (some? (.Source img))
+                :has-coordmap? (boolean (seq (get-in st [:coordmap :panels])))
+                :brush-mode (:brush st :x)
+                :active-brush brush-map
+                :highlighted-count (count (:items brush-map))
+                :axis-badges @badges
+                :summary-pill @summary-pill
+                :hover hover
+                :tooltip @tip-out}]
+      (swap! (wpf/state border) assoc :last-overlay-state snap)
+      snap)))
+
+;; ---------------------------------------------------------------------------
+;; Gesture handling (shared by real mouse/key events & headless hooks)
+
+(defn- click-payload [coordmap px py]
+  (let [px (double px)
+        py (double py)]
+    (when-some [panel (or (plot/find-panel coordmap px py false)
+                          (plot/find-panel coordmap px py true))]
+      (let [hit (plot/pick-item panel px py)
+            [dx dy] (plot/px->data panel px py)
+            x-axis (get-in panel [:axes :x])
+            y-axis (get-in panel [:axes :y])
+            x-dom (get-in panel [:domain :x])
+            y-dom (get-in panel [:domain :y])]
+        {:panel (:panel panel)
+         :x (if hit (:x hit) dx)
+         :y (if hit (:y hit) dy)
+         :x-label (if hit (:x-label hit) (plot/format-axis-value x-axis dx x-dom))
+         :y-label (if hit (:y-label hit) (plot/format-axis-value y-axis dy y-dom))
+         :item (:item hit)
+         :px px
+         :py py}))))
+
+(defn- handle-hover! [border px py]
+  (let [st @(wpf/state border)
+        h (plot/hover-info (:coordmap st) (double px) (double py))]
+    (if (not= h (:hover st))
+      (do
+        (swap! (wpf/state border) assoc :hover h)
+        (let [snap (paint-overlay! border)]
+          ((:emit st) :on-hover h)
+          snap))
+      (:last-overlay-state st))))
+
+(defn- handle-leave! [border]
+  (let [st @(wpf/state border)]
+    (if (some? (:hover st))
+      (do
+        (swap! (wpf/state border) assoc :hover nil)
+        (let [snap (paint-overlay! border)]
+          ((:emit st) :on-hover nil)
+          snap))
+      (:last-overlay-state st))))
+
+(defn- handle-clear! [border]
+  (let [st @(wpf/state border)]
+    (swap! (wpf/state border) assoc
+           :drag-start nil :dragging? false :drag-brush nil :local-brush nil)
+    (let [snap (paint-overlay! border)]
+      ((:emit st) :on-brush nil)
+      snap)))
+
+(defn- handle-click! [border px py]
+  (let [st @(wpf/state border)
+        payload (click-payload (:coordmap st) px py)
+        had-brush? (some? (effective-brush st))]
+    (when payload
+      ((:emit st) :on-click payload))
+    (when (and had-brush? (nil? (:item payload)))
+      (swap! (wpf/state border) assoc :local-brush nil :drag-brush nil)
+      (paint-overlay! border)
+      ((:emit st) :on-brush nil))
+    payload))
+
+(defn- handle-brush-gesture! [border [sx sy] [ex ey]]
+  (let [st @(wpf/state border)
+        b (plot/compute-brush (:coordmap st)
+                              [(double sx) (double sy)]
+                              [(double ex) (double ey)]
+                              (:brush st :x))]
+    (if (some? b)
+      (do
+        (swap! (wpf/state border)
+               (fn [s]
+                 (cond-> (assoc s :drag-start nil :dragging? false :drag-brush nil :hover nil)
+                   (not (:controlled-selection? s)) (assoc :local-brush b))))
+        (paint-overlay! border)
+        ((:emit st) :on-brush b)
+        b)
+      (do
+        (swap! (wpf/state border) assoc :drag-start nil :dragging? false :drag-brush nil)
+        (paint-overlay! border)
+        (handle-click! border ex ey)))))
+
+;; ---------------------------------------------------------------------------
+;; HostOps lifecycle entry points
+
+(defn create-plot-element [ops-state emit]
+  (let [{:keys [design theme]} @ops-state
+        border (Border.)
+        grid (Grid.)
+        img (doto (Image.)
+              (.set_Stretch Stretch/Fill)
+              (.set_IsHitTestVisible false))
+        canvas (doto (Canvas.)
+                 (.set_Background Brushes/Transparent)
+                 (.set_ClipToBounds true)
+                 (.set_Focusable true))]
+    (.Add (.Children grid) img)
+    (.Add (.Children grid) canvas)
+    (.set_Child border grid)
+    (swap! (wpf/state border) assoc
+           :tag :ui/interactive-plot
+           :inner grid
+           :plot-image img
+           :canvas canvas
+           :emit emit
+           :disp (dispatch/current-dispatcher)
+           :plot-width 640.0
+           :plot-height 400.0
+           :brush :x
+           :show-crosshair? true
+           :show-axis-guides? true
+           :show-tooltip? true
+           :plot-design (or design :fluent)
+           :plot-theme (or theme :light)
+           :simulate-hover! (fn [px py] (handle-hover! border px py))
+           :simulate-leave! (fn [] (handle-leave! border))
+           :simulate-click! (fn [px py] (handle-click! border px py))
+           :simulate-brush! (fn [start-pt end-pt] (handle-brush-gesture! border start-pt end-pt))
+           :simulate-clear! (fn [] (handle-clear! border))
+           :overlay-state (fn []
+                            (let [s @(wpf/state border)]
+                              (assoc (:last-overlay-state s)
+                                     :image-loaded? (some? (.Source img))))))
+    (.add_MouseMove canvas
+                    (gen-delegate MouseEventHandler [_ e]
+                      (let [pt (.GetPosition e canvas)
+                            st @(wpf/state border)]
+                        (if (and (:drag-start st)
+                                 (= (.LeftButton e) MouseButtonState/Pressed))
+                          (let [b (plot/compute-brush (:coordmap st)
+                                                      (:drag-start st)
+                                                      [(.X pt) (.Y pt)]
+                                                      (:brush st :x))]
+                            (swap! (wpf/state border) assoc
+                                   :dragging? (or (:dragging? st) (some? b))
+                                   :drag-brush b
+                                   :hover nil)
+                            (paint-overlay! border))
+                          (handle-hover! border (.X pt) (.Y pt))))))
+    (.add_MouseLeave canvas
+                     (gen-delegate MouseEventHandler [_ _]
+                       (when-not (:dragging? @(wpf/state border))
+                         (handle-leave! border))))
+    (.add_MouseLeftButtonDown canvas
+                              (gen-delegate MouseButtonEventHandler [_ e]
+                                (.Focus canvas)
+                                (if (>= (.ClickCount e) 2)
+                                  (handle-clear! border)
+                                  (let [pt (.GetPosition e canvas)]
+                                    (.CaptureMouse canvas)
+                                    (swap! (wpf/state border) assoc
+                                           :drag-start [(.X pt) (.Y pt)]
+                                           :dragging? false
+                                           :drag-brush nil)))))
+    (.add_MouseLeftButtonUp canvas
+                            (gen-delegate MouseButtonEventHandler [_ e]
+                              (when (.IsMouseCaptured canvas)
+                                (.ReleaseMouseCapture canvas))
+                              (let [st @(wpf/state border)]
+                                (when-some [start (:drag-start st)]
+                                  (let [pt (.GetPosition e canvas)]
+                                    (handle-brush-gesture! border start [(.X pt) (.Y pt)]))))))
+    (.add_MouseRightButtonDown canvas
+                               (gen-delegate MouseButtonEventHandler [_ _]
+                                 (handle-clear! border)))
+    (.add_KeyDown canvas
+                  (gen-delegate KeyEventHandler [_ e]
+                    (when (= (.Key e) Key/Escape)
+                      (handle-clear! border))))
+    border))
+
+(defn patch-plot-element! [ops-state border changed]
+  (let [{:keys [design theme]} @ops-state
+        s0 @(wpf/state border)
+        ^Image img (:plot-image s0)
+        ^Canvas canvas (:canvas s0)
+        raw-style (if (contains? changed :style) (:style changed) (:raw-style s0))
+        ns (style/normalize raw-style)
+        cm (if (contains? changed :coordmap) (:coordmap changed) (:coordmap s0))
+        w-prop (if (contains? changed :width) (:width changed) (:prop-width s0))
+        h-prop (if (contains? changed :height) (:height changed) (:prop-height s0))
+        w (double (or w-prop (:width ns) (:width cm) 640.0))
+        h (double (or h-prop (:height ns) (:height cm) 400.0))
+        styled (merge {:width w :height h} raw-style)
+        controlled-sel? (or (:controlled-selection? s0) (contains? changed :selection))]
+    (wpf/apply-style! border styled false)
+    (.set_Width img w)
+    (.set_Height img h)
+    (.set_Width canvas w)
+    (.set_Height canvas h)
+    (when (contains? changed :fit)
+      (.set_Stretch img (stretch-of (or (:fit changed) :fill))))
+    (swap! (wpf/state border)
+           (fn [s]
+             (cond-> (assoc s
+                            :raw-style raw-style
+                            :prop-width w-prop
+                            :prop-height h-prop
+                            :plot-width w
+                            :plot-height h
+                            :coordmap cm
+                            :controlled-selection? controlled-sel?)
+               (contains? changed :brush)
+               (assoc :brush (or (:brush changed) :x))
+
+               (contains? changed :selection)
+               (assoc :selection (:selection changed) :local-brush nil)
+
+               (or (contains? changed :show-crosshair?) (contains? changed :hovered?))
+               (assoc :show-crosshair?
+                      (if (contains? changed :show-crosshair?)
+                        (if (nil? (:show-crosshair? changed)) true (boolean (:show-crosshair? changed)))
+                        (if (nil? (:hovered? changed)) true (boolean (:hovered? changed)))))
+
+               (contains? changed :show-axis-guides?)
+               (assoc :show-axis-guides?
+                      (if (nil? (:show-axis-guides? changed)) true (boolean (:show-axis-guides? changed))))
+
+               (contains? changed :show-tooltip?)
+               (assoc :show-tooltip?
+                      (if (nil? (:show-tooltip? changed)) true (boolean (:show-tooltip? changed))))
+
+               (contains? changed :design)
+               (assoc :plot-design (or (:design changed) design :fluent))
+
+               (contains? changed :theme)
+               (assoc :plot-theme (or (:theme changed) theme :light)))))
+    (when-not (:cursor ns)
+      (let [cur (if (seq (:panels cm)) Cursors/Cross Cursors/Arrow)]
+        (.set_Cursor border (when (seq (:panels cm)) Cursors/Cross))
+        (.set_Cursor canvas cur)))
+    (when (contains? changed :src)
+      (load-plot-image! border img (:src changed)))
+    (paint-overlay! border)))
+
+(defn destroy-plot-element! [border]
+  (let [s @(wpf/state border)]
+    (gif/stop! (:gif s))
+    (swap! (wpf/state border)
+           (fn [st] (-> st (dissoc :gif) (update :load-token (fnil inc 0)))))))

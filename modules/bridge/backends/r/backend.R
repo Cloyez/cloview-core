@@ -139,6 +139,221 @@ is_positive <- function(x) is.numeric(x) && length(x) == 1 && !is.na(x) && x > 0
 
 invalid <- function(id, message) error_msg(id, -32602, message)
 
+fmt_coord_num <- function(v) {
+  format(signif(as.numeric(v), 5), trim = TRUE, scientific = FALSE)
+}
+
+scale_kind <- function(sc) {
+  if (inherits(sc, "ScaleDiscrete")) "discrete"
+  else if (inherits(sc, "ScaleContinuousDate")) "date"
+  else if (inherits(sc, "ScaleContinuousDatetime")) "datetime"
+  else "continuous"
+}
+
+extract_ticks <- function(view_sc, sc) {
+  raw_br <- tryCatch(if (!is.null(view_sc) && is.function(view_sc$get_breaks)) view_sc$get_breaks() else NULL,
+                     error = function(e) NULL)
+  raw_lb <- tryCatch(if (!is.null(view_sc) && is.function(view_sc$get_labels)) view_sc$get_labels() else NULL,
+                     error = function(e) NULL)
+  if (is.null(raw_br) || is.null(raw_lb) || length(raw_br) == 0) return(list())
+  pos <- if (!is.null(attr(raw_br, "pos"))) {
+    suppressWarnings(as.numeric(attr(raw_br, "pos")))
+  } else if (inherits(sc, "ScaleDiscrete") && !is.null(sc) && is.function(sc$map)) {
+    suppressWarnings(as.numeric(sc$map(raw_br)))
+  } else {
+    suppressWarnings(as.numeric(raw_br))
+  }
+  lbs <- as.character(raw_lb)
+  n <- min(length(pos), length(lbs))
+  out <- list()
+  for (k in seq_len(n)) {
+    if (is.finite(pos[k]) && !is.na(lbs[k]) && nzchar(lbs[k])) {
+      out[[length(out) + 1L]] <- list(pos = pos[k], label = lbs[k])
+    }
+  }
+  out
+}
+
+axis_val_label <- function(v, kind, ticks) {
+  if (identical(kind, "discrete") && length(ticks) > 0) {
+    dists <- vapply(ticks, function(tk) abs(tk$pos - v), numeric(1))
+    best <- which.min(dists)
+    if (length(best) == 1 && dists[best] <= 0.55) return(ticks[[best]]$label)
+    fmt_coord_num(v)
+  } else if (identical(kind, "date")) {
+    format(as.Date(round(as.numeric(v)), origin = "1970-01-01"), "%Y-%m-%d")
+  } else if (identical(kind, "datetime")) {
+    format(as.POSIXct(as.numeric(v), origin = "1970-01-01", tz = "UTC"), "%Y-%m-%d %H:%M")
+  } else {
+    fmt_coord_num(v)
+  }
+}
+
+extract_ggplot_coordmap <- function(b, gt, width, height, dev_h_in, max_items = 400L) {
+  grid::grid.force()
+  ls_vp <- grid::grid.ls(viewports = TRUE, grobs = FALSE, print = FALSE)
+  vp_names <- unique(ls_vp$name[grepl("^panel(\\.|-|$)", ls_vp$name)])
+  if (length(vp_names) == 0) return(NULL)
+  lay <- b$layout$layout
+  if (is.null(lay) || nrow(lay) == 0) return(NULL)
+  gt_panels <- gt$layout[grepl("^panel(\\.|-|$)", gt$layout$name), , drop = FALSE]
+  u_rows <- sort(unique(gt_panels$t))
+  u_cols <- sort(unique(gt_panels$l))
+  panels <- list()
+  for (i in seq_len(nrow(lay))) {
+    panel_idx <- as.integer(lay$PANEL[i])
+    vn <- NULL
+    if (nrow(gt_panels) == 1L) {
+      gp <- gt_panels[1L, , drop = FALSE]
+    } else if (nrow(gt_panels) > 1L && all(c("ROW", "COL") %in% names(lay))) {
+      gp <- gt_panels[match(gt_panels$t, u_rows) == lay$ROW[i] &
+                      match(gt_panels$l, u_cols) == lay$COL[i], , drop = FALSE]
+    } else {
+      gp <- gt_panels[0, , drop = FALSE]
+    }
+    if (nrow(gp) >= 1L) {
+      exact_vp <- sprintf("%s.%d-%d-%d-%d", gp$name[1L], gp$t[1L], gp$l[1L], gp$b[1L], gp$r[1L])
+      if (exact_vp %in% vp_names) {
+        vn <- exact_vp
+      } else {
+        cand <- vp_names[startsWith(vp_names, paste0(gp$name[1L], "."))]
+        if (length(cand) >= 1L) vn <- cand[1L]
+      }
+    }
+    if (is.null(vn) && i <= length(vp_names)) vn <- vp_names[i]
+    if (is.null(vn)) next
+
+    vp_loc <- tryCatch({
+      grid::seekViewport(vn)
+      on.exit(grid::upViewport(0), add = TRUE)
+      l0 <- grid::deviceLoc(grid::unit(0, "npc"), grid::unit(0, "npc"), valueOnly = TRUE)
+      l1 <- grid::deviceLoc(grid::unit(1, "npc"), grid::unit(1, "npc"), valueOnly = TRUE)
+      list(l0 = l0, l1 = l1)
+    }, error = function(e) NULL)
+    if (is.null(vp_loc)) next
+
+    left <- min(as.numeric(vp_loc$l0$x), as.numeric(vp_loc$l1$x)) * 96
+    right <- max(as.numeric(vp_loc$l0$x), as.numeric(vp_loc$l1$x)) * 96
+    top <- min(dev_h_in - as.numeric(vp_loc$l1$y), dev_h_in - as.numeric(vp_loc$l0$y)) * 96
+    bottom <- max(dev_h_in - as.numeric(vp_loc$l1$y), dev_h_in - as.numeric(vp_loc$l0$y)) * 96
+    if (!all(is.finite(c(left, right, top, bottom))) || right <= left || bottom <= top) next
+
+    pp <- b$layout$panel_params[[panel_idx]]
+    x_range <- as.numeric(pp$x.range %||% pp$x$continuous_range)
+    y_range <- as.numeric(pp$y.range %||% pp$y$continuous_range)
+    if (length(x_range) != 2L || length(y_range) != 2L ||
+        !all(is.finite(c(x_range, y_range))) ||
+        x_range[2L] == x_range[1L] || y_range[2L] == y_range[1L]) next
+
+    sx_idx <- if ("SCALE_X" %in% names(lay)) as.integer(lay$SCALE_X[i]) else 1L
+    sy_idx <- if ("SCALE_Y" %in% names(lay)) as.integer(lay$SCALE_Y[i]) else 1L
+    sx <- if (length(b$layout$panel_scales_x) >= sx_idx) b$layout$panel_scales_x[[sx_idx]] else pp$x$scale
+    sy <- if (length(b$layout$panel_scales_y) >= sy_idx) b$layout$panel_scales_y[[sy_idx]] else pp$y$scale
+    x_kind <- scale_kind(sx)
+    y_kind <- scale_kind(sy)
+    x_ticks <- extract_ticks(pp$x, sx)
+    y_ticks <- extract_ticks(pp$y, sy)
+
+    map_x <- function(v) left + ((v - x_range[1L]) / (x_range[2L] - x_range[1L])) * (right - left)
+    map_y <- function(v) bottom - ((v - y_range[1L]) / (y_range[2L] - y_range[1L])) * (bottom - top)
+
+    items <- list()
+    seen_pts <- new.env(hash = TRUE, parent = emptyenv())
+    for (ld in b$data) {
+      if (length(items) >= max_items) break
+      if (is.null(ld) || nrow(ld) == 0L || !("PANEL" %in% names(ld))) next
+      rows <- ld[as.integer(ld$PANEL) == panel_idx, , drop = FALSE]
+      if (nrow(rows) == 0L) next
+      is_rect <- all(c("xmin", "xmax", "ymin", "ymax") %in% names(rows))
+      is_hist_bin <- is_rect && ("ncount" %in% names(rows))
+      if (is_rect) {
+        n_rows <- nrow(rows)
+        for (r in seq_len(n_rows)) {
+          if (length(items) >= max_items) break
+          x0 <- as.numeric(rows$xmin[r]); x1 <- as.numeric(rows$xmax[r])
+          y0 <- as.numeric(rows$ymin[r]); y1 <- as.numeric(rows$ymax[r])
+          if (!all(is.finite(c(x0, x1, y0, y1)))) next
+          if (is_hist_bin && y1 == y0) next
+          cx <- if ("x" %in% names(rows) && is.finite(rows$x[r])) as.numeric(rows$x[r]) else 0.5 * (x0 + x1)
+          cy <- if ("y" %in% names(rows) && is.finite(rows$y[r])) as.numeric(rows$y[r]) else y1
+          bleft <- min(map_x(x0), map_x(x1))
+          bright <- max(map_x(x0), map_x(x1))
+          btop <- min(map_y(y0), map_y(y1))
+          bbottom <- max(map_y(y0), map_y(y1))
+          lbl <- if (identical(x_kind, "discrete")) {
+            axis_val_label(cx, x_kind, x_ticks)
+          } else {
+            paste0("[", axis_val_label(x0, x_kind, x_ticks), ", ", axis_val_label(x1, x_kind, x_ticks), "]")
+          }
+          idx <- length(items) + 1L
+          items[[idx]] <- list(index = idx, kind = "bar",
+                               x = cx, y = cy,
+                               xmin = x0, xmax = x1, ymin = y0, ymax = y1,
+                               bbox = list(left = bleft, right = bright, top = btop, bottom = bbottom),
+                               label = lbl)
+        }
+      } else if (all(c("x", "y") %in% names(rows))) {
+        n_rows <- nrow(rows)
+        for (r in seq_len(n_rows)) {
+          if (length(items) >= max_items) break
+          xv <- as.numeric(rows$x[r]); yv <- as.numeric(rows$y[r])
+          if (!is.finite(xv) || !is.finite(yv)) next
+          pt_key <- sprintf("%.9g:%.9g", xv, yv)
+          if (exists(pt_key, envir = seen_pts, inherits = FALSE)) next
+          assign(pt_key, TRUE, envir = seen_pts)
+          idx <- length(items) + 1L
+          items[[idx]] <- list(index = idx, kind = "point",
+                               x = xv, y = yv,
+                               px = map_x(xv), py = map_y(yv),
+                               label = axis_val_label(xv, x_kind, x_ticks))
+        }
+      }
+    }
+
+    panels[[length(panels) + 1L]] <- list(
+      panel = panel_idx,
+      bbox = list(left = left, right = right, top = top, bottom = bottom),
+      domain = list(x = I(as.numeric(x_range)), y = I(as.numeric(y_range))),
+      axes = list(x = list(kind = x_kind, ticks = x_ticks),
+                  y = list(kind = y_kind, ticks = y_ticks)),
+      items = items
+    )
+  }
+  if (length(panels) == 0L) NULL else list(width = width, height = height, panels = panels)
+}
+
+base_ticks <- function(vals) {
+  vals <- vals[is.finite(vals)]
+  out <- list()
+  for (v in vals) out[[length(out) + 1L]] <- list(pos = as.numeric(v), label = fmt_coord_num(v))
+  out
+}
+
+extract_base_coordmap <- function(width, height) {
+  usr <- graphics::par("usr")
+  plt <- graphics::par("plt")
+  if (length(usr) != 4L || length(plt) != 4L || !all(is.finite(c(usr, plt))) ||
+      plt[2L] <= plt[1L] || plt[4L] <= plt[3L] ||
+      usr[2L] == usr[1L] || usr[4L] == usr[3L]) return(NULL)
+  left <- plt[1L] * width
+  right <- plt[2L] * width
+  top <- (1 - plt[4L]) * height
+  bottom <- (1 - plt[3L]) * height
+  xt <- tryCatch(graphics::axTicks(1), error = function(e) numeric())
+  yt <- tryCatch(graphics::axTicks(2), error = function(e) numeric())
+  list(width = width,
+       height = height,
+       panels = list(list(
+         panel = 1L,
+         bbox = list(left = left, right = right, top = top, bottom = bottom),
+         domain = list(x = I(as.numeric(c(usr[1L], usr[2L]))),
+                       y = I(as.numeric(c(usr[3L], usr[4L])))),
+         axes = list(x = list(kind = "continuous", ticks = base_ticks(xt)),
+                     y = list(kind = "continuous", ticks = base_ticks(yt))),
+         items = list()
+       )))
+}
+
 render <- function(id, p) {
   if (!is.list(p)) return(invalid(id, "params must be an object"))
   name <- p$plot
@@ -161,13 +376,28 @@ render <- function(id, p) {
   path <- file.path(OUT_DIR, sprintf("%s-%d-%d.%s", stem, Sys.getpid(), counter, fmt))
   started <- proc.time()[["elapsed"]]
   px <- NULL
+  coordmap <- NULL
   console <- character()
   failure <- tryCatch({
     console <- utils::capture.output({
       px <- open_device(path, fmt, width, height, scale)
+      dev_h_in <- if (fmt == "png") px[2L] / (96 * scale) else height / 96
       tryCatch({
         plot <- f(as_frame(p$data), p$options %||% list())
-        if (inherits(plot, c("ggplot", "gg", "patchwork"))) print(plot)
+        if (inherits(plot, "patchwork")) {
+          print(plot)
+        } else if (inherits(plot, c("ggplot", "gg")) && has("ggplot2")) {
+          b <- ggplot2::ggplot_build(plot)
+          gt <- ggplot2::ggplot_gtable(b)
+          grid::grid.newpage()
+          grid::grid.draw(gt)
+          coordmap <- tryCatch(extract_ggplot_coordmap(b, gt, width, height, dev_h_in),
+                               error = function(e) NULL)
+        } else {
+          if (inherits(plot, c("ggplot", "gg"))) print(plot)
+          coordmap <- tryCatch(extract_base_coordmap(width, height),
+                               error = function(e) NULL)
+        }
       }, finally = grDevices::dev.off())
       invisible(NULL)   # nothing visible, so capture.output prints nothing after dev.off()
     })
@@ -179,9 +409,11 @@ render <- function(id, p) {
     return(error_msg(id, -32050, conditionMessage(failure), list(plot = name)))
   }
   forget_old_files(stem, path)
-  result_msg(id, list(path = normalizePath(path, winslash = "/"),
-                      width_px = px[1], height_px = px[2], format = fmt,
-                      ms = round(1000 * (proc.time()[["elapsed"]] - started))))
+  res <- list(path = normalizePath(path, winslash = "/"),
+              width_px = px[1], height_px = px[2], format = fmt,
+              ms = round(1000 * (proc.time()[["elapsed"]] - started)),
+              coordmap = coordmap)
+  result_msg(id, res)
 }
 
 # ---------------------------------------------------------------------------

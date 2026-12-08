@@ -142,24 +142,30 @@
   (is (= :value (t/payload-kind :ui/image :on-error))))
 
 (deftest desktop-tags-spec-and-grow
-  (is (= #{:ui/progress :ui/slider :ui/divider :ui/text-area}
+  (is (= #{:ui/progress :ui/slider :ui/divider :ui/text-area :ui/interactive-plot}
          (set (keys t/desktop-tags))))
-  (is (= 25 (count t/all-tags)))
+  (is (= 26 (count t/all-tags)))
   (is (= {:prop :value :event :on-change :default 0.0} (t/controlled :ui/slider)))
   (is (= {:prop :value :event :on-change :default ""} (t/controlled :ui/text-area)))
+  (is (nil? (t/controlled :ui/interactive-plot)))
   (is (= :value (t/payload-kind :ui/slider :on-change)))
   (is (= :string (t/payload-kind :ui/text-area :on-change)))
+  (is (= [:value :value :value :value]
+         (mapv #(t/payload-kind :ui/interactive-plot %)
+               [:on-brush :on-click :on-hover :on-error])))
   (testing "desktop controls take no children"
-    (doseq [tag [:ui/progress :ui/slider :ui/divider :ui/text-area]]
+    (doseq [tag [:ui/progress :ui/slider :ui/divider :ui/text-area :ui/interactive-plot]]
       (is (= [] (t/problems (t/normalize [tag {}]))))
       (is (seq (t/problems (t/normalize [tag {} [:ui/text "bad"]]))))))
-  (testing "progress, slider and text-area grow in rows when unsized; divider stays intrinsic"
+  (testing "progress, slider and text-area grow in rows when unsized; divider and interactive-plot stay intrinsic"
     (doseq [tag [:ui/progress :ui/slider :ui/text-area]]
       (is (= 1 (t/effective-grow :ui/row (t/normalize [tag {}]))))
       (is (= 0 (t/effective-grow :ui/row (t/normalize [tag {:style {:width 120}}]))))
       (is (= 0 (t/effective-grow :ui/column (t/normalize [tag {}])))))
     (is (= 0 (t/effective-grow :ui/row (t/normalize [:ui/divider {:orientation :vertical}]))))
-    (is (= 0 (t/effective-grow :ui/column (t/normalize [:ui/divider]))))))
+    (is (= 0 (t/effective-grow :ui/column (t/normalize [:ui/divider]))))
+    (is (= 0 (t/effective-grow :ui/row (t/normalize [:ui/interactive-plot {}]))))
+    (is (= 0 (t/effective-grow :ui/column (t/normalize [:ui/interactive-plot {}]))))))
 
 (deftest wrap-grows-inside-rows
   (is (= 1 (t/effective-grow :ui/row (t/normalize [:ui/wrap {} [:ui/text "a"]]))))

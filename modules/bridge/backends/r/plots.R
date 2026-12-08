@@ -33,3 +33,23 @@ plot_histogram <- function(data, options) {
                    main = "", xlab = options$label %||% "")
   }
 }
+
+plot_category_bars <- function(data, options) {
+  cat_col <- options$x %||% names(data)[1]
+  val_col <- options$y %||% names(data)[2]
+  cats <- as.character(data[[cat_col]])
+  vals <- as.numeric(data[[val_col]])
+  fill <- options$fill %||% options$colour %||% "#0F6CBD"
+  df <- data.frame(category = factor(cats, levels = unique(cats)),
+                   value = vals,
+                   stringsAsFactors = FALSE)
+  if (requireNamespace("ggplot2", quietly = TRUE)) {
+    ggplot2::ggplot(df, ggplot2::aes(x = category, y = value)) +
+      ggplot2::geom_col(fill = fill, width = 0.68) +
+      ggplot2::labs(x = options$x_label %||% NULL, y = options$y_label %||% NULL) +
+      ggplot2::theme_minimal(base_size = 12)
+  } else {
+    graphics::barplot(vals, names.arg = cats, col = fill, border = NA,
+                      xlab = options$x_label %||% "", ylab = options$y_label %||% "")
+  }
+}

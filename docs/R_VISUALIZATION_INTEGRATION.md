@@ -1,17 +1,27 @@
 # R visualization in cloview views
 
-Status: **implemented and tested (Approach A2), Stage 2-2b.**
+Status: **implemented and tested (Approach A2 + Stage 3 Tier 1 native interactive overlay, decision 111).**
 
-- `cloview.bridge.rplot` provides the `:r/plot` effect, the plot state and `plot-view`.
-- `modules/bridge/backends/r/backend.R` is the R worker.
-- `rplot_test.cljc` covers the effect, the coalescing and the view against an
-  in-process stand-in for the worker.
-- The same test then runs the **real** `backend.R` through cloview's launcher. It passed
-  on Linux with R 4.3.3 (Ubuntu 24.04 packages: jsonlite 1.8.8, ggplot2 3.4.4, ragg 1.2.7,
-  svglite 2.1.3) on Clojure/JVM and on ClojureCLR 1.12.6 and master.
-- On Windows the same test passed on 2026-10-26 on GitHub's windows-2025 runner, with
-  R 4.6.1 and CRAN's jsonlite 2.0.0, ggplot2 4.0.3, ragg 1.5.2 and svglite 2.2.2, on
-  Clojure/JVM and on ClojureCLR in the real WPF host (the windows-harness workflow).
+- `cloview.bridge.rplot` provides the `:r/plot` effect, the plot state, `plot-view` (static
+  `:ui/image`), and `interactive-plot-view` (60-120 fps native desktop overlay via
+  `:ui/interactive-plot`, falling back to `:ui/image` on the frozen V1 Flutter target).
+- `cloview.core.plot` provides the 100% pure `.cljc` coordinate transform, hit-testing,
+  Howard Hinnant ISO date formatting, adaptive fixed-point axis formatting, range-brushing
+  and persisted `:selection` reconstruction engine (`cloview.javafx.plot-canvas` and
+  `cloview.wpf.plot-canvas` render `:ui/interactive-plot` on JavaFX and WPF with zero
+  browser engine and zero coupling to `modules/bridge`).
+- `modules/bridge/backends/r/backend.R` is the R worker (exporting rendered PNG/SVG files
+  together with logical-pixel `coordmap` panel bounds, axis domains/ticks, bar hit boxes,
+  deduplicated point coordinates, and base-R `par("usr")` / `par("plt")` fallbacks).
+- `rplot_test.cljc` covers the effect, coalescing, `plot-view` and `interactive-plot-view`
+  against an in-process stand-in for the worker, then verifies the **real** `backend.R`
+  through cloview's launcher across discrete bar charts (`plot_category_bars`), date
+  line+point charts (`plot_weight_trend`), continuous histograms (`plot_histogram`), and
+  base-R plots (`plot_hello`).
+- Passed on Linux with R 4.3.3 (Ubuntu 24.04 packages: jsonlite 1.8.8, ggplot2 3.4.4,
+  ragg 1.2.7, svglite 2.1.3) and on Windows with R 4.6.1 (GitHub `windows-2025` runner)
+  and local R 4.6.2 (`jsonlite` 2.0.0, `ggplot2` 4.0.5, `ragg` 1.5.2, `svglite` 2.2.2) on
+  both Clojure/JVM and ClojureCLR.
 - Not yet run: macOS, and a bundled portable R.
 - Facts were checked on 2026-10-25. The current R release is 4.6.1 (2026-06-24); 4.6.2 is
   due 2026-10-29 ([r-project.org](https://www.r-project.org/)).
@@ -96,8 +106,16 @@ that needs R in a hot loop and runs on one host.
             :width 640 :height 360                 ; logical px
             :scale 2}})                            ; 1280x720 px PNG (the default scale)
 
-;; the view
+;; static view (any host)
 (rplot/plot-view db :weight-trend {})
+
+;; Tier 1 native interactive overlay (60-120 fps Canvas on JavaFX & WPF; :ui/image fallback on :cljd)
+(rplot/interactive-plot-view db :weight-trend
+                             {:brush :x                     ; :x (default), :y, :xy, or :none
+                              :selection (:trend-brush db)  ; persisted brush / {:x-labels [...]} / {:x-range [...]}
+                              :design :fluent
+                              :on-brush [:trend/brushed]    ; brush map on release, nil on clear
+                              :on-click [:trend/clicked]})  ; {:panel :x :y :x-label :y-label :item}
 ```
 
 | Key | Default | Meaning |
@@ -118,7 +136,7 @@ Slot state:
  :seq n
  :spec spec
  :pending spec
- :image {:path :width :height :width-px :height-px :format :ms}
+ :image {:path :width :height :width-px :height-px :format :ms :coordmap}
  :error "..."}
 ```
 
@@ -138,6 +156,36 @@ it returns a one-line `:ui/text`. It needs no host code (test ids `r-plot-<id>`,
 `r-plot-<id>-note`). Use `request-fx` to return the effects directly from a handler
 instead of the `:r/plot` effect.
 
+### Tier 1 native interactive overlay (`interactive-plot-view`, `:ui/interactive-plot`, `cloview.core.plot`)
+
+For interactive desktop exploration without bundling a browser engine (decision 111),
+`interactive-plot-view` emits `:ui/interactive-plot` (`cloview.core.tree/desktop-tags`)
+with `:src {:file (:path image)}` and `:coordmap (:coordmap image)`:
+
+- **R `coordmap` extraction (`backend.R`):** for `ggplot` figures, `backend.R` builds the
+  plot with `ggplot2::ggplot_build` and `ggplot2::ggplot_gtable`, draws on the 96-dpi-basis
+  device, and queries `grid::deviceLoc` on each `^panel(\.|-|$)` viewport to obtain exact
+  logical-pixel panel bounds (`0..width` left-to-right, `0..height` top-to-bottom), paired
+  with `panel_params` data `:domain`, axis `:kind` (`"discrete"`, `"date"`, `"datetime"`,
+  `"continuous"`), major `:ticks`, and up to 400 interactive `:items` (`"bar"` hit boxes
+  from `geom_col` / `geom_bar` / `geom_histogram` / `geom_rect`, and deduplicated
+  `"point"` vertices from `geom_point` / `geom_line`). Base-R plots fall back to
+  `graphics::par("usr")` and `graphics::par("plt")`; exotic grobs or multi-plot patchworks
+  degrade cleanly inside `tryCatch` to `coordmap = NULL`.
+- **Pure `.cljc` coordinate & brush engine (`cloview.core.plot`):** 100% host-free and
+  `:cljd`-clean (`find-panel`, `data->px`, `px->data`, `format-axis-value` with Howard
+  Hinnant civil-from-days ISO dates and integer-arithmetic fixed-point numbers, `pick-item`,
+  `hover-info`, `compute-brush` for `:x` / `:y` / `:xy` modes, and `selection->brush` to
+  keep persisted selections aligned across resizes).
+- **60–120 fps JavaFX & WPF Canvas overlays (`cloview.javafx.plot-canvas`,
+  `cloview.wpf.plot-canvas`):** hover crosshairs, live X/Y axis readout pills, hovered
+  bar/point highlights and snapped tooltip cards repaint 100% locally on the overlay
+  `Canvas` with zero store traffic when `:on-hover` is omitted. Dragging draws a live
+  accent range overlay, highlights matched bars/points, renders non-overlapping dynamic
+  axis range badges plus a floating summary pill (for example
+  `"Q2 .. Q3 (2 bars, sum 430)"`), and dispatches `:on-brush` on release (or `nil` when
+  cleared via double-click, secondary-click, `Escape`, or clicking empty space).
+
 ### In R (`backend.R` + your `plots.R`)
 
 ```r
@@ -153,7 +201,7 @@ it is given (default: `plots.R` next to it).
 | Method | Params → result |
 |---|---|
 | `$/initialize` | → `{protocol, name: "cloview-r", version, methods, r: R.version.string, packages: {ggplot2, ragg, svglite}}` |
-| `plot/render` | `{plot, data, options, width, height, scale, format, tag}` → `{path, width_px, height_px, format, ms}`, or error -32602 (unknown plot, with the list of plots) or -32050 (the R error message) |
+| `plot/render` | `{plot, data, options, width, height, scale, format, tag}` → `{path, width_px, height_px, format, ms, coordmap}`, or error -32602 (unknown plot, with the list of plots) or -32050 (the R error message) |
 | `plot/list` | → the plot names |
 | `$/ping`, `$/shutdown` | standard |
 
@@ -233,22 +281,36 @@ it once.
 
 ## 8. Verification
 
-- **`rplot_test.cljc`, portable** (JVM, ClojureCLR):
+- **`cloview.core.plot-test`, portable** (JVM, ClojureCLR): affine `data->px` / `px->data`
+  inverses, discrete/date/datetime/continuous axis formatting without host float formatting,
+  bar and point hit-testing, `:x` / `:y` / `:xy` range brushing with clamping and summary
+  pills, and `selection->brush` reconstruction from `:x-labels`, `:x-range`, `:y-range` and
+  ISO date strings.
+- **`rplot_test.cljc`, portable** (JVM, ClojureCLR, ClojureDart):
   - the effect and the slot state;
   - the defaults and a file-name-safe tag;
   - coalescing: 700/800/900 requested while 700 renders gives renders of 700 and 900,
     never 800;
-  - the previous image stays during an update;
+  - the previous image and its `:coordmap` stay aligned during an update;
   - failures;
-  - `plot-view` trees, with no structural problems;
+  - `plot-view` and `interactive-plot-view` trees, with no structural problems;
   - invalid specs throw;
   - the shipped manifest is valid and resolves on Windows and Linux.
 - **`rplot_test.cljc`, real R** (needs `Rscript` on the PATH; skipped otherwise): the
   shipped manifest with the repository's `backend.R`, started on demand by the bridge.
-  A render gives a 1280 × 600 PNG in `CLOVIEW_R_OUT`, an unknown plot gives a failure,
-  and the worker stops in an orderly way. Non-ASCII text crosses the pipe byte for byte in
-  both directions, even though the test JVM runs in the C locale. It passed on the JVM and
-  on both ClojureCLR builds.
+  Verifies rendered PNG dimensions and real `coordmap` geometry across discrete bar charts
+  (`plot_category_bars`: 4 monotonic `"Q1".."Q4"` bar `bbox`es, `pick-item` and
+  `compute-brush` selecting `"Q2"` & `"Q3"` with exact sum `430`), date line+point charts
+  (`plot_weight_trend`: `"date"` ticks and deduplicated ISO-labelled points), continuous
+  histograms (`plot_histogram`: non-empty binned bars), and base-R plots (`plot_hello`:
+  `par("usr")` / `par("plt")` fallback `coordmap`), plus unknown plot errors, non-ASCII
+  UTF-8 transport, malformed parameter rejection (-32602), and orderly shutdown. Passed on
+  Linux (R 4.3.3) and Windows (R 4.6.1 and R 4.6.2) on both JVM and ClojureCLR.
+- **Off-screen JavaFX and WPF smokes (`bb smoke:javafx`, `bb smoke:wpf`):** mount
+  `:ui/interactive-plot`, verifying crosshair cursor, zero-store-traffic local Canvas hover
+  tooltips and axis pills, bar click events, `:x`-range brushing with dynamic axis badges
+  and summary pills, persisted `:selection` updates (including merged single-bar badges),
+  and brush clearing.
 - **Encoding finding.** The first version opened stdin with `encoding = "UTF-8"`. In a
   non-UTF-8 locale (LANG unset, as a GUI app on macOS or a minimal container may start
   the worker), R converted each line to the native encoding. It stopped at the first

@@ -29,7 +29,8 @@
             [cljfx.mutator :as mutator]
             [cljfx.prop :as prop]
             [clojure.java.io :as io]
-            [cloview.core.reconcile :as reconcile])
+            [cloview.core.reconcile :as reconcile]
+            [cloview.javafx.plot-canvas :as plot-canvas])
   (:import [javafx.application Platform]
            [javafx.beans.value ChangeListener]
            [javafx.scene Node]
@@ -315,6 +316,7 @@
    :cloview/text-area text-area
    :cloview/slider slider
    :cloview/image-view image-view
+   :cloview/interactive-plot plot-canvas/interactive-plot
    :cloview/split-pane split-pane
    :cloview/tab-pane tab-pane
    :cloview/native native
