@@ -53,6 +53,17 @@
 ;; ---------------------------------------------------------------------------
 ;; Shared helpers
 
+(defn- resolve-webview-fn [sym]
+  (require 'cloview.wpf.webview)
+  (let [v (ns-resolve 'cloview.wpf.webview sym)]
+    (when-not v
+      (throw (ex-info (str "Missing cloview.wpf.webview/" sym) {:sym sym})))
+    @v))
+
+(def ^:private wpf-webview-create (delay (resolve-webview-fn 'create-webview-element)))
+(def ^:private wpf-webview-patch (delay (resolve-webview-fn 'patch-webview-element!)))
+(def ^:private wpf-webview-destroy (delay (resolve-webview-fn 'destroy-webview-element!)))
+
 (defn- st [el] @(wpf/state el))
 (defn- st-swap! [el f & args] (apply swap! (wpf/state el) f args))
 (defn- inner [el] (:inner (st el)))
@@ -502,6 +513,9 @@
     :ui/interactive-plot
     (plot-canvas/create-plot-element ops-state emit)
 
+    :ui/webview
+    (@wpf-webview-create ops-state emit)
+
     :ui/tabs
     (let [tc (TabControl.)]
       (.add_SelectionChanged tc
@@ -540,11 +554,11 @@
 (def ^:private text-bearing #{:ui/text :ui/button :ui/text-input :ui/text-area :ui/checkbox
                               :ui/switch :ui/toggle :ui/select :ui/tab})
 
-(defn- patch! [ops-state el tag changed]
+(defn- patch! [ops-state el tag changed prev]
   (when (contains? changed :test-id) (wpf/set-test-id! el (:test-id changed)))
   (when (contains? changed :disabled?) (wpf/set-dp! el "IsEnabled" (when (:disabled? changed) false)))
   (when (contains? changed :style)
-    (when-not (contains? #{:ui/modal :ui/native :ui/button :ui/divider :ui/interactive-plot} tag)
+    (when-not (contains? #{:ui/modal :ui/native :ui/button :ui/divider :ui/interactive-plot :ui/webview} tag)
       (wpf/apply-style! el (:style changed) (contains? text-bearing tag))))
   (case tag
     (:ui/column :ui/row)
@@ -686,6 +700,9 @@
     :ui/interactive-plot
     (plot-canvas/patch-plot-element! ops-state el changed)
 
+    :ui/webview
+    (@wpf-webview-patch ops-state el changed prev)
+
     :ui/tabs
     (when (contains? changed :selected)
       (st-swap! el assoc :selected (:selected changed))
@@ -790,6 +807,9 @@
     :ui/interactive-plot
     (plot-canvas/destroy-plot-element! el)
 
+    :ui/webview
+    (@wpf-webview-destroy el)
+
     :ui/slider
     (let [{:keys [value-dpd value-handler]} (st el)]
       (when (and value-dpd value-handler)
@@ -813,7 +833,7 @@
                          :natives {}})]
     (reify r/HostOps
       (create-element [_ node emit] (create ops-state (:tag node) node emit))
-      (patch-props! [_ el tag changed _prev] (patch! ops-state el tag changed))
+      (patch-props! [_ el tag changed prev] (patch! ops-state el tag changed prev))
       (replace-children! [_ el tag kids] (replace-kids! el tag kids))
       (attach-child-slot! [_ parent ptag child slot] (attach-slot! parent ptag child slot))
       (destroy-element! [_ el tag] (destroy! ops-state el tag)))))

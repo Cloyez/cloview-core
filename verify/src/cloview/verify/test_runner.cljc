@@ -27,7 +27,8 @@
          cloview.fx.codec-test]
    :bridge '[cloview.bridge.bridge-test
              cloview.bridge.process-test
-             cloview.bridge.rplot-test]
+             cloview.bridge.plot-test
+             cloview.bridge.plot-r-test]
    :licensing '[cloview.licensing.licensing-test]
    ;; JVM only: the seller's key tool (modules/licensing/tool), the project initializer, cljfx and static_check
    :licensing-tool '[cloview.licensing.issue-test]

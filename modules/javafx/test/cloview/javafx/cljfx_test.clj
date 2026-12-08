@@ -223,6 +223,37 @@
       (is (= {::cv/event [:plot/err] ::cv/kind :value} (:cloview/on-image-error d)))
       (is (not (contains? d :cloview/on-plot-hover))
           "omitting :on-hover attaches no listener so hover stays local to the Canvas")))
+  (testing ":ui/webview pure cljfx description, flexible vs explicit sizing and optional listeners"
+    (let [sized (cv/translate [:ui/webview {:test-id "r-widget-bars"
+                                            :src {:file "/tmp/widget-bars.html"}
+                                            :width 640
+                                            :height 400
+                                            :init-script "window.__ready = true;"
+                                            :bridge-data {:clear_selection true}
+                                            :on-message [:widget/msg]
+                                            :on-load [:widget/loaded]
+                                            :on-error [:widget/err]}])
+          unsized-row (cv/translate [:ui/row [:ui/webview {:src {:html "<p>hi</p>"}}]])
+          unsized-col (cv/translate [:ui/column [:ui/webview {:src {:url "https://example.com"}}]])]
+      (is (= :cloview/webview (:fx/type sized)))
+      (is (= "r-widget-bars" (:id sized)))
+      (is (= [640.0 400.0 640.0 400.0]
+             [(:pref-width sized) (:pref-height sized) (:max-width sized) (:max-height sized)]))
+      (is (= {:has-src? true
+              :src {:file "/tmp/widget-bars.html"}
+              :init-script "window.__ready = true;"
+              :has-bridge-data? true
+              :bridge-data {:clear_selection true}}
+             (:cloview/webview-spec sized)))
+      (is (= {::cv/event [:widget/msg] ::cv/kind :value} (:cloview/on-web-message sized)))
+      (is (= {::cv/event [:widget/loaded] ::cv/kind :value} (:cloview/on-web-load sized)))
+      (is (= {::cv/event [:widget/err] ::cv/kind :value} (:cloview/on-web-error sized)))
+      (is (= :always (:h-box/hgrow (first (:children unsized-row))))
+          "unsized webview grows horizontally in a row")
+      (is (= :always (:v-box/vgrow (first (:children unsized-col))))
+          "unsized webview grows vertically in a column")
+      (is (not (contains? (first (:children unsized-row)) :cloview/on-web-message))
+          "absent webview event handlers emit no listener keys")))
   (testing "button :variant across designs and explicit :style override"
     (let [p (cv/translate [:ui/button {:label "Save" :variant :primary}])
           g (binding [cv/*design-spec* {:design :gnome :mode :light}]

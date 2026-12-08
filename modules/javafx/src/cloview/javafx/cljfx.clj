@@ -494,6 +494,22 @@
                     :cloview/on-plot-hover (ev (:on-hover props) :value)
                     :cloview/on-image-error (ev (:on-error props) :value)}))))
 
+(defmethod ->desc :ui/webview [{:keys [props]}]
+  (let [ns (style/normalize (:style props))
+        ns-sized (cond-> ns
+                   (some? (:width props)) (assoc :width (double (:width props)))
+                   (some? (:height props)) (assoc :height (double (:height props))))]
+    (merge (common props ns-sized (join-css (box-css ns-sized) (host-css ns-sized)))
+           {:fx/type :cloview/webview
+            :cloview/webview-spec {:has-src? (contains? props :src)
+                                   :src (:src props)
+                                   :init-script (:init-script props)
+                                   :has-bridge-data? (contains? props :bridge-data)
+                                   :bridge-data (:bridge-data props)}}
+           (events {:cloview/on-web-message (ev (:on-message props) :value)
+                    :cloview/on-web-load (ev (:on-load props) :value)
+                    :cloview/on-web-error (ev (:on-error props) :value)}))))
+
 (defmethod ->desc :ui/split-view [{:keys [props children]}]
   (let [ns (style/normalize (:style props))]
     (merge (common props ns (host-css ns))

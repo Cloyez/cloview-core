@@ -1,0 +1,617 @@
+;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
+(ns cloview.wpf.webview
+  "WPF WebView2 island for :ui/webview.
+
+  Wraps Microsoft.Web.WebView2.Wpf.WebView2 inside Border > Grid and exposes the unified
+  `window.cloview` bidirectional JS bridge contract identical to JavaFX:
+    - `window.cloview.postMessage(payload)` -> `:on-message` (decoded Clojure data)
+    - `:bridge-data` -> `window.cloview.onHostData(fn)` / `window.cloview.hostData` /
+      `CustomEvent('cloview:host-data', {detail: data})`
+
+  Backward-compatibility guard: WebView2 assemblies and types are resolved dynamically at
+  runtime rather than imported at compile time, and control/environment initialization is
+  guarded with try/catch + async fault handling. Existing consumer `.csproj` hosts built
+  without `Microsoft.Web.WebView2` (or machines lacking the WebView2 Evergreen runtime)
+  continue to compile and load cleanly, rendering a fallback Border > TextBlock and
+  dispatching `:on-error` if `:ui/webview` is mounted."
+  (:require [clojure.string :as str]
+            [cloview.fx.codec :as codec]
+            [cloview.wpf.dispatch :as dispatch]
+            [cloview.wpf.interop :as wpf]))
+
+(try (System.Reflection.Assembly/Load "System.Linq.Expressions")
+     (catch System.Exception _ nil))
+
+(import '[System.Windows FrameworkElement HorizontalAlignment RoutedEventHandler
+          TextWrapping UIElement VerticalAlignment]
+        '[System.Windows.Controls Border Grid TextBlock])
+
+(def ^:private bootstrap-js
+  "(function(){
+     var w = window;
+     var old = w.cloview || {};
+     var listeners = Array.isArray(old._listeners) ? old._listeners : [];
+     var c = w.cloview = old;
+     c._listeners = listeners;
+     c.postMessage = function(payload) {
+       var json = JSON.stringify(payload === undefined ? null : payload);
+       if (w.chrome && w.chrome.webview && typeof w.chrome.webview.postMessage === 'function') {
+         w.chrome.webview.postMessage(json);
+       }
+     };
+     c.onHostData = function(fn) {
+       if (typeof fn === 'function') {
+         c._listeners.push(fn);
+         if (c.hostData !== undefined) {
+           try { fn(c.hostData); } catch (e) {}
+         }
+       }
+     };
+     c._deliverHostData = function(data) {
+       c.hostData = data;
+       var ls = c._listeners ? c._listeners.slice() : [];
+       for (var i = 0; i < ls.length; i++) {
+         try { ls[i](data); } catch (e) {}
+       }
+       if (typeof c._onHostData === 'function') {
+         try { c._onHostData(data); } catch (e) {}
+       }
+       try {
+         w.dispatchEvent(new CustomEvent('cloview:host-data', {detail: data}));
+       } catch (e) {}
+     };
+   })();")
+
+;; ---------------------------------------------------------------------------
+;; Dynamic WebView2 assembly & reflection helpers
+
+(defn- load-wv2-assembly [^String simple-name]
+  (or (try (System.Reflection.Assembly/Load simple-name)
+           (catch System.Exception _ nil))
+      (let [dll (System.IO.Path/Combine System.AppContext/BaseDirectory (str simple-name ".dll"))]
+        (when (System.IO.File/Exists dll)
+          (try (System.Reflection.Assembly/LoadFrom dll)
+               (catch System.Exception _ nil))))))
+
+(def ^:private wv2-api
+  (delay
+    (let [core-asm (load-wv2-assembly "Microsoft.Web.WebView2.Core")
+          wpf-asm (load-wv2-assembly "Microsoft.Web.WebView2.Wpf")
+          wv2-type (when wpf-asm
+                     (.GetType ^System.Reflection.Assembly wpf-asm
+                               "Microsoft.Web.WebView2.Wpf.WebView2"))
+          env-type (when core-asm
+                     (.GetType ^System.Reflection.Assembly core-asm
+                               "Microsoft.Web.WebView2.Core.CoreWebView2Environment"))
+          env-opts-type (when core-asm
+                          (.GetType ^System.Reflection.Assembly core-asm
+                                    "Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions"))]
+      (if (and wv2-type env-type env-opts-type)
+        {:available? true
+         :wv2-type wv2-type
+         :env-type env-type
+         :env-opts-type env-opts-type
+         :create-env-mi (.GetMethod ^System.Type env-type
+                                    "CreateAsync"
+                                    (into-array System.Type [System.String System.String env-opts-type]))
+         :ensure-mi (.GetMethod ^System.Type wv2-type
+                                "EnsureCoreWebView2Async"
+                                (into-array System.Type [env-type]))
+         :core-prop (.GetProperty ^System.Type wv2-type "CoreWebView2")}
+        {:available? false
+         :error "Microsoft.Web.WebView2 assemblies are not available in this WPF host"}))))
+
+(defn- fn->event-delegate
+  "Build a strongly typed CLR event delegate of `delegate-type` (`void (TSender, TArgs)`)
+  backed by Clojure `f` (`(fn [sender args] ...)`), without compile-time WebView2 imports."
+  [^System.Type delegate-type f]
+  (let [invoke-mi (.GetMethod delegate-type "Invoke")
+        params (.GetParameters invoke-mi)
+        t0 (.ParameterType ^System.Reflection.ParameterInfo (aget params 0))
+        t1 (.ParameterType ^System.Reflection.ParameterInfo (aget params 1))
+        p0 (System.Linq.Expressions.Expression/Parameter t0 "s")
+        p1 (System.Linq.Expressions.Expression/Parameter t1 "e")
+        ifn-mi (.GetMethod clojure.lang.IFn
+                           "invoke"
+                           (into-array System.Type [System.Object System.Object]))
+        call-expr (System.Linq.Expressions.Expression/Call
+                   (System.Linq.Expressions.Expression/Constant f clojure.lang.IFn)
+                   ifn-mi
+                   (System.Linq.Expressions.Expression/Convert p0 System.Object)
+                   (System.Linq.Expressions.Expression/Convert p1 System.Object))
+        body (System.Linq.Expressions.Expression/Block
+              System.Void
+              (into-array System.Linq.Expressions.Expression [call-expr]))
+        lambda (System.Linq.Expressions.Expression/Lambda
+                delegate-type
+                body
+                (into-array System.Linq.Expressions.ParameterExpression [p0 p1]))]
+    (.Compile lambda)))
+
+(defn- on-task-done!
+  "Marshal completion of `task` onto WPF Dispatcher `disp` and invoke `(callback err res)`.
+  Reads `Task<T>.Result` only when `want-result?` is true and the task succeeded."
+  [^System.Threading.Tasks.Task task disp want-result? callback]
+  (let [deliver!
+        (fn []
+          (dispatch/on-ui! disp
+            (fn []
+              (cond
+                (.IsFaulted task)
+                (let [ex (.Exception task)
+                      inner (when ex (.InnerException ex))
+                      msg (or (when inner (.Message inner))
+                              (when ex (.Message ex))
+                              (str ex))]
+                  (callback (or msg "WebView2 async operation failed") nil))
+
+                (.IsCanceled task)
+                (callback "WebView2 async operation was canceled" nil)
+
+                :else
+                (if want-result?
+                  (let [r (try
+                            (let [p (.GetProperty (.GetType ^Object task) "Result")]
+                              [nil (when p (.GetValue p task nil))])
+                            (catch System.Exception e
+                              [(or (.Message e) (str e)) nil]))]
+                    (callback (first r) (second r)))
+                  (callback nil nil))))))
+        aw (.GetAwaiter task)]
+    (if (.IsCompleted task)
+      (deliver!)
+      (.OnCompleted aw (gen-delegate System.Action [] (deliver!))))))
+
+(def ^:private shared-env-task (atom nil))
+
+(defn- acquire-env! [disp callback]
+  (let [{:keys [^System.Reflection.MethodInfo create-env-mi]} @wv2-api
+        existing @shared-env-task
+        usable-task (when (and existing
+                               (not (.IsFaulted ^System.Threading.Tasks.Task existing))
+                               (not (.IsCanceled ^System.Threading.Tasks.Task existing)))
+                      existing)]
+    (if usable-task
+      (on-task-done! usable-task disp true callback)
+      (let [res (try
+                  (let [udir (System.IO.Path/Combine (System.IO.Path/GetTempPath) "cloview-webview2")]
+                    (System.IO.Directory/CreateDirectory udir)
+                    (let [t (.Invoke create-env-mi nil (into-array System.Object [nil udir nil]))]
+                      (reset! shared-env-task t)
+                      [nil t]))
+                  (catch System.Exception e
+                    [(or (some-> (.InnerException e) .Message) (.Message e) (str e)) nil]))]
+        (if-some [err (first res)]
+          (dispatch/post! disp (fn [] (callback err nil)))
+          (on-task-done! (second res) disp true callback))))))
+
+(defn- invoke-1! [target ^String method-name ^String arg]
+  (let [mi (.GetMethod (.GetType ^Object target)
+                       method-name
+                       (into-array System.Type [System.String]))]
+    (.Invoke mi target (into-array System.Object [arg]))))
+
+;; ---------------------------------------------------------------------------
+;; Fallback & error delivery
+
+(defn- st [el] @(wpf/state el))
+(defn- st-swap! [el f & args] (apply swap! (wpf/state el) f args))
+
+(defn- post-web-error! [border token src msg]
+  (let [{:keys [disp emit disposed? load-token err-token]} (st border)]
+    (when (and disp emit (not disposed?)
+               (= token load-token)
+               (not= token err-token))
+      (st-swap! border assoc :err-token token :page-loaded? false)
+      (dispatch/post! disp
+        (fn []
+          (let [s (st border)]
+            (when (and (not (:disposed? s)) (= token (:load-token s)))
+              (emit :on-error {:src src :error (str msg)}))))))))
+
+(defn- make-fallback-block [msg]
+  (doto (TextBlock.)
+    (.set_Text (str "WebView unavailable: " msg))
+    (.set_TextWrapping TextWrapping/Wrap)
+    (.set_FontSize 12.0)
+    (.set_Foreground (wpf/brush "#B3261E"))
+    (.set_Margin (wpf/thickness 12))
+    (.set_HorizontalAlignment HorizontalAlignment/Left)
+    (.set_VerticalAlignment VerticalAlignment/Top)))
+
+(defn- switch-to-fallback! [border msg]
+  (let [{:keys [^Grid inner wv2 disposed? has-src? src load-token]} (st border)]
+    (when-not disposed?
+      (when wv2
+        (try (.Remove (.Children inner) ^UIElement wv2) (catch System.Exception _ nil))
+        (try
+          (when (instance? System.IDisposable wv2)
+            (.Dispose ^System.IDisposable wv2))
+          (catch System.Exception _ nil)))
+      (let [tb (make-fallback-block msg)]
+        (.Clear (.Children inner))
+        (.Add (.Children inner) tb)
+        (st-swap! border assoc
+                  :wv2 nil
+                  :core-wv2 nil
+                  :ready? false
+                  :fallback? true
+                  :fallback-error (str msg)
+                  :fallback-tb tb))
+      (when (and has-src? (some? src))
+        (post-web-error! border load-token src msg)))))
+
+;; ---------------------------------------------------------------------------
+;; Navigation & bridge data
+
+(defn- deliver-bridge-data! [border]
+  (let [{:keys [core-wv2 ready? page-loaded? disposed? has-bridge-data? bridge-data]} (st border)]
+    (when (and core-wv2 ready? page-loaded? (not disposed?) has-bridge-data?)
+      (try
+        (let [json (codec/write-json bridge-data)]
+          (st-swap! border assoc
+                    :has-delivered-bridge-data? true
+                    :delivered-bridge-data bridge-data)
+          (invoke-1! core-wv2
+                     "ExecuteScriptAsync"
+                     (str "window.cloview && window.cloview._deliverHostData(" json ");")))
+        (catch System.Exception _ nil)))))
+
+(defn- validate-src [has-src? src]
+  (cond
+    (or (not has-src?) (nil? src))
+    {:kind :idle}
+
+    (string? src)
+    (if (str/blank? src)
+      {:kind :error :error "Empty WebView URL"}
+      {:kind :url :url src})
+
+    (map? src)
+    (cond
+      (contains? src :file)
+      (let [p (str (:file src))]
+        (if (str/blank? p)
+          {:kind :error :error "Empty WebView :file path"}
+          (let [full (try (System.IO.Path/GetFullPath p) (catch System.Exception _ nil))]
+            (if (and full (System.IO.File/Exists full))
+              {:kind :url :url (.AbsoluteUri (System.Uri. full))}
+              {:kind :error :error (str "WebView file not found: " p)}))))
+
+      (contains? src :url)
+      (let [u (str (:url src))]
+        (if (str/blank? u)
+          {:kind :error :error "Empty WebView :url"}
+          {:kind :url :url u}))
+
+      (contains? src :html)
+      {:kind :html :html (str (:html src))}
+
+      :else
+      {:kind :error :error (str "Unsupported WebView :src " (pr-str src))})
+
+    :else
+    {:kind :error :error (str "Unsupported WebView :src " (pr-str src))}))
+
+(defn- navigate-current-src! [border]
+  (let [{:keys [core-wv2 ready? fallback? fallback-error disposed? has-src? src load-token]} (st border)]
+    (when-not disposed?
+      (if fallback?
+        (when (and has-src? (some? src))
+          (post-web-error! border load-token src (or fallback-error "WebView2 unavailable")))
+        (let [v (validate-src has-src? src)]
+          (case (:kind v)
+            :error
+            (do
+              (when (and ready? core-wv2)
+                (st-swap! border assoc :idle-nav? true :page-loaded? false)
+                (try (invoke-1! core-wv2 "NavigateToString" "") (catch System.Exception _ nil)))
+              (post-web-error! border load-token src (:error v)))
+
+            :idle
+            (when (and ready? core-wv2)
+              (st-swap! border assoc :idle-nav? true :page-loaded? false :navigating-src nil)
+              (try (invoke-1! core-wv2 "NavigateToString" "") (catch System.Exception _ nil)))
+
+            :url
+            (when (and ready? core-wv2)
+              (st-swap! border assoc
+                        :idle-nav? false
+                        :page-loaded? false
+                        :navigating-token load-token
+                        :navigating-src src
+                        :has-delivered-bridge-data? false
+                        :delivered-bridge-data nil)
+              (try
+                (invoke-1! core-wv2 "Navigate" (:url v))
+                (catch System.Exception e
+                  (post-web-error! border load-token src (or (.Message e) (str e))))))
+
+            :html
+            (when (and ready? core-wv2)
+              (st-swap! border assoc
+                        :idle-nav? false
+                        :page-loaded? false
+                        :navigating-token load-token
+                        :navigating-src src
+                        :has-delivered-bridge-data? false
+                        :delivered-bridge-data nil)
+              (try
+                (invoke-1! core-wv2 "NavigateToString" (:html v))
+                (catch System.Exception e
+                  (post-web-error! border load-token src (or (.Message e) (str e))))))))))))
+
+;; ---------------------------------------------------------------------------
+;; Async CoreWebView2 initialization
+
+(defn- attach-core-events! [border core-wv2]
+  (let [{:keys [disp emit]} (st border)
+        core-t (.GetType ^Object core-wv2)
+        msg-ev (.GetEvent core-t "WebMessageReceived")
+        nav-ev (.GetEvent core-t "NavigationCompleted")
+        msg-del (when msg-ev
+                  (fn->event-delegate
+                   (.EventHandlerType msg-ev)
+                   (fn [_ args]
+                     (when-not (:disposed? (st border))
+                       (let [at (.GetType ^Object args)
+                             json-str (or (try
+                                            (when-some [m (.GetMethod at "TryGetWebMessageAsString")]
+                                              (.Invoke m args nil))
+                                            (catch System.Exception _ nil))
+                                          (try
+                                            (when-some [p (.GetProperty at "WebMessageAsJson")]
+                                              (.GetValue p args nil))
+                                            (catch System.Exception _ nil)))]
+                         (when (and (string? json-str) (not (str/blank? json-str)))
+                           (let [parsed (try
+                                          [::ok (codec/read-json json-str {:keywordize? true})]
+                                          (catch System.Exception _
+                                            [::malformed nil]))]
+                             (when (= ::ok (first parsed))
+                               (dispatch/post! disp
+                                 (fn []
+                                   (when-not (:disposed? (st border))
+                                     (emit :on-message (second parsed)))))))))))))
+        nav-del (when nav-ev
+                  (fn->event-delegate
+                   (.EventHandlerType nav-ev)
+                   (fn [_ args]
+                     (let [s (st border)]
+                       (when (and (not (:disposed? s)) (not (:idle-nav? s)))
+                         (let [at (.GetType ^Object args)
+                               ok? (boolean (when-some [p (.GetProperty at "IsSuccess")]
+                                              (.GetValue p args nil)))
+                               cur-token (:navigating-token s)
+                               cur-src (:navigating-src s)]
+                           (if ok?
+                             (do
+                               (st-swap! border assoc :page-loaded? true :loaded-src cur-src)
+                               (let [init-js (:init-script (st border))]
+                                 (when (and (string? init-js) (not (str/blank? init-js)))
+                                   (try (invoke-1! core-wv2 "ExecuteScriptAsync" init-js)
+                                        (catch System.Exception _ nil))))
+                               (when (:has-bridge-data? (st border))
+                                 (deliver-bridge-data! border))
+                               (dispatch/post! disp
+                                 (fn []
+                                   (let [s' (st border)]
+                                     (when (and (not (:disposed? s'))
+                                                (= cur-token (:navigating-token s')))
+                                       (emit :on-load {:src cur-src}))))))
+                             (let [status (when-some [p (.GetProperty at "WebErrorStatus")]
+                                            (str (.GetValue p args nil)))]
+                               (post-web-error! border cur-token cur-src
+                                                (str "WebView2 navigation failed"
+                                                     (when (seq status) (str ": " status))))))))))))]
+    (when (and msg-ev msg-del) (.AddEventHandler msg-ev core-wv2 msg-del))
+    (when (and nav-ev nav-del) (.AddEventHandler nav-ev core-wv2 nav-del))
+    (st-swap! border assoc
+              :event-subs (cond-> []
+                            (and msg-ev msg-del) (conj {:ev msg-ev :target core-wv2 :del msg-del})
+                            (and nav-ev nav-del) (conj {:ev nav-ev :target core-wv2 :del nav-del})))))
+
+(defn- install-bootstrap-and-navigate! [border core-wv2 disp]
+  (let [boot-res (try
+                   [nil (invoke-1! core-wv2
+                                   "AddScriptToExecuteOnDocumentCreatedAsync"
+                                   bootstrap-js)]
+                   (catch System.Exception e
+                     [(or (.Message e) (str e)) nil]))]
+    (if (first boot-res)
+      (switch-to-fallback! border (first boot-res))
+      (on-task-done! (second boot-res) disp false
+        (fn [boot-err _]
+          (when-not (:disposed? (st border))
+            (if boot-err
+              (switch-to-fallback! border boot-err)
+              (do
+                (attach-core-events! border core-wv2)
+                (st-swap! border assoc :core-wv2 core-wv2 :ready? true)
+                (navigate-current-src! border)))))))))
+
+(defn- start-core-ensure! [border env disp]
+  (let [{:keys [^System.Reflection.MethodInfo ensure-mi
+                ^System.Reflection.PropertyInfo core-prop]} @wv2-api
+        cur-wv2 (:wv2 (st border))
+        ensure-res (when cur-wv2
+                     (try
+                       [nil (.Invoke ensure-mi cur-wv2 (into-array System.Object [env]))]
+                       (catch System.Exception e
+                         [(or (some-> (.InnerException e) .Message)
+                              (.Message e)
+                              (str e))
+                          nil])))]
+    (cond
+      (nil? cur-wv2) nil
+      (first ensure-res) (switch-to-fallback! border (first ensure-res))
+      :else
+      (on-task-done! (second ensure-res) disp false
+        (fn [ens-err _]
+          (when-not (:disposed? (st border))
+            (if ens-err
+              (switch-to-fallback! border ens-err)
+              (let [live-wv2 (:wv2 (st border))
+                    core-wv2 (when live-wv2
+                               (try (.GetValue core-prop live-wv2 nil)
+                                    (catch System.Exception _ nil)))]
+                (if-not core-wv2
+                  (switch-to-fallback! border "CoreWebView2 was null after initialization")
+                  (install-bootstrap-and-navigate! border core-wv2 disp))))))))))
+
+(defn- ensure-initialized! [border]
+  (let [{:keys [wv2 disp disposed? fallback? init-started?]} (st border)]
+    (when (and wv2 (not disposed?) (not fallback?) (not init-started?))
+      (st-swap! border assoc :init-started? true)
+      (acquire-env! disp
+        (fn [env-err env]
+          (when-not (:disposed? (st border))
+            (if env-err
+              (switch-to-fallback! border env-err)
+              (start-core-ensure! border env disp))))))))
+
+;; ---------------------------------------------------------------------------
+;; HostOps entry points
+
+(defn- apply-webview-box-style! [border]
+  (let [{:keys [raw-style width height]} (st border)
+        eff-style (cond-> (or raw-style {})
+                    (some? width) (assoc :width (double width))
+                    (some? height) (assoc :height (double height)))]
+    (wpf/apply-style! border eff-style false)))
+
+(defn create-webview-element [_ops-state emit]
+  (let [border (Border.)
+        grid (Grid.)
+        disp (dispatch/current-dispatcher)
+        api @wv2-api]
+    (.set_Child border grid)
+    (swap! (wpf/state border) assoc
+           :tag :ui/webview
+           :inner grid
+           :emit emit
+           :disp disp
+           :disposed? false
+           :init-started? false
+           :ready? false
+           :page-loaded? false
+           :idle-nav? true
+           :raw-style nil
+           :width nil
+           :height nil
+           :has-src? false
+           :src ::uninitialized
+           :loaded-src ::none
+           :navigating-src ::none
+           :load-token 0
+           :err-token nil
+           :init-script nil
+           :has-bridge-data? false
+           :bridge-data nil
+           :has-delivered-bridge-data? false
+           :delivered-bridge-data nil
+           :event-subs [])
+    (if-not (:available? api)
+      (let [tb (make-fallback-block (:error api))]
+        (.Add (.Children grid) tb)
+        (st-swap! border assoc
+                  :fallback? true
+                  :fallback-error (:error api)
+                  :fallback-tb tb))
+      (let [inst (try [nil (System.Activator/CreateInstance (:wv2-type api))]
+                      (catch System.Exception e
+                        [(or (some-> (.InnerException e) .Message) (.Message e) (str e)) nil]))]
+        (if-some [err (first inst)]
+          (let [tb (make-fallback-block err)]
+            (.Add (.Children grid) tb)
+            (st-swap! border assoc
+                      :fallback? true
+                      :fallback-error err
+                      :fallback-tb tb))
+          (let [^FrameworkElement wv2 (second inst)]
+            (.set_HorizontalAlignment wv2 HorizontalAlignment/Stretch)
+            (.set_VerticalAlignment wv2 VerticalAlignment/Stretch)
+            (.Add (.Children grid) wv2)
+            (st-swap! border assoc :fallback? false :wv2 wv2)
+            (.add_Loaded wv2
+                         (gen-delegate RoutedEventHandler [_ _]
+                           (ensure-initialized! border)))
+            (when (.IsLoaded wv2)
+              (ensure-initialized! border))))))
+    border))
+
+(defn patch-webview-element! [_ops-state border changed prev]
+  (let [old (st border)
+        style-touched? (or (contains? changed :style)
+                           (contains? changed :width)
+                           (contains? changed :height))
+        src-key? (contains? changed :src)
+        new-has-src? (if src-key?
+                       (not (and (nil? (:src changed)) (contains? prev :src)))
+                       (:has-src? old))
+        new-src (if src-key? (:src changed) (:src old))
+        src-changed? (and src-key?
+                          (or (= ::uninitialized (:src old))
+                              (not= new-has-src? (:has-src? old))
+                              (not= new-src (:src old))))
+        bd-key? (contains? changed :bridge-data)
+        new-has-bd? (if bd-key?
+                      (not (and (nil? (:bridge-data changed)) (contains? prev :bridge-data)))
+                      (:has-bridge-data? old))
+        new-bd (if bd-key? (:bridge-data changed) (:bridge-data old))]
+    (when style-touched?
+      (st-swap! border
+                (fn [s]
+                  (cond-> s
+                    (contains? changed :style) (assoc :raw-style (:style changed))
+                    (contains? changed :width) (assoc :width (:width changed))
+                    (contains? changed :height) (assoc :height (:height changed)))))
+      (apply-webview-box-style! border))
+    (when (contains? changed :init-script)
+      (st-swap! border assoc :init-script (:init-script changed)))
+    (when bd-key?
+      (st-swap! border assoc :has-bridge-data? new-has-bd? :bridge-data new-bd))
+    (cond
+      src-changed?
+      (let [next-token (long (inc (long (:load-token old 0))))]
+        (st-swap! border assoc
+                  :has-src? new-has-src?
+                  :src new-src
+                  :load-token next-token
+                  :err-token nil
+                  :page-loaded? false
+                  :has-delivered-bridge-data? false
+                  :delivered-bridge-data nil)
+        (navigate-current-src! border))
+
+      (and bd-key? new-has-bd?)
+      (let [cur (st border)]
+        (when (and (:ready? cur)
+                   (:page-loaded? cur)
+                   (or (not (:has-delivered-bridge-data? cur))
+                       (not= new-bd (:delivered-bridge-data cur))))
+          (deliver-bridge-data! border))))))
+
+(defn destroy-webview-element! [border]
+  (let [{:keys [^Grid inner wv2 event-subs]} (st border)]
+    (st-swap! border assoc
+              :disposed? true
+              :ready? false
+              :page-loaded? false
+              :wv2 nil
+              :core-wv2 nil
+              :event-subs [])
+    (doseq [{:keys [^System.Reflection.EventInfo ev target ^System.Delegate del]} event-subs]
+      (try (.RemoveEventHandler ev target del) (catch System.Exception _ nil)))
+    (when (and inner wv2)
+      (try (.Remove (.Children inner) ^UIElement wv2) (catch System.Exception _ nil)))
+    (when (and wv2 (instance? System.IDisposable wv2))
+      (try (.Dispose ^System.IDisposable wv2) (catch System.Exception _ nil))))
+  nil)
+
+(defn webview-state
+  "Inspect the current state of a mounted `:ui/webview` Border (for headless WPF smoke tests)."
+  [border]
+  (select-keys (st border)
+               [:fallback? :fallback-error :ready? :page-loaded? :src :loaded-src
+                :has-bridge-data? :bridge-data :disposed?]))
