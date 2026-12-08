@@ -27,10 +27,11 @@
              cloview.bridge.process-test
              cloview.bridge.rplot-test]
    :licensing '[cloview.licensing.licensing-test]
-   ;; JVM only: the seller's key tool (modules/licensing/tool) and the project initializer
+   ;; JVM only: the seller's key tool (modules/licensing/tool), the project initializer, cljfx and static_check
    :licensing-tool '[cloview.licensing.issue-test]
    :starter '[cloview.starter-test]
-   :javafx '[cloview.javafx.cljfx-test]})
+   :javafx '[cloview.javafx.cljfx-test]
+   :verify '[cloview.verify.static-check-test]})
 
 (def portable-suites
   "Suites that run on every runtime (JVM and ClojureCLR): the CLR host runs these."
@@ -38,7 +39,7 @@
 
 (def jvm-only-suites
   "Suites the JVM runs in addition to the portable ones."
-  ["licensing-tool" "starter" "javafx"])
+  ["licensing-tool" "starter" "javafx" "verify"])
 
 (defn- run-ns [ns-sym]
   (try

@@ -1,19 +1,25 @@
 # Roadmap and extensions
 
-Where cloview stands at the end of Stage 2-2b, what Stage 3 should do, and what is
-deliberately left for later. Store packaging (§4) is **Future / Non-Priority for V1**:
-it is documented so the V1 design does not block it, not because V1 needs it.
+Where cloview stands after completing V1 parity, what Stage 3 prioritizes on desktop, and
+what is deliberately left for later. Store packaging (§4) remains **Future / Non-Priority
+for V1**: it is documented so the design does not block it, not because V1 needs it.
 
-## 1. V1 at the end of Stage 2-2b
+From Stage 3 onward, **Clojure/JVM (JavaFX)** and **ClojureCLR (WPF)** are cloview's
+active primary targets. The **Flutter (ClojureDart)** target is complete across the V1
+surface and kept green on `main` as an **opt-in, feature-frozen baseline**
+([`docs/FLUTTER_TARGET.md`](FLUTTER_TARGET.md); [`STAGE_2_2_DECISIONS.md`](STAGE_2_2_DECISIONS.md)
+item 108).
 
-| Area | JavaFX (Clojure/JVM) | WPF (ClojureCLR) | Flutter (ClojureDart) |
+## 1. V1 and early Stage 3 baseline
+
+| Area | JavaFX (Clojure/JVM) | WPF (ClojureCLR) | Flutter (ClojureDart — opt-in, frozen at V1) |
 |---|---|---|---|
 | Canonical views, store, reconcile | ✅ tested on Linux and Windows | ✅ tested on Windows (real WPF), and on Linux with stand-ins that are not shipped | ✅ Greeter widget tests passed on Windows (Flutter 3.47.8, 2026-10-25) |
-| Fitness example (now in [cloview-examples](https://github.com/echojustus/cloview-examples)) | ✅ 37/37 oracles + GUI smoke | ✅ 37/37 oracles + GUI smoke | ✅ 47 Dart tests + 37/37 oracles on Windows (2026-10-25) |
-| `modules/bridge` (Mode B backends) | ✅ incl. real Java, Dart and R child processes and descendant termination, on Linux and on Windows | ✅ same, on ClojureCLR 1.12.6 and master, and in the real WPF host on Windows | ✅ desktop (`dart:io` `Process.start`): real Java and Dart child processes, UTF-8 round-trip, oversize line skipping and descendant termination verified on Windows (Flutter 3.47.8, 2026-12-07); mobile throws `:unsupported` |
-| `cloview.bridge.rplot` (R plots) | ✅ with real R 4.3.3 (Linux) and R 4.6.1 (Windows) | ✅ with real R 4.3.3 (Linux) and R 4.6.1 (Windows, in the real WPF host) | ✅ effect, coalescing, `:ui/image` file rendering and process transport ready on Flutter desktop (`rplot-test` passes on Dart; real-R runs whenever `Rscript` is on `PATH`) |
-| `modules/licensing` | ✅ Linux and Windows | ✅ Linux and Windows (real host) | ✅ crypto (`package:crypto` + `pointycastle`), tokens, trials, gate, dialog and desktop device codes verified on Windows (Flutter 3.47.8, 2026-12-07); mobile `machine-id` is `nil` until platform-channel IDs land |
-| `bb init` project initializer (README, "Start a project") | ✅ generated projects tested (tests in a child JVM, entry points load against cljfx; Mode A, Mode B Dart and `bb target:add javafx` verified on Windows, 2026-12-07) | ✅ generated projects tested in the real WPF host on Windows (2026-12-07: shared tests, off-screen smoke, C# Mode B backend build and host tests, `bb target:add javafx`), and on Linux with stand-ins (STAGE_2_2_DECISIONS.md item 39) | ✅ generated project compiled and passed its Flutter widget tests on Windows (Flutter 3.47.8, 2026-12-07), and checked statically |
+| Reference apps in [cloview-examples](https://github.com/echojustus/cloview-examples) (`fitness` + `quant`) | ✅ Fitness 37/37 oracles + GUI smoke; Quant Java backend parity + GUI smoke | ✅ Fitness 37/37 oracles + GUI smoke; Quant Java backend parity + GUI smoke | ✅ Fitness 47 Dart tests + 37/37 oracles; Quant widget test + Dart-to-Java stdio parity |
+| `modules/bridge` (Mode B backends) | ✅ incl. real Java, Dart and R child processes and descendant termination, on Linux and on Windows | ✅ same, on ClojureCLR 1.12.6 and master, and in the real WPF host on Windows | ✅ desktop (`dart:io` `Process.start`, item 105): real Java and Dart child processes, UTF-8 round-trip, oversize line skipping and descendant termination on Windows; mobile throws `:unsupported` |
+| `cloview.bridge.rplot` (R plots) | ✅ with real R 4.3.3 (Linux) and R 4.6.1 (Windows) | ✅ with real R 4.3.3 (Linux) and R 4.6.1 (Windows, in the real WPF host) | ✅ effect, coalescing, `:ui/image` file rendering and desktop process transport (`rplot-test` passes on Dart) |
+| `modules/licensing` | ✅ Linux and Windows | ✅ Linux and Windows (real host) | ✅ crypto (`package:crypto` + `pointycastle`, item 106), tokens, trials, gate, dialog and desktop device codes verified on Windows; mobile `machine-id` is `nil` |
+| `bb init` project initializer (README, "Start a project") | ✅ generated projects tested (child JVM tests, cljfx entry points; Mode A, Mode B and `bb target:add` verified on Windows, 2026-12-07) | ✅ generated projects tested in the real WPF host on Windows (shared tests, off-screen smoke, C# Mode B backend build and host tests, `bb target:add`, any-depth `bb.edn` item 107) | ✅ generated projects compiled and passed Flutter widget tests on Windows (2026-12-07), and checked statically |
 
 Version baseline to keep in mind:
 
@@ -24,84 +30,151 @@ Version baseline to keep in mind:
   newest LTS line is 17, so new apps should run on **JDK 21 or newer**.
 - **.NET 10** is LTS until 14 Nov 2028
   ([policy](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core)).
-- **Flutter 3.47** supports Windows 10/11, macOS 12–27 and current Debian/Ubuntu LTS
+- **Flutter 3.47** (for the opt-in frozen target; [`docs/FLUTTER_TARGET.md`](FLUTTER_TARGET.md))
+  supports Windows 10/11, macOS 12–27 and current Debian/Ubuntu LTS
   ([platforms](https://docs.flutter.dev/reference/supported-platforms)).
 
-## 2. Stage 3 work list
+## 2. Stage 3 roadmap: desktop-first priorities
 
-Ordered by what unblocks app authors first. Each item names the document that holds its
-details.
+### Completed early Stage 3 milestones (closed)
 
-### P1: close the verification loop
+- **CI and Windows harness loops** (items 102–104): `ci.yml` on Linux (with JavaFX smoke
+  and ClojureCLR jobs required) and `windows-harness.yml` on `windows-2025` (with real-R
+  bridge tests and strict `--require-ok` verdicts) are green in both `cloview-core` and
+  `cloview-examples`.
+- **Windows `bb init`, Mode B and Dart backend verification** (`verify/bb-init-and-dart-backend`,
+  decision 107): generated projects across targets, C# and Dart Mode B backends,
+  `bb target:add`, and deep/cross-drive `bb.edn` classpaths verified on Windows.
+- **V1 Flutter parity and opt-in freeze** (items 105, 106, 108;
+  [`docs/FLUTTER_TARGET.md`](FLUTTER_TARGET.md)): desktop `cloview.bridge.process`,
+  `cloview.licensing.crypto` + `device/machine-id`, and `apps/quant` verified on Flutter,
+  concluding early ClojureDart work as an opt-in, feature-frozen baseline with automatic
+  `verify/static_check.clj` exemption for desktop-only apps omitting `<app>/flutter/`.
 
-0. **CI green** (DEVELOPMENT_WORKFLOW.md §2, §8): `ci.yml` on pushes to `main` and on
-   pull requests, then the `windows-harness.yml` run on a GitHub-hosted Windows runner.
-   Both have run since 2026-10-26: `ci.yml` is green, and `windows-harness.yml` is green
-   with the real-R bridge test and a verdict that fails on any step that is not "ok"
-   (topic `ci/windows-harness-green`). The JavaFX smoke and the `clr` job of `ci.yml`
-   are required parts (decision 102). cloview-examples' harness has had the same verdict
-   since 2026-11-01, and its `ci.yml` has the same two parts required (topic
-   `ci/first-runs-recorded`): nothing of this item is left.
-1. **The Windows checks the harness does not cover yet** (WINDOWS_VERIFICATION_REPORT.md
-   §8.5): R with `jsonlite` is covered since 2026-10-26 (`windows-harness`); generated
-   projects from `bb init` across all three targets, Mode B (C# and Dart) and
-   `bb target:add` passed on Windows on 2026-12-07 (retired ticket
-   `20261026-bb-init-windows`), and the Dart reference backend (`cmd /c dart …`,
-   non-ASCII UTF-8 included) and descendant termination are covered by
-   `cloview.bridge.process-test` on the JVM and the CLR (topic
-   `verify/bb-init-and-dart-backend`). Left: the owner's visual check of the running
-   apps (`ops/jobs/20261026-visual-check.md`, DEVELOPMENT_WORKFLOW.md §8).
-2. **ClojureDart process transport** (`dart:io` `Process.start`) for
-   `cloview.bridge.process` (POLYGLOT_BACKEND_ARCHITECTURE.md §9). Done on 2026-12-07
-   (topic `bridge/cljd-process-transport`, decision 105): `process/spawn` runs on Flutter
-   desktop, `bb init` and `bb target:add` support `--target flutter --logic backend`, and
-   `bridge-test`, `process-test` (with real Java and Dart child processes) and
-   `rplot-test` run under `bb test:flutter`.
-3. **ClojureDart licensing crypto** (`package:crypto` + pointycastle), run against the
-   same test vectors (LICENSING.md §12). Done on 2026-12-07 (topic
-   `licensing/cljd-crypto`, decision 106): `cloview.licensing.crypto`, desktop
-   `device/machine-id` and `licensing/install!` run on ClojureDart, `bb init --with
-   licensing` wires `crypto` and `pointycastle` on Flutter, and `licensing-test` passes
-   under `bb test:flutter`.
-4. **Distribution of the modules** (open questions 8 and 11). Today generated apps use
-   `:local/root` paths to a checkout, recorded in `cloview.edn` under `:cloview {:root …}`
-   (STAGE_2_2_DECISIONS.md item 51). Git dependencies with `:deps/root`, and later
-   Clojars / NuGet / pub.dev releases, change only what `bb init` writes there (README,
-   "Using the modules without `bb init`").
+### Active Stage 3+ priorities
 
-### P2: capabilities apps are asking for
+Active work is organized around five desktop priorities targeting **Clojure/JVM (JavaFX)**
+and **ClojureCLR (WPF)**.
 
-5. `:file/pick` on Flutter (`file_picker`); a visible missing-media state through an
-   `:on-error` on `:ui/image` (STAGE_2_2_DECISIONS.md item 25, open question 10).
-6. Media and 3D: the `:fitness/media-player` renderers, and the 3D body model
-   ([`NATIVE_CONTRACTS.md`](https://github.com/echojustus/cloview-examples/blob/main/docs/NATIVE_CONTRACTS.md)
-   §3.5, §8, in cloview-examples).
-7. `:ui/pressable` (open question O3).
-8. LAN-sync network runners
-   ([`FITNESS_CAPABILITY_MAP.md`](https://github.com/echojustus/cloview-examples/blob/main/docs/FITNESS_CAPABILITY_MAP.md)
-   §4.2, in cloview-examples).
-9. Licensing: `:revoked` lists, store purchase providers behind `wrap-gated-event`, an
-   optional keychain mirror of trial state (LICENSING.md §12).
-10. R: Windows and macOS runs with a bundled portable R, and a `bb` task to assemble it
-    (R_VISUALIZATION_INTEGRATION.md §9).
-11. Bridge: the `tcp` transport (the manifest key is reserved) for backends that already
-    run as services.
+#### 2.1 Priority 1 — Clojure/JVM (JavaFX) and ClojureCLR (WPF) core track
 
-### P3: developer experience
+Continue steady advancement of the shared `.cljc` core and the two primary desktop hosts:
 
-12. `bb init` templates published with the modules, `bb target:add` for Flutter
-    projects with existing native code, and an upgrade note per release.
-13. Host smoke checks for the licence dialog and plot views on all three hosts (test
-    ids `license-*`, `r-plot-*`).
+- **Missing-media fallback on `:ui/image`:** add `:on-error` event / visible placeholder
+  state across JavaFX and WPF (STAGE_2_2_DECISIONS.md item 25, open question 10).
+- **Shared theme and design tokens:** establish portable surface, typography, spacing,
+  border and semantic colour tokens in `modules/core` (`cloview.core.style` / theme map)
+  with clean translation into cljfx styles (evaluating `AtlantaFX` stylesheets on JavaFX)
+  and WPF `HostOps` brushes and metrics.
+- **Module distribution coordinates:** support git dependencies with `:deps/root` (and
+  evaluate Clojars / NuGet release packaging; open questions 11 and 15) in `bb init` so
+  generated desktop projects do not require a sibling `cloview-core` checkout.
+- **Owner visual verification and host smokes:** complete the owner's visual inspection of
+  running JavaFX and WPF apps (`ops/jobs/20261026-visual-check.md`,
+  DEVELOPMENT_WORKFLOW.md §8) and add off-screen JavaFX + WPF smoke checks for the
+  licensing unlock modal and R plot views (`license-*`, `r-plot-*`).
+- **Desktop vocabulary and runtime extensions:** `:ui/pressable` (open question O3),
+  LAN-sync network runners, the `tcp` transport in `modules/bridge` for long-running
+  service backends, `:revoked` lists and optional keychain trial mirroring in
+  `modules/licensing` (LICENSING.md §12), and bundled portable R assembly tasks
+  (R_VISUALIZATION_INTEGRATION.md §9).
+
+#### 2.2 Priority 2 — ClojureCLR WPF visual and control modernization
+
+Classic WPF defaults (`PresentationFramework.Aero2`) look dated next to modern Windows 11
+surfaces, and `:ui/switch` currently renders as a styled `CheckBox` on WPF. Because
+`CloViewHost` constructs the entire UI tree programmatically from ClojureCLR without a
+XAML compile pipeline, evaluate and integrate modern Fluent styling and controls tailored
+to code-constructed WPF across three primary candidates:
+
+- **.NET 9/10 built-in `PresentationFramework.Fluent` (`ThemeMode`, zero-dependency MIT):**
+  shipped with the .NET Desktop runtime; evaluate programmatic activation
+  (`Application.ThemeMode` / merged Fluent `ResourceDictionary` URIs on `net10.0-windows`),
+  Light/Dark switching, typography, control padding metrics, and headless off-screen smoke
+  compatibility.
+- **`lepoco/wpfui` (WPF UI, MIT):** evaluate programmatic resource bootstrapping
+  (`ThemesDictionary` + `ControlsDictionary` + `ApplicationThemeManager.Apply`) without
+  XAML code-behind, Windows 11 Mica/Acrylic window backdrop options, and native controls
+  such as `Wpf.Ui.Controls.ToggleSwitch` for `:ui/switch`.
+- **`iNKORE-NET/UI.WPF.Modern` (`iNKORE.UI.WPF.Modern`, LGPL-2.1-or-later):** the active
+  Fluent 2 / WinUI 3 successor to legacy `Kinnara/ModernWpf`, loadable programmatically
+  via `ThemeResources` + `XamlControlsResources` without `App.xaml` and styling stock WPF
+  controls implicitly; evaluate control fidelity, headless smoke behaviour and
+  LGPL-2.1-or-later dynamic-linking/distribution implications alongside cloview-core's
+  `EPL-2.0 OR GPL-2.0-or-later` dual licence (versus legacy `Kinnara/ModernWpf`, which is
+  unmaintained on newer .NET targets).
+
+#### 2.3 Priority 3 — Avalonia 12 architectural evaluation
+
+Conduct a structured architectural evaluation of whether to introduce an opt-in
+`modules/avalonia` target on ClojureCLR, assessed across four explicit dimensions before
+committing to implementation:
+
+1. **Necessity:** evaluate what cross-platform ClojureCLR desktop delivery (Windows, Linux
+   and macOS on .NET 10) unlocks relative to cloview's existing cross-platform JVM
+   (`modules/javafx`) + Windows CLR (`modules/wpf`) pairing.
+2. **Technical feasibility:** verify code-only bootstrapping (`AppBuilder.Configure` +
+   `FluentTheme` in C# / ClojureCLR with zero XAML/AXAML compilation), controlled
+   `TextBox` caret and CJK IME composition invariants, headless off-screen testing
+   (`Avalonia.Headless`), and native/WebView embedding options.
+3. **Existing code reuse and architectural unity:** confirm that an Avalonia adapter can
+   implement `cloview.core.reconcile/HostOps` directly in `.cljr` while reusing
+   `cloview.core.*`, `cloview.fx.*`, `cloview.bridge.*` and `cloview.licensing.*`
+   unchanged.
+4. **Dependency and codebase cleanliness:** measure NuGet package footprint, ClojureCLR
+   assembly resolution in `CloViewHost` (or a dedicated `CloViewAvaloniaHost`), and strict
+   module isolation under `modules/avalonia` so `modules/core` and `modules/wpf` carry
+   zero Avalonia coupling.
+
+#### 2.4 Priority 4 — Interactive R visualization (`cloview.bridge.rplot` evolution)
+
+Evolve `cloview.bridge.rplot` ([`docs/R_VISUALIZATION_INTEGRATION.md`](R_VISUALIZATION_INTEGRATION.md))
+from static PNG rendering into interactive desktop data exploration in two complementary
+tiers:
+
+- **Tier 1 — Native interactive plot overlay (`interactive-plot-view`, zero browser
+  engine):**
+  - Extend `modules/bridge/backends/r/backend.R` (`ggplot2::ggplot_build`) to export panel
+    pixel-to-data coordinate mappings (panel pixel bounds, data domains, discrete/log/date
+    axis transforms) and point/bar hit boxes alongside the rendered PNG.
+  - Pair the metadata with a shared `.cljc` coordinate transform and selection state model,
+    rendered through thin JavaFX (`Canvas`) and WPF (`Canvas`) `:ui/native` overlays atop
+    the plot image.
+  - Deliver 60–120 fps range brushing with live dynamic axis readouts, hover crosshairs
+    and tooltips, point/bar click selection, and linked multi-plot updates without
+    loading a browser engine.
+- **Tier 2 — Rich `htmlwidgets` via native/toolkit WebView islands:**
+  - Add a `"widget/render"` method in `backend.R` supporting interactive R widget packages
+    (`plotly`, `ggiraph`, `echarts4r`, `dygraphs`) serialized to local self-contained HTML
+    bundles.
+  - Display widgets inside toolkit/system WebView islands (WPF
+    `Microsoft.Web.WebView2`, JavaFX `javafx.scene.web.WebView`) wired with a lightweight
+    bidirectional JS `postMessage` <-> Clojure store event bridge (`[:r/widget-select ...]`).
+
+#### 2.5 Priority 5 — Dedicated R example app and gallery-wide UI/UX polish (`cloview-examples`)
+
+- **Dedicated interactive R example application (`apps/<r-app>/`):** build a desktop-first
+  reference application in `cloview-examples` targeting JavaFX and WPF (omitting
+  `flutter/`, exercising `verify/static_check.clj`'s desktop-only app path) that showcases
+  `cloview.bridge.rplot`, Tier 1 native interactive plot overlays, linked brushing/filtering
+  and Tier 2 `htmlwidgets` islands (with deterministic loopback/fixture fallbacks when
+  `Rscript` is absent in CI).
+- **Gallery-wide UI/UX polish across all three example apps:** upgrade visual hierarchy,
+  typography, surface cards, spacing rhythm, semantic colour tokens and theme polish
+  (pairing shared `.cljc` design tokens with `AtlantaFX` / cljfx styling on JavaFX and the
+  modernized Fluent theme on WPF) across `apps/fitness` (without touching frozen
+  `benchmarks/fitness-baseline/` or `clogem/` files), `apps/quant` and the new R
+  application so both desktop hosts render cohesive, publication-grade interfaces.
 
 ## 3. Extensions considered and not planned for V1
 
 | Idea | Status | Why |
 |---|---|---|
-| Avalonia 12 or WinUI 3 as the CLR target | deferred | WPF on net10.0-windows ships today, needs no XAML toolchain, and is "supported and continues to receive feature, performance, accessibility, and Fluent-style improvements" ([FAQ](https://learn.microsoft.com/en-us/windows/apps/get-started/windows-developer-faq)). Microsoft recommends WinUI 3 for new general-purpose apps, so revisit it if WPF becomes a liability. Avalonia would bring CLR apps to macOS/Linux, which JavaFX and Flutter already cover (docs/research/02). |
+| Avalonia 12 as an opt-in CLR target | Stage 3 evaluation (§2.3) | Under active four-angle architectural evaluation (necessity, code-only feasibility, `HostOps` reuse, dependency cleanliness). WPF remains the primary Windows CLR target. |
+| WinUI 3 as the CLR target | deferred | WPF on `net10.0-windows` needs no XAML compiler toolchain and is receiving built-in Fluent improvements (§2.2). Revisit only if WPF becomes a platform liability. |
 | WinForms | rejected | no layout model close to the canonical vocabulary (docs/research/02) |
-| A web (ClojureScript/DOM) host | not planned | cloview is native-first. The shared `.cljc` would compile, and a DOM adapter would be a fourth host, but it would compete with mature ClojureScript UI libraries. |
-| Mobile-specific effects (permissions, health data, purchases) | after Stage 3 | The Flutter host compiles for mobile already. The effects need platform channels and store policies (§4, LICENSING.md §8). |
+| A web (ClojureScript/DOM) host | not planned | cloview is native-first. The shared `.cljc` would compile, and a DOM adapter would be another host, but it would compete with mature ClojureScript UI libraries. |
+| New Flutter / mobile-specific capabilities | frozen at V1 ([`docs/FLUTTER_TARGET.md`](FLUTTER_TARGET.md)) | Early ClojureDart / Flutter parity is complete and preserved on `main` as an opt-in frozen baseline (decision 108); Stage 3+ focuses on JVM (JavaFX) and CLR (WPF) desktop targets. |
 | Embedding R in-process | not planned | See R_VISUALIZATION_INTEGRATION.md §2 (UI isolation, GPL linking, per-host bindings). |
 
 ## 4. Future / Non-Priority for V1: store packaging
@@ -111,7 +184,7 @@ each toolkit's own tools:
 
 - **JavaFX:** `jpackage`;
 - **WPF:** `dotnet publish`;
-- **Flutter:** `flutter build`.
+- **Flutter *(opt-in frozen baseline)*:** `flutter build`.
 
 Store submission adds a sandbox, signing and review on top. Nothing in the V1 design
 blocks it. The licensing module already separates direct builds from store builds
@@ -146,7 +219,7 @@ a submission.
   |---|---|
   | WPF | [Windows Application Packaging Project](https://learn.microsoft.com/en-in/windows/msix/desktop/vs-package-overview) or [MakeAppx](https://learn.microsoft.com/en-gb/windows/win32/appxpkg/make-appx-package--makeappx-exe-) + SignTool |
   | JavaFX | `jpackage` to MSI (needs WiX), then the [MSIX Packaging Tool](https://learn.microsoft.com/windows/msix/mpt-overview); or submit the signed MSI under §10.2.9 |
-  | Flutter | [`msix` 3.18.0](https://pub.dev/packages/msix): `dart run msix:create`, with `store: true` signed by the Store |
+  | Flutter *(opt-in)* | [`msix` 3.18.0](https://pub.dev/packages/msix): `dart run msix:create`, with `store: true` signed by the Store |
 
 - **Registration.** Individual developer registration has been free since 10 Sep 2025
   ([Windows blog](https://blogs.windows.com/windowsdeveloper/2025/09/10/free-developer-registration-for-individual-developers-on-microsoft-store/)).
@@ -163,11 +236,7 @@ a submission.
 - **Package and upload.** Build a signed `.pkg` with `productbuild` + `productsign` (Mac
   Installer Distribution certificate). Upload with Xcode, Transporter, altool or the App
   Store Connect API
-  ([Flutter macOS release](https://docs.flutter.dev/deployment/macos),
-  [upload builds](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds)).
-- **iOS / iPadOS** is reachable from the Flutter target only: `flutter build ipa`
-  produces an `.xcarchive` and an `.ipa`
-  ([Flutter iOS](https://docs.flutter.dev/deployment/ios)).
+  ([upload builds](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds)).
 - **Outside the store** (the V1 route for macOS):
   - Developer ID signing, Hardened Runtime and a secure timestamp, then notarization with
     `notarytool`; altool notarization ended 1 Nov 2023
@@ -184,10 +253,10 @@ a submission.
     ([openjfx-dev](https://mail.openjdk.org/pipermail/openjfx-dev/2024-June/047388.html)).
   - jpackage cannot add a TestFlight provisioning profile
     ([JDK-8274346](https://bugs.openjdk.org/browse/JDK-8274346)).
-  - Prefer the Flutter target for Mac App Store builds.
-- **Flutter macOS builds are sandboxed by default.** Network access needs
-  `network.client` and file pickers `files.user-selected.*`
-  ([doc](https://docs.flutter.dev/platform-integration/macos/building)).
+- **Opt-in Flutter builds** (macOS / iOS): see
+  [Flutter macOS release](https://docs.flutter.dev/deployment/macos) and
+  [Flutter iOS](https://docs.flutter.dev/deployment/ios) if using the frozen Flutter
+  baseline.
 
 ### 4.3 Linux
 
@@ -201,18 +270,15 @@ a submission.
     permissions
     ([Flatpak](https://docs.flatpak.org/en/latest/sandbox-permissions.html)).
   - JavaFX precedent: Cryptomator ships on Flathub with JavaFX
-    ([Flathub](https://flathub.org/apps/org.cryptomator.Cryptomator)). Flutter precedent:
-    LocalSend ([Flathub](https://flathub.org/apps/org.localsend.localsend_app)).
+    ([Flathub](https://flathub.org/apps/org.cryptomator.Cryptomator)).
   - Unverified: whether JavaFX's `FileChooser` uses the portal.
 - **Snap.** Strict confinement is the default, with access through interfaces; classic
   confinement needs Store approval
   ([Snapcraft](https://snapcraft.io/docs/explanation/security/classic-confinement/index.html)).
-  Flutter has a documented recipe
-  ([Flutter Linux](https://docs.flutter.dev/deployment/linux)).
 - **For cloview,** the `:file/pick` effect (and any future save dialog) should go through
   the portal on Flatpak. Today it uses the toolkit dialogs.
 
-### 4.4 Google Play (Flutter target)
+### 4.4 Google Play (opt-in frozen Flutter target)
 
 - **Billing.** Play Billing is required for unlocking "new features not available in the
   free version", except through enrolled programs
@@ -225,8 +291,7 @@ a submission.
 
 ### 4.5 What cloview would add (Stage 4+)
 
-- `bb package:<target>` tasks that wrap `jpackage`, `dotnet publish` + MSIX and
-  `flutter build`.
+- `bb package:<target>` tasks that wrap `jpackage` and `dotnet publish` + MSIX.
 - A `:package` section in `cloview.edn` (app id, publisher, icons, entitlements).
 - A store build flag that swaps licence keys for the store's purchase provider.
 

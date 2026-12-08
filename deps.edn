@@ -1,7 +1,7 @@
 ;; cloview-core — root deps.edn for repo-wide JVM tasks (run from the repo root).
 ;;
-;;   clj -M:test                      ; JVM unit tests: core, fx, bridge, licensing (+ key tool), starter, cljfx snapshots
-;;   clj -M:test core                 ; one suite (core fx bridge licensing licensing-tool starter javafx) or namespaces
+;;   clj -M:test                      ; JVM unit tests: core, fx, bridge, licensing (+ key tool), starter, cljfx snapshots, static_check
+;;   clj -M:test core                 ; one suite (core fx bridge licensing licensing-tool starter javafx verify) or namespaces
 ;;   clj -M:test --out verify/out/02-jvm-unit-tests.json
 ;;   clj -M:static-check              ; read every .clj/.cljc/.cljd/.cljr + check cross-ns calls
 ;;   clj -M:smoke-javafx [out.json]    ; off-screen JavaFX smoke of the Greeter + kitchen sink
@@ -24,7 +24,7 @@
                        "modules/licensing/src" "modules/licensing/test" "modules/licensing/tool"
                        "starter/src" "starter/test"
                        "modules/javafx/src" "modules/javafx/test"
-                       "verify/src"]
+                       "verify/src" "verify/test"]
          :main-opts ["-m" "cloview.verify.test-runner"]}
 
   :static-check {:main-opts ["verify/static_check.clj"]}
