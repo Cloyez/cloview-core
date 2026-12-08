@@ -17,7 +17,13 @@
             [clojure.string :as str]
             [cloview.core.color :as color]
             [cloview.core.style :as style]
+            [cloview.core.theme :as core-theme]
             [cloview.core.tree :as t]))
+
+(def ^:dynamic *design-spec*
+  "Active design/mode context (`{:design :fluent :mode :light}` by default) bound by
+  `cloview.javafx.app` when translating views for an opt-in `:design`."
+  {:design :fluent :mode :light})
 
 (def max-size Double/MAX_VALUE)
 
@@ -305,35 +311,18 @@
       (:padding ns) (assoc :padding (insets-map (:padding ns))))))
 
 (defn button-variant-style
-  "Base canonical style map for `:ui/button` `:variant` (:primary, :secondary, :subtle,
-  :danger), or nil when omitted."
-  [variant]
-  (case variant
-    nil nil
-    :primary {:background "#0F6CBD"
-              :color "#FFFFFF"
-              :border {:width 1 :color "#0D5CA3"}
-              :radius 6
-              :font-weight :semibold}
-    :secondary {:background "#FFFFFF"
-                :color "#1A1D23"
-                :border {:width 1 :color "#C7CDD8"}
-                :radius 6}
-    :subtle {:background "transparent"
-             :color "#0F6CBD"
-             :border {:width 1 :color "transparent"}
-             :radius 6}
-    :danger {:background "#C42B1C"
-             :color "#FFFFFF"
-             :border {:width 1 :color "#A42417"}
-             :radius 6
-             :font-weight :semibold}
-    (throw (ex-info "Invalid :ui/button :variant (use :primary :secondary :subtle :danger)"
-                    {:variant variant}))))
+  "Base canonical style map for `:ui/button` `:variant` (`:primary`, `:secondary`, `:subtle`,
+  `:danger`), or nil when omitted."
+  ([variant] (button-variant-style *design-spec* variant))
+  ([design-spec variant]
+   (core-theme/button-variant-style design-spec variant)))
 
 (defmethod ->desc :ui/button [{:keys [props]}]
   (let [variant (:variant props)
-        vstyle (button-variant-style variant)
+        spec (if-some [d (:design props)]
+               (assoc *design-spec* :design d)
+               *design-spec*)
+        vstyle (button-variant-style spec variant)
         ns (style/normalize (if vstyle (merge vstyle (:style props)) (:style props)))]
     (cond-> (merge (common props ns (join-css (text-css ns) (box-css ns) (host-css ns)))
                    {:fx/type :button

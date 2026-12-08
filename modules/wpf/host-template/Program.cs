@@ -14,7 +14,7 @@
 //
 // Usage:
 //   CloViewHost.exe [--src <dir>] [--ns <entry-ns>] [--repl <port>]
-//                   [--no-fluent] [--theme <light|dark|system>]
+//                   [--no-fluent] [--design <fluent|gnome|modern>] [--theme <light|dark|system>]
 //                   [--headless-smoke | --run-tests] [--out <file.json>]
 //
 //   (default)          start!               — run the app (Application.Run)
@@ -23,6 +23,7 @@
 //   --no-fluent        opt out of built-in WPF Fluent ThemeMode (or set CLOVIEW_WPF_FLUENT=0).
 //                      Note: cloview maintains and tunes only the official Fluent baseline;
 //                      classic non-Fluent WPF visual styles are not maintained.
+//   --design           select design preset (fluent default, gnome, modern; or CLOVIEW_DESIGN).
 
 using System;
 using System.IO;
@@ -41,6 +42,7 @@ namespace CloView.Host
         public string Out;
         public int ReplPort;
         public bool NoFluent;
+        public string Design;
         public string Theme;
         public bool Help;
         public HostMode Mode = HostMode.App;
@@ -60,6 +62,7 @@ namespace CloView.Host
                     case "--repl": o.ReplPort = int.Parse(next); i++; break;
                     case "--no-fluent": o.NoFluent = true; break;
                     case "--fluent": o.NoFluent = false; break;
+                    case "--design": o.Design = next; i++; break;
                     case "--theme": o.Theme = next; i++; break;
                     case "--headless-smoke": o.Mode = HostMode.Smoke; break;
                     case "--run-tests": o.Mode = HostMode.Tests; break;
@@ -84,11 +87,12 @@ namespace CloView.Host
             HostOptions opts = HostOptions.Parse(args);
             if (opts.Help)
             {
-                Console.WriteLine("CloViewHost [--src <dir>] [--ns <ns>] [--repl <port>] [--no-fluent] [--theme <light|dark|system>] [--headless-smoke | --run-tests] [--out <file>]");
+                Console.WriteLine("CloViewHost [--src <dir>] [--ns <ns>] [--repl <port>] [--no-fluent] [--design <fluent|gnome|modern>] [--theme <light|dark|system>] [--headless-smoke | --run-tests] [--out <file>]");
                 return 0;
             }
 
             if (opts.NoFluent) Environment.SetEnvironmentVariable("CLOVIEW_WPF_FLUENT", "0");
+            if (!string.IsNullOrEmpty(opts.Design)) Environment.SetEnvironmentVariable("CLOVIEW_DESIGN", opts.Design);
             if (!string.IsNullOrEmpty(opts.Theme)) Environment.SetEnvironmentVariable("CLOVIEW_WPF_THEME", opts.Theme);
 
             string src = ResolveSourceRoot(opts.Src);

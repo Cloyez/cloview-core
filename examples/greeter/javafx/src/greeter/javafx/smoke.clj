@@ -51,8 +51,23 @@
   []
   (dotimes [_ 5] (on-fx (fn [] nil))))
 
+(defn- children-of [^Node n]
+  (cond-> []
+    (instance? ScrollPane n) (conj (.getContent ^ScrollPane n))
+    (instance? TabPane n) (into (keep #(.getContent ^Tab %)) (.getTabs ^TabPane n))
+    (instance? SplitPane n) (into (.getItems ^SplitPane n))
+    (instance? Parent n) (into (.getChildrenUnmodifiable ^Parent n))))
+
 (defn- lookup ^Node [^Stage stage id]
-  (some-> stage .getScene .getRoot (.lookup (str "#" id))))
+  (when-some [root (some-> stage .getScene .getRoot)]
+    (let [seen (java.util.IdentityHashMap.)]
+      (letfn [(walk [^Node n]
+                (when (and n (not (.containsKey seen n)))
+                  (.put seen n true)
+                  (if (= id (.getId n))
+                    n
+                    (some walk (children-of n)))))]
+        (walk root)))))
 
 (defn- mount!
   "Mount `view` for `store` in a hidden stage; returns the Stage."
@@ -87,7 +102,7 @@
         ^TextField tf (on-fx #(lookup stage "name"))
         ^Label title (on-fx #(lookup stage "title"))]
     (report/check! rep "greeter/textfield-found" true (instance? TextField tf))
-    (report/check! rep "greeter/fluent-stylesheet-default" 1
+    (report/check! rep "greeter/modena-native-default" 0
                    (on-fx #(count (.getStylesheets (.getScene stage))))
                    {:critical? false})
     (report/check! rep "greeter/title-text" "Greeter" (on-fx #(.getText title)))
@@ -213,14 +228,23 @@
    {:ds/progress (fn [db [_ v indet?]] (assoc db :progress v :indet? (boolean indet?)))
     :ds/slider (fn [db [_ v]] (assoc db :slider v))
     :ds/notes (fn [db [_ s]] (assoc db :notes s))
+    :ds/view (fn [db [_ id]] (assoc db :view id))
     :ds/img-src (fn [db [_ src]] (assoc db :img-src src))
     :ds/img-err (fn [db [_ payload]] (update db :img-errors conj payload))}})
 
 (defn- desktop-view [db]
   [:ui/column {:gap 8 :style {:padding 12} :test-id "ds-root"}
+   [:cloview/header-bar
+    {:leading [:ui/button {:test-id "ds-hb-back" :label "Back" :variant :subtle}]
+     :center [:cloview/view-switcher {:options [{:id :controls :label "Controls"}
+                                                {:id :prefs :label "Preferences"}]
+                                      :selected (:view db :controls)
+                                      :on-select [:ds/view]
+                                      :test-id "ds-vs"}]
+     :trailing [:cloview/badge {:text "Ready" :tone :success :test-id "ds-badge"}]
+     :test-id "ds-header-bar"}]
    [:cloview/section-header {:title "Desktop Visual System"
-                             :subtitle "Fluent controls and design composites"
-                             :trailing [:cloview/badge {:text "Ready" :tone :success :test-id "ds-badge"}]
+                             :subtitle "Universal design systems and HIG composites"
                              :test-id "ds-header"}]
    [:cloview/card {:title "Controls" :shadow :md :style {:cursor :pointer} :test-id "ds-card"}
     [:ui/progress {:test-id "ds-progress" :value (:progress db) :indeterminate? (:indet? db)}]
@@ -233,9 +257,13 @@
      [:ui/button {:test-id "ds-btn-danger" :label "Delete" :variant :danger}]]
     [:ui/text-area {:test-id "ds-textarea" :value (:notes db) :placeholder "Multiline notes"
                     :rows 5 :wrap? true :on-change [:ds/notes]}]]
+   [:cloview/preference-group {:title "Preferences" :description "HIG boxed rows" :test-id "ds-prefs"}
+    [:cloview/action-row {:title "Notifications" :subtitle "Desktop alerts" :value "On"
+                          :test-id "ds-action-1"}]
+    [:cloview/action-row {:title "Sync" :value "Idle" :test-id "ds-action-2"}]]
    [:cloview/stat-card {:label "Throughput" :value "120 fps" :hint "Smooth" :tone :accent
                         :test-id "ds-stat"}]
-   [:cloview/callout {:title "Notice" :text "Fluent active" :tone :accent :test-id "ds-callout"}]
+   [:cloview/callout {:title "Notice" :text "Design systems active" :tone :accent :test-id "ds-callout"}]
    [:ui/image {:test-id "ds-image" :src (:img-src db) :on-error [:ds/img-err]
                :style {:width 32 :height 32}}]])
 
@@ -257,23 +285,40 @@
             missing-src {:file missing-path}
             corrupt-src {:file (.getAbsolutePath corrupt-file)}
             store (st/create-store {:db {:progress 0.4 :indet? false :slider 25.0
-                                         :notes "line 1\nline 2"
+                                         :notes "line 1\nline 2" :view :controls
                                          :img-src valid-src :img-errors []}
                                     :on-event (fn [e _] (swap! events conj e))})
-            ^Stage stage (mount! store desktop-view "desktop system" errors)
-            ^Stage optout-stage (mount! (st/create-store {:db g/initial-db})
-                                        g/root "fluent opt-out" errors {:fluent? false})
-            ^Stage dark-stage (mount! (st/create-store {:db g/initial-db})
-                                      g/root "fluent dark" errors {:theme :dark})]
+            ^Stage stage (mount! store desktop-view "desktop system" errors {:design :fluent})
+            ^Stage gnome-stage (mount! (st/create-store {:db g/initial-db})
+                                       g/root "gnome dark" errors {:design :gnome :theme :dark})
+            ^Stage modern-stage (mount! (st/create-store {:db g/initial-db})
+                                        g/root "modern custom" errors
+                                        {:design :modern
+                                         :stylesheets ["data:text/css;base64,LnJvb3QgeyAtZngtZm9udC1zaXplOiAxM3B4OyB9"]})]
         (on-fx #(.applyCss (.getRoot (.getScene stage))))
-        (report/check! rep "fluent/opt-out-empty-stylesheets" 0
-                       (on-fx #(count (.getStylesheets (.getScene optout-stage))))
+        (on-fx #(.applyCss (.getRoot (.getScene gnome-stage))))
+        (on-fx #(.applyCss (.getRoot (.getScene modern-stage))))
+        (report/check! rep "design/fluent-opt-in-stylesheet" 1
+                       (on-fx #(count (.getStylesheets (.getScene stage))))
                        {:critical? false})
-        (report/check! rep "fluent/dark-theme-stylesheet" 1
-                       (on-fx #(count (.getStylesheets (.getScene dark-stage))))
+        (report/check! rep "design/gnome-dark-stylesheet" 1
+                       (on-fx #(count (.getStylesheets (.getScene gnome-stage))))
                        {:critical? false})
-        (on-fx #(.close optout-stage))
-        (on-fx #(.close dark-stage))
+        (report/check! rep "design/modern-plus-custom-stylesheets" 2
+                       (on-fx #(count (.getStylesheets (.getScene modern-stage))))
+                       {:critical? false})
+        (on-fx #(.close gnome-stage))
+        (on-fx #(.close modern-stage))
+        ;; HIG composites check
+        (let [^ToggleButton vs-prefs (on-fx #(lookup stage "ds-vs/prefs"))]
+          (report/check! rep "hig/composites-mounted" [true true]
+                         (on-fx #(vector (some? (lookup stage "ds-header-bar"))
+                                         (some? (lookup stage "ds-prefs"))))
+                         {:critical? false})
+          (on-fx #(.fire vs-prefs))
+          (settle!)
+          (report/check! rep "hig/view-switcher-dispatches" :prefs
+                         (:view (st/db store)) {:critical? false}))
         ;; Desktop controls & styles
         (let [^ProgressBar pb (on-fx #(lookup stage "ds-progress"))
               ^Slider sl (on-fx #(lookup stage "ds-slider"))

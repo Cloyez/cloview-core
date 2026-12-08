@@ -107,9 +107,9 @@
     desc))
 
 (defn stage-desc
-  "Wrap a root description into a stage. Applies the built-in Fluent-aligned stylesheet
-  to the Scene by default (`:fluent? true`, `:theme :light`; `:fluent? false` opts out to
-  classic Modena — non-Fluent visual styles are not maintained)."
+  "Wrap a root description into a stage. Uses JavaFX's native `Modena` stylesheet by
+  default; pass `:design :fluent | :gnome | :modern` (with optional `:theme :light | :dark`),
+  `:fluent? true`, or custom `:stylesheets` URIs to opt into a design system or custom CSS."
   [{:keys [title width height showing on-close x y]
     :or {title "cloview" width 480 height 360 showing true}
     :as opts}
@@ -135,14 +135,18 @@
   "cljfx renderer for `view` (db -> hiccup). `wrap-desc` (optional) post-processes the
   stage description (smoke tests use it to observe instances)."
   [{:keys [store view wrap-desc error-handler] :as opts}]
-  (fx/create-renderer
-   :middleware (fx/wrap-map-desc
-                (fn [db]
-                  (let [desc (stage-desc opts (cv/translate (view db)))]
-                    (if wrap-desc (wrap-desc desc) desc))))
-   :opts {:fx.opt/map-event-handler (map-event-handler #(st/dispatch! store %))
-          :fx.opt/type->lifecycle lc/type->lifecycle}
-   :error-handler (or error-handler (fn [^Throwable e] (.printStackTrace e)))))
+  (let [design-spec {:design (or (jfx-theme/resolve-design opts) :fluent)
+                     :mode (jfx-theme/normalize-mode (:theme opts :light))}]
+    (fx/create-renderer
+     :middleware (fx/wrap-map-desc
+                  (fn [db]
+                    (let [root-desc (binding [cv/*design-spec* design-spec]
+                                      (cv/translate (view db)))
+                          desc (stage-desc opts root-desc)]
+                      (if wrap-desc (wrap-desc desc) desc))))
+     :opts {:fx.opt/map-event-handler (map-event-handler #(st/dispatch! store %))
+            :fx.opt/type->lifecycle lc/type->lifecycle}
+     :error-handler (or error-handler (fn [^Throwable e] (.printStackTrace e))))))
 
 (defn start!
   "Mount `view` for `store` in a JavaFX stage. Options: :store :view :title :width

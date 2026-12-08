@@ -199,12 +199,18 @@
           "desktop controls stretch across columns")
       (is (= [:always :always nil :always] (mapv :h-box/hgrow (:children row)))
           "progress, slider and text-area grow in rows; vertical divider stays intrinsic")))
-  (testing "button :variant and explicit :style override"
+  (testing "button :variant across designs and explicit :style override"
     (let [p (cv/translate [:ui/button {:label "Save" :variant :primary}])
+          g (binding [cv/*design-spec* {:design :gnome :mode :light}]
+              (cv/translate [:ui/button {:label "Open" :variant :primary}]))
+          m (binding [cv/*design-spec* {:design :modern :mode :light}]
+              (cv/translate [:ui/button {:label "Commit" :variant :primary}]))
           d (cv/translate [:ui/button {:label "Delete" :variant :danger :style {:radius 12}}])]
       (is (= ["button" "cloview-btn-primary"] (:style-class p)))
       (is (str/includes? (:style p) "-fx-background-color: #0f6cbd;"))
       (is (str/includes? (:style p) "-fx-text-fill: #ffffff;"))
+      (is (str/includes? (:style g) "-fx-background-color: #3584e4;") "GNOME Adwaita primary accent")
+      (is (str/includes? (:style m) "-fx-background-color: #1f883d;") "Modern GitHub Primer green primary")
       (is (= ["button" "cloview-btn-danger"] (:style-class d)))
       (is (str/includes? (:style d) "-fx-background-color: #c42b1c;"))
       (is (str/includes? (:style d) "-fx-background-radius: 12px;"))))
@@ -213,13 +219,24 @@
                            [:ui/text "card"]])]
       (is (= :hand (:cursor b)))
       (is (str/includes? (:style b) "-fx-effect: dropshadow(gaussian,"))))
-  (testing "Fluent base stylesheet generator and opt-out"
-    (is (str/starts-with? (jfx-theme/stylesheet-uri :light) "data:text/css;base64,"))
-    (is (not= (jfx-theme/stylesheet-uri :light) (jfx-theme/stylesheet-uri :dark)))
-    (is (str/includes? (jfx-theme/css :light) "#0F6CBD"))
-    (is (str/includes? (jfx-theme/css :dark) "#479EF5"))
-    (is (= 1 (count (jfx-theme/stylesheets {}))))
-    (is (= [] (jfx-theme/stylesheets {:fluent? false})))))
+  (testing "JavaFX Modena default, opt-in universal design systems and custom :stylesheets"
+    (is (= [] (jfx-theme/stylesheets {})) "JavaFX defaults to native Modena (no custom stylesheet)")
+    (is (nil? (jfx-theme/resolve-design {})))
+    (is (= [(jfx-theme/stylesheet-uri :fluent :light)]
+           (jfx-theme/stylesheets {:design :fluent})))
+    (is (= [(jfx-theme/stylesheet-uri :fluent :light)]
+           (jfx-theme/stylesheets {:fluent? true})))
+    (is (= [(jfx-theme/stylesheet-uri :gnome :dark)]
+           (jfx-theme/stylesheets {:design :gnome :theme :dark})))
+    (is (= [(jfx-theme/stylesheet-uri :modern :light) "file:///custom.css"]
+           (jfx-theme/stylesheets {:design :modern :stylesheets ["file:///custom.css"]})))
+    (is (= ["file:///custom.css"]
+           (jfx-theme/stylesheets {:stylesheets ["file:///custom.css"]})))
+    (is (str/includes? (jfx-theme/css :fluent :light) "#0F6CBD"))
+    (is (str/includes? (jfx-theme/css :gnome :light) "#3584E4"))
+    (is (str/includes? (jfx-theme/css :gnome :light) "999px"))
+    (is (str/includes? (jfx-theme/css :modern :light) "#1F883D"))
+    (is (str/includes? (jfx-theme/css :modern :dark) "#0D1117"))))
 
 (deftest composites
   (testing "split view"

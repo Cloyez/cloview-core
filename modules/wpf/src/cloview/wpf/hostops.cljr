@@ -31,6 +31,7 @@
   stable `emit`; programmatic writes during a render pass are swallowed by the
   reconciler's re-entrancy guard."
   (:require [cloview.core.reconcile :as r]
+            [cloview.core.theme :as core-theme]
             [cloview.core.tree :as t]
             [cloview.wpf.dispatch :as dispatch]
             [cloview.wpf.gif :as gif]
@@ -335,8 +336,11 @@
 ;; ---------------------------------------------------------------------------
 ;; Modal overlay
 
-(defn- make-overlay [placeholder emit]
-  (let [overlay (Grid.)
+(defn- make-overlay [ops-state placeholder emit]
+  (let [{:keys [design theme]} @ops-state
+        p (core-theme/palette (or design :fluent) (or theme :light))
+        card-r (double (:md (:radii p core-theme/radii)))
+        overlay (Grid.)
         card (Border.)
         stack (StackPanel.)
         title (TextBlock.)
@@ -344,12 +348,17 @@
     (doto overlay
       (.set_Background (wpf/brush "#0000008a"))
       (.set_Visibility Visibility/Collapsed))
-    (doto title (.set_FontSize 18.0) (.set_Margin (wpf/thickness {:top 0 :right 0 :bottom 12 :left 0} :map)))
+    (doto title
+      (.set_FontSize 18.0)
+      (.set_Foreground (wpf/brush (:text-primary p)))
+      (.set_Margin (wpf/thickness {:top 0 :right 0 :bottom 12 :left 0} :map)))
     (.Add (.Children stack) title)
     (.Add (.Children stack) content)
     (doto card
-      (.set_Background (wpf/brush "#ffffff"))
-      (.set_CornerRadius (System.Windows.CornerRadius. 8.0))
+      (.set_Background (wpf/brush (:bg-elevated p)))
+      (.set_BorderBrush (wpf/brush (:border-subtle p)))
+      (.set_BorderThickness (wpf/thickness 1))
+      (.set_CornerRadius (System.Windows.CornerRadius. card-r))
       (.set_Padding (wpf/thickness 16))
       (.set_MinWidth 240.0)
       (.set_HorizontalAlignment HorizontalAlignment/Center)
@@ -367,33 +376,12 @@
 ;; ---------------------------------------------------------------------------
 ;; Element creation
 
-(defn- button-variant-style [variant]
-  (case variant
-    nil nil
-    :primary {:background "#0F6CBD"
-              :color "#FFFFFF"
-              :border {:width 1 :color "#0D5CA3"}
-              :radius 6
-              :font-weight :semibold}
-    :secondary {:background "#FFFFFF"
-                :color "#1A1D23"
-                :border {:width 1 :color "#C7CDD8"}
-                :radius 6}
-    :subtle {:background "transparent"
-             :color "#0F6CBD"
-             :border {:width 1 :color "transparent"}
-             :radius 6}
-    :danger {:background "#C42B1C"
-             :color "#FFFFFF"
-             :border {:width 1 :color "#A42417"}
-             :radius 6
-             :font-weight :semibold}
-    (throw (ex-info "Invalid :ui/button :variant (use :primary :secondary :subtle :danger)"
-                    {:variant variant}))))
-
-(defn- apply-button-style! [btn]
-  (let [{:keys [variant raw-style]} (st btn)
-        vstyle (button-variant-style variant)]
+(defn- apply-button-style! [ops-state btn]
+  (let [{:keys [variant button-design raw-style]} (st btn)
+        {:keys [design theme]} @ops-state
+        spec {:design (or button-design design :fluent)
+              :mode (or theme :light)}
+        vstyle (core-theme/button-variant-style spec variant)]
     (wpf/apply-style! btn (if vstyle (merge vstyle raw-style) raw-style) true)))
 
 (defn- apply-divider-style! [div]
@@ -527,7 +515,7 @@
           layer (:overlay-layer @ops-state)]
       (.set_Visibility placeholder Visibility/Collapsed)
       (if layer
-        (.Add (.Children ^Panel layer) (make-overlay placeholder emit))
+        (.Add (.Children ^Panel layer) (make-overlay ops-state placeholder emit))
         (println "cloview: :ui/modal without an overlay layer (mount through cloview.wpf.app)"))
       placeholder)
 
@@ -594,12 +582,15 @@
 
     :ui/button
     (do (when (contains? changed :label) (.set_Content ^Button el (str (:label changed))))
-        (when (or (contains? changed :variant) (contains? changed :style))
+        (when (or (contains? changed :variant)
+                  (contains? changed :design)
+                  (contains? changed :style))
           (st-swap! el (fn [s]
                          (cond-> s
                            (contains? changed :variant) (assoc :variant (:variant changed))
+                           (contains? changed :design) (assoc :button-design (:design changed))
                            (contains? changed :style) (assoc :raw-style (:style changed)))))
-          (apply-button-style! el)))
+          (apply-button-style! ops-state el)))
 
     :ui/divider
     (when (or (contains? changed :orientation) (contains? changed :style))
@@ -802,9 +793,14 @@
 
 (defn wpf-host-ops
   "HostOps for WPF. `overlay-layer` is the Panel (a Grid spanning the window) that hosts
-  :ui/modal overlays; cloview.wpf.app creates it."
-  [{:keys [overlay-layer]}]
-  (let [ops-state (atom {:overlay-layer overlay-layer :natives {}})]
+  :ui/modal overlays; cloview.wpf.app creates it. `:design` (`:fluent` default, `:gnome`,
+  `:modern`) and `:theme` (`:light` default, `:dark`) configure preset styling."
+  [{:keys [overlay-layer design theme]
+    :or {design :fluent theme :light}}]
+  (let [ops-state (atom {:overlay-layer overlay-layer
+                         :design design
+                         :theme theme
+                         :natives {}})]
     (reify r/HostOps
       (create-element [_ node emit] (create ops-state (:tag node) node emit))
       (patch-props! [_ el tag changed _prev] (patch! ops-state el tag changed))

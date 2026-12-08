@@ -185,14 +185,23 @@
    {:ds/progress (fn [db [_ v indet?]] (assoc db :progress v :indet? (boolean indet?)))
     :ds/slider (fn [db [_ v]] (assoc db :slider v))
     :ds/notes (fn [db [_ s]] (assoc db :notes s))
+    :ds/view (fn [db [_ id]] (assoc db :view id))
     :ds/img-src (fn [db [_ src]] (assoc db :img-src src))
     :ds/img-err (fn [db [_ payload]] (update db :img-errors conj payload))}})
 
 (defn- desktop-view [db]
   [:ui/column {:gap 8 :style {:padding 12} :test-id "ds-root"}
+   [:cloview/header-bar
+    {:leading [:ui/button {:test-id "ds-hb-back" :label "Back" :variant :subtle}]
+     :center [:cloview/view-switcher {:options [{:id :controls :label "Controls"}
+                                                {:id :prefs :label "Preferences"}]
+                                      :selected (:view db :controls)
+                                      :on-select [:ds/view]
+                                      :test-id "ds-vs"}]
+     :trailing [:cloview/badge {:text "Ready" :tone :success :test-id "ds-badge"}]
+     :test-id "ds-header-bar"}]
    [:cloview/section-header {:title "Desktop Visual System"
-                             :subtitle "Fluent controls and design composites"
-                             :trailing [:cloview/badge {:text "Ready" :tone :success :test-id "ds-badge"}]
+                             :subtitle "Universal design systems and HIG composites"
                              :test-id "ds-header"}]
    [:cloview/card {:title "Controls" :shadow :md :style {:cursor :pointer} :test-id "ds-card"}
     [:ui/progress {:test-id "ds-progress" :value (:progress db) :indeterminate? (:indet? db)}]
@@ -205,9 +214,13 @@
      [:ui/button {:test-id "ds-btn-danger" :label "Delete" :variant :danger}]]
     [:ui/text-area {:test-id "ds-textarea" :value (:notes db) :placeholder "Multiline notes"
                     :rows 5 :wrap? true :on-change [:ds/notes]}]]
+   [:cloview/preference-group {:title "Preferences" :description "HIG boxed rows" :test-id "ds-prefs"}
+    [:cloview/action-row {:title "Notifications" :subtitle "Desktop alerts" :value "On"
+                          :test-id "ds-action-1"}]
+    [:cloview/action-row {:title "Sync" :value "Idle" :test-id "ds-action-2"}]]
    [:cloview/stat-card {:label "Throughput" :value "120 fps" :hint "Smooth" :tone :accent
                         :test-id "ds-stat"}]
-   [:cloview/callout {:title "Notice" :text "Fluent active" :tone :accent :test-id "ds-callout"}]
+   [:cloview/callout {:title "Notice" :text "Design systems active" :tone :accent :test-id "ds-callout"}]
    [:ui/image {:test-id "ds-image" :src (:img-src db) :on-error [:ds/img-err]
                :style {:width 32 :height 32}}]])
 
@@ -223,13 +236,33 @@
     (try
       (System.IO.File/WriteAllBytes valid-path (System.Convert/FromBase64String png-1x1-b64))
       (System.IO.File/WriteAllText corrupt-path "not-a-valid-png" System.Text.Encoding/UTF8)
-      ;; Verify built-in WPF Fluent ThemeMode opt-out (:fluent? false -> "None") and :dark ("Dark")
+      ;; Verify built-in WPF Fluent ThemeMode opt-out, :dark, and opt-in :gnome / :modern design presets
       (let [w-optout (app/make-window {:title "opt-out" :offscreen? true :fluent? false})
-            w-dark (app/make-window {:title "dark" :offscreen? true :theme :dark})]
+            w-dark (app/make-window {:title "dark" :offscreen? true :theme :dark})
+            m-gnome (app/mount! {:store (st/create-store {:db {}})
+                                 :view (fn [_] [:ui/button {:test-id "b" :label "G" :variant :primary}])
+                                 :design :gnome :offscreen? true})
+            m-modern (app/mount! {:store (st/create-store {:db {}})
+                                  :view (fn [_] [:ui/button {:test-id "b" :label "M" :variant :primary}])
+                                  :design :modern :theme :dark :offscreen? true})]
         (report/check! rep "fluent/opt-out-theme-mode-none" "None"
                        (app/theme-mode-value w-optout) {:critical? false})
         (report/check! rep "fluent/dark-theme-mode" "Dark"
                        (app/theme-mode-value w-dark) {:critical? false})
+        (report/check! rep "design/gnome-canvas-and-primary"
+                       ["#FFFAFAFA" "#FF3584E4"]
+                       [(some-> ^Window (:window m-gnome) .Background str)
+                        (some-> ^Button (by-id (:rctx m-gnome) "b") .Background str)]
+                       {:critical? false})
+        (report/check! rep "design/modern-dark-canvas-and-primary"
+                       ["#FF0D1117" "#FF238636"]
+                       [(some-> ^Window (:window m-modern) .Background str)
+                        (some-> ^Button (by-id (:rctx m-modern) "b") .Background str)]
+                       {:critical? false})
+        ((:unmount! m-gnome))
+        ((:unmount! m-modern))
+        (.Close ^Window (:window m-gnome))
+        (.Close ^Window (:window m-modern))
         (.Close ^Window w-optout)
         (.Close ^Window w-dark))
       (let [events (atom [])
@@ -237,7 +270,7 @@
             missing-src {:file missing-path}
             corrupt-src {:file corrupt-path}
             store (st/create-store {:db {:progress 0.4 :indet? false :slider 25.0
-                                         :notes "line 1\nline 2"
+                                         :notes "line 1\nline 2" :view :controls
                                          :img-src valid-src :img-errors []}
                                     :on-event (fn [e _] (swap! events conj e))})
             {:keys [window rctx unmount!]} (app/mount! {:store store
@@ -246,6 +279,14 @@
                                                         :width 640 :height 720
                                                         :offscreen? true})]
         (show! rep window "desktop-system")
+        (let [^ToggleButton vs-prefs (by-id rctx "ds-vs/prefs")]
+          (report/check! rep "hig/composites-mounted" [true true]
+                         [(some? (by-id rctx "ds-header-bar"))
+                          (some? (by-id rctx "ds-prefs"))]
+                         {:critical? false})
+          (when vs-prefs (.set_IsChecked vs-prefs true) (dispatch/pump!))
+          (report/check! rep "hig/view-switcher-dispatches" :prefs
+                         (:view (st/db store)) {:critical? false}))
         (let [^ProgressBar pb (by-id rctx "ds-progress")
               ^Slider sl (by-id rctx "ds-slider")
               ^Border div-h (by-id rctx "ds-divider")

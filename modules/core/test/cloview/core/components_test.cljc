@@ -211,6 +211,83 @@
       (is (= 2 (:caret (r/element mock ta))) "text-area caret clamped and preserved")
       (is (= [[:ct/slider 60.0] [:ct/slider 80.0] [:ct/notes "hello"] [:ct/notes "hi"]] @events)))))
 
+(st/reg-event-db :ct/view (fn [db [_ id]] (assoc db :view id)))
+
+(deftest gnome-hig-composites
+  (testing "view-switcher structure and reconciler round-trip"
+    (let [opts [{:id :library :label "Library"}
+                {:id :analytics :label "Analytics"}
+                {:id :settings :label "Settings" :disabled? true}]
+          n (t/normalize [c/view-switcher {:options opts
+                                           :selected :library
+                                           :on-select [:ct/view]
+                                           :design :gnome
+                                           :test-id "vs"}])
+          lib (t/find-by-test-id n "vs/library")
+          ana (t/find-by-test-id n "vs/analytics")
+          set-btn (t/find-by-test-id n "vs/settings")]
+      (is (= :ui/box (:tag n)))
+      (is (true? (get-in lib [:props :checked])))
+      (is (false? (get-in ana [:props :checked])))
+      (is (true? (get-in set-btn [:props :disabled?])))
+      (is (= [:ct/view :analytics] (get-in ana [:props :on-toggle])))
+      (is (= [] (t/problems n))))
+    (let [store (st/create-store {:db {:view :library}})
+          view (fn [db]
+                 [c/view-switcher {:options [{:id :library :label "Library"}
+                                             {:id :analytics :label "Analytics"}]
+                                   :selected (:view db)
+                                   :on-select [:ct/view]
+                                   :test-id "vs"}])
+          mock (r/mock-host {:echo-controlled? true})
+          rctx (r/create-reconciler (:ops mock) {:dispatch! #(st/dispatch! store %)})]
+      (r/render! rctx (view (st/db store)))
+      (r/mock-fire! mock (r/handle-by-test-id rctx "vs/analytics") :on-toggle true)
+      (is (= :analytics (:view (st/db store))))))
+  (testing "header-bar with centered title and with centered view-switcher"
+    (let [hb1 (t/normalize [c/header-bar {:title "Document Viewer"
+                                          :subtitle "Page 3 of 12"
+                                          :leading [:ui/button {:test-id "back" :label "Back"}]
+                                          :trailing [[:ui/button {:test-id "find" :label "Find"}]
+                                                     [:ui/button {:test-id "menu" :label "Menu"}]]
+                                          :test-id "hb"}])
+          hb2 (t/normalize [c/header-bar {:center [c/view-switcher {:options [{:id :a :label "A"}]
+                                                                    :selected :a
+                                                                    :test-id "hb-vs"}]
+                                          :test-id "hb2"}])]
+      (is (= :ui/box (:tag hb1)))
+      (is (= "Document Viewer" (get-in (t/find-by-test-id hb1 "hb/title") [:props :text])))
+      (is (= "Page 3 of 12" (get-in (t/find-by-test-id hb1 "hb/subtitle") [:props :text])))
+      (is (= "Back" (get-in (t/find-by-test-id hb1 "back") [:props :label])))
+      (is (= "Menu" (get-in (t/find-by-test-id hb1 "menu") [:props :label])))
+      (is (some? (t/find-by-test-id hb2 "hb-vs/a")))
+      (is (= [] (t/problems hb1)))
+      (is (= [] (t/problems hb2)))))
+  (testing "preference-group and action-row with portable 1px hairlines"
+    (let [n (t/normalize [c/preference-group {:title "Appearance"
+                                              :description "Customize workspace colors and density."
+                                              :design :gnome
+                                              :theme :dark
+                                              :test-id "prefs"}
+                          [c/action-row {:title "Dark Style"
+                                         :subtitle "Prefer dark Adwaita surfaces"
+                                         :trailing [:ui/switch {:test-id "sw-dark" :checked true}]
+                                         :test-id "row-dark"}]
+                          [c/action-row {:title "Accent Profile"
+                                         :value "Blue"
+                                         :trailing [c/badge {:text "Default" :tone :accent}]
+                                         :test-id "row-accent"}]])
+          list-node (t/find-by-test-id n "prefs/list")]
+      (is (= :ui/column (:tag n)))
+      (is (= "Appearance" (get-in (t/find-by-test-id n "prefs/title") [:props :text])))
+      (is (= "Customize workspace colors and density."
+             (get-in (t/find-by-test-id n "prefs/description") [:props :text])))
+      (is (= "Dark Style" (get-in (t/find-by-test-id n "row-dark/title") [:props :text])))
+      (is (= "Blue" (get-in (t/find-by-test-id n "row-accent/value") [:props :text])))
+      (is (= 3 (count (:children list-node))) "2 action-rows separated by 1 hairline :ui/box")
+      (is (= [:ui/row :ui/box :ui/row] (mapv :tag (:children list-node))))
+      (is (= [] (t/problems n))))))
+
 (deftest keyword-registration
   (c/register!)
   (is (= :ui/wrap (:tag (t/normalize [:cloview/chip-group {:options muscle-options}]))))
@@ -219,4 +296,9 @@
   (is (= :ui/box (:tag (t/normalize [:cloview/badge {:text "New" :tone :accent}]))))
   (is (= :ui/column (:tag (t/normalize [:cloview/stat-card {:label "K" :value "1"}]))))
   (is (= :ui/row (:tag (t/normalize [:cloview/section-header {:title "H"}]))))
-  (is (= :ui/column (:tag (t/normalize [:cloview/callout {:title "Note" :text "ok"}])))))
+  (is (= :ui/column (:tag (t/normalize [:cloview/callout {:title "Note" :text "ok"}]))))
+  (is (= :ui/box (:tag (t/normalize [:cloview/header-bar {:title "Top"}]))))
+  (is (= :ui/box (:tag (t/normalize [:cloview/view-switcher {:options [{:id :a :label "A"}] :selected :a}]))))
+  (is (= :ui/column (:tag (t/normalize [:cloview/preference-group {:title "Prefs"}
+                                        [:cloview/action-row {:title "Row"}]]))))
+  (is (= :ui/row (:tag (t/normalize [:cloview/action-row {:title "Row"}])))))

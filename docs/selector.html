@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cloview — Target Host, Design System &amp; AI Prompt Builder</title>
+  <style>
+    :root {
+      --bg-canvas: #F6F8FA;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #EAEEF2;
+      --border: #D0D7DE;
+      --border-strong: #AFB8C1;
+      --text-primary: #1F2328;
+      --text-secondary: #57606A;
+      --text-muted: #6E7781;
+      --accent: #0969DA;
+      --accent-soft: #DDF4FF;
+      --success: #1A7F37;
+      --success-soft: #DAFBE1;
+      --warn: #9A6700;
+      --warn-soft: #FFF8C5;
+      --code-bg: #F3F4F6;
+      --shadow: 0 1px 3px rgba(27,31,36,0.08);
+    }
+    [data-ui-mode="dark"] {
+      --bg-canvas: #0D1117;
+      --bg-surface: #161B22;
+      --bg-subtle: #21262D;
+      --border: #30363D;
+      --border-strong: #484F58;
+      --text-primary: #E6EDF3;
+      --text-secondary: #9198A1;
+      --text-muted: #7D8590;
+      --accent: #2F81F7;
+      --accent-soft: #12263E;
+      --success: #3FB950;
+      --success-soft: #122A1B;
+      --warn: #D29922;
+      --warn-soft: #2E230E;
+      --code-bg: #0D1117;
+      --shadow: 0 2px 8px rgba(0,0,0,0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 18px 44px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+    h2.sec-heading { font-size: 17px; margin: 0 0 4px; }
+    .subtitle { margin: 0; font-size: 13.5px; color: var(--text-secondary); }
+    .mode-btn {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mode-btn:hover { border-color: var(--accent); }
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .filter-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 14px;
+    }
+    .filter-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      margin-bottom: 7px;
+    }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill {
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.12s, background 0.12s;
+    }
+    .pill:hover { border-color: var(--accent); }
+    .pill.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    .swatch-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+    .swatch {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11.5px;
+      color: var(--text-primary);
+    }
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      border: 1px solid rgba(128,128,128,0.35);
+      display: inline-block;
+    }
+    .cards { display: grid; grid-template-columns: 1fr; gap: 14px; margin-bottom: 18px; }
+    .rec-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      box-shadow: var(--shadow);
+    }
+    .rec-card.primary { border-width: 2px; border-color: var(--accent); }
+    .rec-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .rec-title { font-size: 16.5px; font-weight: 700; margin: 0; }
+    .badges { display: flex; flex-wrap: wrap; gap: 6px; }
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+    }
+    .badge.active-host {
+      background: var(--success-soft);
+      color: var(--success);
+      border-color: var(--success);
+    }
+    .badge.planned-host {
+      background: var(--warn-soft);
+      color: var(--warn);
+      border-color: var(--warn);
+    }
+    .badge.rec-rank {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+      margin: 10px 0;
+      font-size: 13px;
+    }
+    .meta-box {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 11px;
+    }
+    .meta-box strong { display: block; font-size: 11.5px; color: var(--text-secondary); }
+    .caveat {
+      background: var(--warn-soft);
+      border: 1px solid var(--warn);
+      color: var(--text-primary);
+      border-radius: 7px;
+      padding: 9px 12px;
+      font-size: 12.8px;
+      margin: 10px 0;
+    }
+    .code-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .code-block {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 10px 12px;
+      position: relative;
+    }
+    .code-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+      gap: 8px;
+    }
+    .copy-btn {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 3px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .copy-btn.primary-copy {
+      background: var(--accent);
+      color: #FFFFFF;
+      border-color: var(--accent);
+    }
+    .copy-btn:hover { border-color: var(--accent); }
+    pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .prompt-controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+      margin: 12px 0;
+    }
+    .text-input, .textarea-input {
+      width: 100%;
+      background: var(--code-bg);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 13px;
+    }
+    .textarea-input {
+      min-height: 78px;
+      resize: vertical;
+      margin-top: 4px;
+    }
+    .text-input:focus, .textarea-input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .check-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      font-size: 12.8px;
+      padding-top: 4px;
+    }
+    .check-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+    footer {
+      margin-top: 20px;
+      font-size: 12px;
+      color: var(--text-muted);
+      text-align: center;
+    }
+  </style>
+</head>
+<body data-ui-mode="light">
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Cloview Target Host, Design System &amp; AI Prompt Builder</h1>
+        <p class="subtitle">Select OS, design system and runtime to compare hosts, preview tokens, and generate AI initialization prompts.</p>
+      </div>
+      <button id="toggle-ui-mode" class="mode-btn" type="button">Preview Dark (:dark) Tokens</button>
+    </header>
+
+    <section class="panel">
+      <div class="filter-grid">
+        <div>
+          <div class="filter-label">1. Target Operating System</div>
+          <div class="pills" id="os-pills">
+            <button class="pill active" data-val="cross" type="button">Win + Linux + macOS</button>
+            <button class="pill" data-val="windows" type="button">Windows Only</button>
+            <button class="pill" data-val="linux" type="button">Linux First</button>
+            <button class="pill" data-val="macos" type="button">macOS</button>
+            <button class="pill" data-val="mobile" type="button">Mobile / AOT (V1)</button>
+          </div>
+        </div>
+        <div>
+          <div class="filter-label">2. Design System</div>
+          <div class="pills" id="design-pills">
+            <button class="pill active" data-val="native" type="button">Host Native Default</button>
+            <button class="pill" data-val="fluent" type="button">Fluent (:fluent)</button>
+            <button class="pill" data-val="gnome" type="button">GNOME HIG (:gnome)</button>
+            <button class="pill" data-val="modern" type="button">Modern / GitHub (:modern)</button>
+            <button class="pill" data-val="apple" type="button">Apple HIG (:apple - Planned)</button>
+          </div>
+        </div>
+        <div>
+          <div class="filter-label">3. Runtime &amp; Backend Mode</div>
+          <div class="pills" id="rt-pills">
+            <button class="pill active" data-val="any" type="button">Mode A (.cljc Recommended)</button>
+            <button class="pill" data-val="jvm" type="button">Clojure/JVM</button>
+            <button class="pill" data-val="clr" type="button">ClojureCLR (.NET 10)</button>
+            <button class="pill" data-val="modeb" type="button">Mode B Polyglot / R</button>
+            <button class="pill" data-val="panama" type="button">Future JDK Panama FFM</button>
+          </div>
+        </div>
+      </div>
+      <div class="swatch-bar" id="swatch-bar"></div>
+    </section>
+
+    <section class="panel" id="prompt-builder">
+      <div class="rec-head">
+        <div>
+          <h2 class="sec-heading">AI Prompt Builder</h2>
+          <p class="subtitle">Generate either a Vibe-Coding guided 4-question interview prompt or a Power-User stack constraint block synced with the filters above.</p>
+        </div>
+        <div class="pills" id="workflow-pills">
+          <button class="pill" data-val="vibe" type="button">Workflow 1: Vibe-Coding Interview</button>
+          <button class="pill active" data-val="power" type="button">Workflow 2: Power-User Stack Block</button>
+        </div>
+      </div>
+
+      <div class="prompt-controls" id="power-controls">
+        <div>
+          <div class="filter-label">App Directory / Name</div>
+          <input id="app-name-input" class="text-input" type="text" value="my-workbench" placeholder="my-app (lowercase-hyphenated)">
+        </div>
+        <div>
+          <div class="filter-label">Backend Language (when Mode B)</div>
+          <div class="pills" id="backend-pills">
+            <button class="pill active" data-val="same-host" type="button">Mode A (.cljc)</button>
+            <button class="pill" data-val="java" type="button">Mode B: Java</button>
+            <button class="pill" data-val="csharp" type="button">Mode B: C#</button>
+            <button class="pill" data-val="r" type="button">Mode B: R (:r/plot)</button>
+          </div>
+        </div>
+        <div>
+          <div class="filter-label">Optional Modules</div>
+          <div class="check-row">
+            <label><input type="checkbox" id="chk-licensing"> Offline ES256 Licensing (<code>--with licensing</code>)</label>
+            <label><input type="checkbox" id="chk-rplot"> R ggplot2 Figures (<code>:r/plot</code>)</label>
+          </div>
+        </div>
+        <div>
+          <div class="filter-label">Stack Block Placement</div>
+          <div class="pills" id="placement-pills">
+            <button class="pill active" data-val="before" type="button">Before Feature Spec</button>
+            <button class="pill" data-val="after" type="button">After Feature Spec</button>
+            <button class="pill" data-val="only" type="button">Stack Block Only</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-bottom: 10px;">
+        <div class="filter-label" id="idea-label">Feature Requirements / App Idea (optional — combined with the prompt below)</div>
+        <textarea id="feature-input" class="textarea-input" placeholder="Describe what your desktop application should do (screens, domain rules, files/APIs, charts)..."></textarea>
+      </div>
+
+      <div class="code-block">
+        <div class="code-head">
+          <span id="prompt-preview-title">Generated Power-User Prompt</span>
+          <button id="copy-prompt-btn" class="copy-btn primary-copy" type="button">Copy AI Prompt</button>
+        </div>
+        <pre id="prompt-output"></pre>
+      </div>
+    </section>
+
+    <section class="cards" id="results"></section>
+
+    <footer>
+      Cloview Stage 3+ Architecture (Decisions 108-110) · Zero-dependency offline configurator &amp; AI prompt composer.
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var state = {
+        os: "cross",
+        design: "native",
+        rt: "any",
+        dark: false,
+        workflow: "power",
+        appName: "my-workbench",
+        backend: "same-host",
+        licensing: false,
+        rplot: false,
+        placement: "before",
+        featureText: ""
+      };
+
+      var PALETTES = {
+        fluent: {
+          name: "Fluent (:fluent)",
+          radius: "6px / 10px",
+          light: { canvas: "#F5F6F8", surface: "#FFFFFF", border: "#C7CDD8", text: "#1A1D23", accent: "#0F6CBD", primary: "#0F6CBD", danger: "#C42B1C" },
+          dark:  { canvas: "#18191C", surface: "#202226", border: "#4A505C", text: "#F3F4F6", accent: "#479EF5", primary: "#0F6CBD", danger: "#F47067" }
+        },
+        gnome: {
+          name: "GNOME HIG (:gnome)",
+          radius: "8px / 12px / Pill",
+          light: { canvas: "#FAFAFA", surface: "#FFFFFF", border: "#CDCED4", text: "#1E1E20", accent: "#3584E4", primary: "#3584E4", danger: "#E01B24" },
+          dark:  { canvas: "#242424", surface: "#303030", border: "#5A5A5A", text: "#FFFFFF", accent: "#78AEED", primary: "#3584E4", danger: "#FF7B63" }
+        },
+        modern: {
+          name: "Modern / GitHub Primer (:modern)",
+          radius: "6px sharp",
+          light: { canvas: "#F6F8FA", surface: "#FFFFFF", border: "#D0D7DE", text: "#1F2328", accent: "#0969DA", primary: "#1F883D", danger: "#CF222E" },
+          dark:  { canvas: "#0D1117", surface: "#161B22", border: "#30363D", text: "#E6EDF3", accent: "#2F81F7", primary: "#238636", danger: "#F85149" }
+        }
+      };
+
+      function sanitizeAppName(raw) {
+        var cleaned = (raw || "").toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+        if (!cleaned || !/^[a-z]/.test(cleaned)) return "my-workbench";
+        return cleaned;
+      }
+
+      function titleFromName(n) {
+        return n.split("-").map(function (w) { return w ? w.charAt(0).toUpperCase() + w.slice(1) : ""; }).join(" ");
+      }
+
+      function effectiveInitFlags() {
+        var flags = "";
+        if (state.backend === "java" || state.backend === "r") {
+          flags += " --logic backend --backend java";
+        } else if (state.backend === "csharp") {
+          flags += " --logic backend --backend csharp";
+        }
+        if (state.licensing) {
+          flags += " --with licensing";
+        }
+        return flags;
+      }
+
+      function buildHosts() {
+        var modeKw = state.dark ? ":dark" : ":light";
+        var appName = sanitizeAppName(state.appName);
+        var appNs = appName;
+        var appTitle = titleFromName(appName);
+        var initTail = effectiveInitFlags();
+
+        var jfxDesign = state.design === "native" ? null : (state.design === "apple" ? ":modern" : ":" + state.design);
+        var jfxStartOpts = jfxDesign
+          ? "{:store core/store\n :view core/root\n :title \"" + appTitle + "\"\n :design " + jfxDesign + "\n :theme " + modeKw + "}"
+          : "{:store core/store\n :view core/root\n :title \"" + appTitle + "\"} ; Native JavaFX Modena default";
+
+        var wpfDesign = (state.design === "native" || state.design === "fluent") ? null : (state.design === "apple" ? ":fluent" : ":" + state.design);
+        var wpfStartOpts = wpfDesign
+          ? "{:store core/store\n :view core/root\n :title \"" + appTitle + "\"\n :design " + wpfDesign + "\n :theme " + modeKw + "}"
+          : "{:store core/store\n :view core/root\n :title \"" + appTitle + "\"\n :theme " + modeKw + "} ; Built-in WPF Fluent ThemeMode default";
+
+        var gtkDesign = (state.design === "native" || state.design === "gnome") ? ":gnome" : (state.design === "apple" ? ":gnome" : ":" + state.design);
+
+        return [
+          {
+            id: "javafx",
+            targetFlag: "javafx",
+            title: "Clojure/JVM · JavaFX (modules/javafx)",
+            status: "Active Primary",
+            statusClass: "active-host",
+            oses: ["cross", "windows", "linux", "macos"],
+            osLabel: "Windows, Linux, macOS",
+            defaultTheme: "Native JavaFX Modena (no CSS override unless requested)",
+            designSupport: "Opt-in :modern (GitHub Primer / AtlantaFX), :fluent (planned JMetro ref), :gnome (Adwaita HIG + HIG composites), or custom :stylesheets URIs",
+            designSummary: jfxDesign ? ("Opt-in :design " + jfxDesign + ", :theme " + modeKw) : "Host Native Default (JavaFX Modena)",
+            startLine: "(app/start! {:store core/store :view core/root :title \"" + appTitle + "\"" + (jfxDesign ? (" :design " + jfxDesign + " :theme " + modeKw) : "") + "})",
+            caveat: state.design === "apple"
+              ? "Apple HIG (:apple) is reserved/planned in cloview.core.theme/design-systems. On macOS today, use native Modena or :design :modern."
+              : (state.design === "native"
+                  ? "JavaFX defaults to stock Modena so existing apps receive zero unrequested CSS overrides. Pass :design :modern | :fluent | :gnome or :stylesheets [...] when you want a custom system."
+                  : null),
+            initCmd: "bb init ../" + appName + " --target javafx" + initTail,
+            startCode: "(ns " + appNs + ".javafx.main\n  (:require [cloview.javafx.app :as app]\n            [" + appNs + ".core :as core]))\n\n(defn -main [& _]\n  (core/register!)\n  (app/start! " + jfxStartOpts + "))"
+          },
+          {
+            id: "wpf",
+            targetFlag: "wpf",
+            title: "ClojureCLR · WPF (modules/wpf)",
+            status: "Active Primary",
+            statusClass: "active-host",
+            oses: ["windows"],
+            osLabel: "Windows 10 / 11 (.NET 10, 9/8 fallback)",
+            defaultTheme: "Built-in WPF Fluent (PresentationFramework.Fluent ThemeMode; opt-out --no-fluent / :fluent? false)",
+            designSupport: ":fluent (default) + opt-in :modern and :gnome presets (--design / CLOVIEW_DESIGN)",
+            designSummary: wpfDesign ? ("Opt-in :design " + wpfDesign + " over WPF ThemeMode, :theme " + modeKw) : ("Host Default built-in WPF Fluent ThemeMode (:theme " + modeKw + ")"),
+            startLine: "(app/start! {:store core/store :view core/root :title \"" + appTitle + "\"" + (wpfDesign ? (" :design " + wpfDesign) : "") + " :theme " + modeKw + "})",
+            caveat: "Built-in .NET 9/10 WPF Fluent styles stock controls cleanly with zero extra NuGet packages; full high-end WinUI 3 / Fluent 2 fidelity (ToggleSwitch, Mica backdrops) requires custom styling adjustments or the scheduled iNKORE.UI.WPF.Modern follow-up stage.",
+            initCmd: "bb init ../" + appName + " --target wpf" + initTail,
+            startCode: "(ns " + appNs + ".wpf.main\n  (:require [cloview.wpf.app :as app]\n            [" + appNs + ".core :as core]))\n\n(defn start! [_application]\n  (core/register!)\n  (app/start! " + wpfStartOpts + "))"
+          },
+          {
+            id: "gtk",
+            targetFlag: "javafx",
+            title: "JDK Panama · GTK 4 + GNOME / Libadwaita (modules/gtk)",
+            status: "Planned (Post-R Milestones)",
+            statusClass: "planned-host",
+            oses: ["linux", "cross", "windows", "macos"],
+            osLabel: "Cross-platform (staged rollout: Stage A Windows spike -> Stage B Linux WSL2/Wayland/X11 -> Stage C macOS hardware)",
+            defaultTheme: "GNOME HIG (:design :gnome, native Libadwaita)",
+            designSupport: ":gnome (reference implementation); :modern and :fluent via best-effort GTK 4 CSS overrides",
+            designSummary: "Today on JavaFX with :design :gnome + HIG composites (future modules/gtk default :gnome)",
+            startLine: "(app/start! {:store core/store :view core/root :title \"" + appTitle + "\" :design :gnome :theme " + modeKw + "})",
+            caveat: (state.design === "fluent" || state.design === "modern")
+              ? "Non-HIG themes (:fluent, :modern) on the GTK 4 / Libadwaita host will be best-effort within Libadwaita's widget architecture and may require app-level manual refinement. Scheduled after the active desktop core and interactive R milestones."
+              : "Scheduled after the active desktop core, interactive R visualization and cloview-examples R/UI-UX milestones. Build today on JavaFX with :design :gnome and :cloview/header-bar, :cloview/view-switcher and :cloview/preference-group.",
+            initCmd: "bb init ../" + appName + " --target javafx" + initTail,
+            startCode: ";; Portable GNOME HIG composites work today on JavaFX & WPF:\n;; (components/register!) registers :cloview/header-bar, :cloview/view-switcher,\n;; :cloview/preference-group and :cloview/action-row.\n;; Planned modules/gtk entry point:\n(app/start! {:store core/store :view core/root :design " + gtkDesign + " :theme " + modeKw + "})"
+          },
+          {
+            id: "flutter",
+            targetFlag: "flutter",
+            title: "ClojureDart · Flutter (modules/flutter)",
+            status: "Opt-in, Frozen V1 Baseline",
+            statusClass: "planned-host",
+            oses: ["mobile"],
+            osLabel: "Windows, Linux, macOS, Android, iOS",
+            defaultTheme: "Material 3 V1 canonical widget adapters",
+            designSupport: "Frozen at V1 canonical :style subset (does not include Stage 3+ desktop-tags)",
+            designSummary: "V1 canonical :style subset (frozen Flutter baseline)",
+            startLine: "(app/start! {:store core/store :view core/root :title \"" + appTitle + "\"})",
+            caveat: "Opt-in feature-frozen V1 baseline (see docs/FLUTTER_TARGET.md). Active Stage 3+ desktop features target Clojure/JVM (JavaFX) and ClojureCLR (WPF).",
+            initCmd: "bb init ../" + appName + " --target flutter" + (state.licensing ? " --with licensing" : ""),
+            startCode: ";; See docs/FLUTTER_TARGET.md for Flutter >= 3.35 setup and commands."
+          }
+        ];
+      }
+
+      function scoreHost(h) {
+        var s = 0;
+        if (state.os === "mobile") {
+          return h.id === "flutter" ? 100 : 10;
+        }
+        if (h.id === "flutter") return -10;
+
+        if (state.os === "windows") {
+          if (h.id === "wpf") s += 50;
+          if (h.id === "javafx") s += 35;
+          if (h.id === "gtk") s += 15;
+        } else if (state.os === "linux") {
+          if (h.id === "wpf") return -20;
+          if (h.id === "javafx") s += 45;
+          if (h.id === "gtk") s += 40;
+        } else {
+          if (h.id === "wpf") s -= 30;
+          if (h.id === "javafx") s += 55;
+          if (h.id === "gtk") s += 25;
+        }
+
+        if (state.design === "fluent") {
+          if (h.id === "wpf" && state.os === "windows") s += 30;
+          if (h.id === "javafx") s += 18;
+        } else if (state.design === "modern") {
+          if (h.id === "javafx") s += 30;
+          if (h.id === "wpf" && state.os === "windows") s += 15;
+          if (h.id === "gtk") s += 15;
+        } else if (state.design === "gnome") {
+          if (h.id === "javafx") s += 25;
+          if (h.id === "gtk") s += 28;
+        }
+
+        if (state.rt === "clr") {
+          if (h.id === "wpf") s += 60; else s -= 20;
+        } else if (state.rt === "jvm") {
+          if (h.id === "javafx") s += 45;
+        } else if (state.rt === "panama") {
+          if (h.id === "gtk") s += 70;
+        } else if (state.rt === "modeb") {
+          if (h.id === "javafx" || (h.id === "wpf" && state.os === "windows")) s += 25;
+        }
+        return s;
+      }
+
+      function buildPromptText(rankedHosts) {
+        var idea = (state.featureText || "").trim();
+        if (state.workflow === "vibe") {
+          return [
+            "You are building a native desktop app with Cloview (checkout at ../cloview-core; read ../cloview-core/CLAUDE.md and ../cloview-core/README.md first).",
+            "",
+            "My app idea:",
+            idea || "<DESCRIBE YOUR ROUGH APP IDEA HERE>",
+            "",
+            "Before scaffolding or writing code, ask me 4 concise multiple-choice questions and wait for my answers:",
+            "1. OS Compatibility: (A) Windows-only  (B) Windows + Linux  (C) Windows + Linux + macOS",
+            "2. Primary Target Host:",
+            "   (A) ClojureCLR / WPF (Windows-native .NET 10, built-in WPF Fluent ThemeMode default)",
+            "   (B) Clojure/JVM / JavaFX (cross-platform Windows/Linux/macOS, native Modena default)",
+            "   Note per-host trade-offs briefly (Flutter is an opt-in feature-frozen V1 baseline; JDK Panama GTK 4 / GNOME Libadwaita is a planned post-R roadmap host).",
+            "3. Design System & Colour Mode:",
+            "   (A) Host Native Default (built-in WPF Fluent on ClojureCLR; stock Modena on JavaFX)",
+            "   (B) :fluent (Windows 11 Fluent 2)",
+            "   (C) :gnome (GNOME HIG / Adwaita + :cloview/header-bar, :cloview/view-switcher, :cloview/preference-group, :cloview/action-row)",
+            "   (D) :modern (high-density Web / GitHub Primer modeled on AtlantaFX)",
+            "   Plus :light or :dark mode (noting per-host defaults and caveats).",
+            "4. Business Logic Mode & Extras:",
+            "   (A) Mode A — same-host pure .cljc in-process (--logic same-host)",
+            "   (B) Mode B — decoupled JSON-RPC 2.0 backend over cloview.bridge (--logic backend --backend java|csharp, or R via cloview.bridge.rplot)",
+            "   Plus whether to enable offline ES256 feature trials/keys (--with licensing).",
+            "",
+            "After I answer:",
+            "- Run the matching `bb init ../<app-name> ...` command from ../cloview-core.",
+            "- Develop on ONLY that one primary target day-to-day.",
+            "- Put state, pure handlers (`register!`), data effects, and views in `shared/src/<ns>/core.cljc` using canonical tags (`cloview.core.tree/all-tags`), `cloview.core.theme`, and `cloview.core.components` (`components/register!`).",
+            "- Follow Cloview portability rules (no `compare-and-set!` with literals, no `str` on doubles in UI/JSON, ordinal sorting via `cloview.core.order`).",
+            "- Run `bb test` and `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .` until 0 failures and 0 static-check problems remain."
+          ].join("\n");
+        }
+
+        var top = rankedHosts.length ? rankedHosts[0].host : buildHosts()[0];
+        var actionable = (top.id === "gtk") ? buildHosts()[0] : top;
+        var appName = sanitizeAppName(state.appName);
+        var nsMunged = appName.replace(/-/g, "_");
+        var osScopeLabel = {
+          cross: "Windows + Linux + macOS",
+          windows: "Windows 10 / 11",
+          linux: "Linux-first (portable desktop)",
+          macos: "macOS + cross-platform desktop",
+          mobile: "Frozen V1 Flutter baseline (desktop / mobile)"
+        }[state.os] || "Cross-platform desktop";
+
+        var logicDesc = "Mode A (--logic same-host, pure in-process .cljc state, events and data effects)";
+        if (state.backend === "java") {
+          logicDesc = "Mode B (--logic backend --backend java, JSON-RPC 2.0 worker over cloview.bridge with cloview.bridge.loopback contract in shared/ tests)";
+        } else if (state.backend === "csharp") {
+          logicDesc = "Mode B (--logic backend --backend csharp, .NET JSON-RPC 2.0 worker over cloview.bridge with cloview.bridge.loopback contract in shared/ tests)";
+        } else if (state.backend === "r") {
+          logicDesc = "Mode B (cloview.bridge + cloview.bridge.rplot long-lived Rscript worker rendering :r/plot figures into :ui/image with :on-error fallback)";
+        }
+
+        var extras = [];
+        if (state.licensing) extras.push("modules/licensing (--with licensing, wrap-gated-event + :cloview/license-modal)");
+        if (state.rplot || state.backend === "r") extras.push("cloview.bridge.rplot (:r/plot ggplot2 figures)");
+        var extrasLine = extras.length ? extras.join("; ") : "core + fx (standard)";
+
+        var higHint = (state.design === "gnome" || top.id === "gtk")
+          ? "  - Structure navigation/settings with GNOME HIG composites (:cloview/header-bar, :cloview/view-switcher, :cloview/preference-group, :cloview/action-row) so the UI is ready for future JDK Panama modules/gtk."
+          : "  - Compose surfaces with cloview.core.components (card, stat-card, badge, section-header, callout, chip-group, month-grid) and cloview.core.theme tokens.";
+
+        var verifyLine = actionable.targetFlag === "wpf"
+          ? "  - Verify with `bb test`, `bb test:clr`, `bb smoke:wpf`, and `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .` (0 problems; no type hints on struct locals in .cljr)."
+          : "  - Verify with `bb test` and `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .` (0 failures, 0 static-check problems).";
+
+        var block = [
+          "[Cloview Architecture & Stack Constraint Block]",
+          "- Checkout: ../cloview-core (read ../cloview-core/CLAUDE.md first)",
+          "- OS Scope: " + osScopeLabel,
+          "- Primary Target Host: " + actionable.targetFlag + " (" + actionable.title + " — develop & run ONLY this single primary target day-to-day)",
+          "- Design System & Mode: " + actionable.designSummary,
+          "- Logic Mode: " + logicDesc,
+          "- Modules & Extras: " + extrasLine,
+          "- Init Command: " + actionable.initCmd,
+          "- Entry Point: " + actionable.startLine,
+          "- Architectural Rules:",
+          "  - Keep >=85% of code in `shared/src/" + nsMunged + "/core.cljc` (one immutable store, pure handlers in `register!`, effects as data maps).",
+          "  - Use canonical tags (`cloview.core.tree/all-tags`" + (actionable.targetFlag === "flutter" ? " — V1 subset only" : ", including desktop `:ui/progress`, `:ui/slider`, `:ui/divider`, `:ui/text-area`") + ") and call `(components/register!)`.",
+          higHint,
+          "  - Attach `:test-id` to interactive nodes, `:key` to dynamic siblings, avoid `compare-and-set!` with literals, and never format doubles with `str` in UI/JSON.",
+          verifyLine,
+          "[/Cloview Architecture & Stack Constraint Block]"
+        ].join("\n");
+
+        if (state.placement === "only" || !idea) {
+          return block;
+        }
+        if (state.placement === "before") {
+          return block + "\n\nFeature Specification:\n" + idea;
+        }
+        return idea + "\n\n" + block;
+      }
+
+      function renderSwatches() {
+        var bar = document.getElementById("swatch-bar");
+        var key = (state.design === "gnome" || state.design === "modern" || state.design === "fluent")
+          ? state.design
+          : (state.os === "windows" ? "fluent" : "modern");
+        var pal = PALETTES[key];
+        var t = state.dark ? pal.dark : pal.light;
+        var items = [
+          ["Canvas", t.canvas],
+          ["Surface", t.surface],
+          ["Border", t.border],
+          ["Text", t.text],
+          ["Accent", t.accent],
+          ["Primary Btn", t.primary],
+          ["Danger", t.danger]
+        ];
+        var html = "<strong>Token Preview — " + pal.name + " (" + (state.dark ? ":dark" : ":light") + ", radii " + pal.radius + "):</strong>";
+        for (var i = 0; i < items.length; i++) {
+          html += '<span class="swatch"><span class="dot" style="background:' + items[i][1] + '"></span>' + items[i][0] + " " + items[i][1] + "</span>";
+        }
+        bar.innerHTML = html;
+      }
+
+      function escapeHtml(str) {
+        return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      }
+
+      function render() {
+        renderSwatches();
+        var hosts = buildHosts()
+          .map(function (h) { return { host: h, score: scoreHost(h) }; })
+          .filter(function (x) { return x.score > 0; })
+          .sort(function (a, b) { return b.score - a.score; });
+
+        document.getElementById("power-controls").style.display = state.workflow === "power" ? "grid" : "none";
+        document.getElementById("idea-label").textContent = state.workflow === "vibe"
+          ? "Rough App Idea (embedded into the 4-question Vibe-Coding interview prompt)"
+          : "Feature Specification (optional — combined before or after the stack constraint block)";
+        document.getElementById("prompt-preview-title").textContent = state.workflow === "vibe"
+          ? "Workflow 1 — Vibe-Coding Guided Init Prompt (AI asks 4 questions first)"
+          : "Workflow 2 — Power-User Direct Stack Constraint Prompt";
+        document.getElementById("prompt-output").textContent = buildPromptText(hosts);
+
+        var container = document.getElementById("results");
+        var html = "";
+        for (var i = 0; i < hosts.length; i++) {
+          var h = hosts[i].host;
+          var primary = i === 0;
+          html += '<article class="rec-card' + (primary ? " primary" : "") + '">';
+          html += '  <div class="rec-head">';
+          html += '    <h2 class="rec-title">' + escapeHtml(h.title) + "</h2>";
+          html += '    <div class="badges">';
+          if (primary) html += '<span class="badge rec-rank">Top Match</span>';
+          html += '      <span class="badge ' + h.statusClass + '">' + escapeHtml(h.status) + "</span>";
+          html += "    </div>";
+          html += "  </div>";
+          html += '  <div class="meta-grid">';
+          html += '    <div class="meta-box"><strong>Supported OSes</strong>' + escapeHtml(h.osLabel) + "</div>";
+          html += '    <div class="meta-box"><strong>Out-of-the-Box Default Theme</strong>' + escapeHtml(h.defaultTheme) + "</div>";
+          html += '    <div class="meta-box"><strong>Universal Design Systems</strong>' + escapeHtml(h.designSupport) + "</div>";
+          html += "  </div>";
+          if (h.caveat) {
+            html += '  <div class="caveat"><strong>Note:</strong> ' + escapeHtml(h.caveat) + "</div>";
+          }
+          html += '  <div class="code-row">';
+          html += '    <div class="code-block"><div class="code-head"><span>Project Initialization</span><button class="copy-btn" data-copy="' + encodeURIComponent(h.initCmd) + '" type="button">Copy</button></div><pre>' + escapeHtml(h.initCmd) + "</pre></div>";
+          html += '    <div class="code-block"><div class="code-head"><span>Host Entry Point</span><button class="copy-btn" data-copy="' + encodeURIComponent(h.startCode) + '" type="button">Copy</button></div><pre>' + escapeHtml(h.startCode) + "</pre></div>";
+          html += "  </div>";
+          html += "</article>";
+        }
+        container.innerHTML = html;
+      }
+
+      function bindGroup(id, key, afterChange) {
+        var el = document.getElementById(id);
+        el.addEventListener("click", function (ev) {
+          var btn = ev.target.closest(".pill");
+          if (!btn) return;
+          state[key] = btn.getAttribute("data-val");
+          var pills = el.querySelectorAll(".pill");
+          for (var i = 0; i < pills.length; i++) pills[i].classList.remove("active");
+          btn.classList.add("active");
+          if (afterChange) afterChange(state[key]);
+          render();
+        });
+      }
+
+      bindGroup("os-pills", "os");
+      bindGroup("design-pills", "design");
+      bindGroup("rt-pills", "rt", function (v) {
+        if (v === "modeb" && state.backend === "same-host") {
+          state.backend = "java";
+          var bp = document.getElementById("backend-pills").querySelectorAll(".pill");
+          for (var i = 0; i < bp.length; i++) bp[i].classList.toggle("active", bp[i].getAttribute("data-val") === "java");
+        }
+      });
+      bindGroup("workflow-pills", "workflow");
+      bindGroup("backend-pills", "backend");
+      bindGroup("placement-pills", "placement");
+
+      document.getElementById("app-name-input").addEventListener("input", function (ev) {
+        state.appName = ev.target.value;
+        render();
+      });
+      document.getElementById("feature-input").addEventListener("input", function (ev) {
+        state.featureText = ev.target.value;
+        render();
+      });
+      document.getElementById("chk-licensing").addEventListener("change", function (ev) {
+        state.licensing = ev.target.checked;
+        render();
+      });
+      document.getElementById("chk-rplot").addEventListener("change", function (ev) {
+        state.rplot = ev.target.checked;
+        render();
+      });
+
+      document.getElementById("toggle-ui-mode").addEventListener("click", function (ev) {
+        state.dark = !state.dark;
+        document.body.setAttribute("data-ui-mode", state.dark ? "dark" : "light");
+        ev.target.textContent = state.dark ? "Preview Light (:light) Tokens" : "Preview Dark (:dark) Tokens";
+        render();
+      });
+
+      function copyText(text, btn, restoreLabel) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            btn.textContent = "Copied";
+            setTimeout(function () { btn.textContent = restoreLabel; }, 1200);
+          });
+        }
+      }
+
+      document.getElementById("copy-prompt-btn").addEventListener("click", function (ev) {
+        copyText(document.getElementById("prompt-output").textContent, ev.target, "Copy AI Prompt");
+      });
+
+      document.getElementById("results").addEventListener("click", function (ev) {
+        var btn = ev.target.closest(".copy-btn");
+        if (!btn) return;
+        copyText(decodeURIComponent(btn.getAttribute("data-copy")), btn, "Copy");
+      });
+
+      render();
+    })();
+  </script>
+</body>
+</html>

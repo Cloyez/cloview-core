@@ -12,15 +12,18 @@
   Rendering: a watch on the store's db atom schedules ONE coalesced render per
   dispatcher turn (cloview.wpf.dispatch/coalescer); `flush!` renders synchronously.
 
-  Fluent theme: Microsoft's official built-in WPF Fluent `ThemeMode` (.NET 9 / .NET 10
-  `PresentationFramework.Fluent`) is enabled by default (`:fluent? true`, `:theme :light`,
-  also supporting `:dark` and `:system`). Pass `:fluent? false` (or `--no-fluent` /
+  Fluent theme & design systems: Microsoft's official built-in WPF Fluent `ThemeMode`
+  (.NET 9 / .NET 10 `PresentationFramework.Fluent`) is enabled by default (`:fluent? true`,
+  `:design :fluent`, `:theme :light`, also supporting `:dark` and `:system`). Pass
+  `:design :fluent | :gnome | :modern` (or `--design` / `CLOVIEW_DESIGN`) to select any
+  of Cloview's three universal design presets, or `:fluent? false` (`--no-fluent` /
   `CLOVIEW_WPF_FLUENT=0`) to leave `ThemeMode` at `None` (classic WPF opt-out; cloview
-  maintains and tunes only the official Fluent baseline — non-Fluent visual styles are
-  not maintained)."
+  maintains and tunes only the Fluent/design-preset baseline — classic non-Fluent WPF
+  visual styles are not maintained)."
   (:require [clojure.string :as str]
             [cloview.core.reconcile :as r]
             [cloview.core.store :as st]
+            [cloview.core.theme :as core-theme]
             [cloview.wpf.dispatch :as dispatch]
             [cloview.wpf.hostops :as hostops]
             [cloview.wpf.interop :as wpf]
@@ -72,6 +75,37 @@
       "system" :system
       :light)))
 
+(defn env-design-default
+  "Default design-system keyword from `CLOVIEW_DESIGN` (`:fluent` default on WPF, `:gnome`,
+  `:modern`)."
+  []
+  (let [v (System.Environment/GetEnvironmentVariable "CLOVIEW_DESIGN")
+        s (when v (.ToLowerInvariant (.Trim ^String v)))]
+    (case s
+      "gnome" :gnome
+      "modern" :modern
+      :fluent)))
+
+(defn resolve-design
+  "Validate and resolve `:design` for WPF (`:fluent` default, `:gnome`, `:modern`)."
+  [opts]
+  (let [d (if (contains? opts :design) (:design opts) (env-design-default))]
+    (core-theme/normalize-design (or d :fluent))))
+
+(defn- apply-window-design-surface! [^Window w opts]
+  (let [fluent? (if (contains? opts :fluent?)
+                  (boolean (:fluent? opts))
+                  (env-fluent-default))
+        explicit-design? (or (contains? opts :design)
+                             (some? (System.Environment/GetEnvironmentVariable "CLOVIEW_DESIGN")))]
+    (when (and fluent? explicit-design?)
+      (let [design (resolve-design opts)
+            eff-theme (if (contains? opts :theme) (:theme opts) (env-theme-default))
+            p (core-theme/palette design (core-theme/normalize-mode eff-theme))]
+        (.set_Background w (wpf/brush (:bg-canvas p)))
+        (.set_Foreground w (wpf/brush (:text-primary p))))))
+  w)
+
 (defn- theme-mode-prop-name [fluent? theme]
   (if-not fluent?
     "None"
@@ -116,10 +150,12 @@
 
 (defn make-window
   "A Window with built-in WPF Fluent `ThemeMode` applied by default (`:fluent? true`,
-  `:theme :light`); `:offscreen?` places it far outside the visible desktop (smoke tests)."
+  `:theme :light`, plus optional `:design :fluent | :gnome | :modern`); `:offscreen?`
+  places it far outside the visible desktop (smoke tests)."
   [{:keys [title width height offscreen?] :as opts}]
   (let [w (Window.)]
     (apply-theme-mode! w opts)
+    (apply-window-design-surface! w opts)
     (.set_Title w (str (or title "cloview")))
     (.set_Width w (double (or width 480)))
     (.set_Height w (double (or height 360)))
@@ -136,9 +172,14 @@
   Returns {:window :rctx :flush! :unmount! :counter} — :counter is an atom with
   HostOps call counts (create/patch/children/slot/destroy)."
   [{:keys [store view window] :as opts}]
-  (let [window (if window
+  (let [design (resolve-design opts)
+        eff-theme (core-theme/normalize-mode
+                   (if (contains? opts :theme) (:theme opts) (env-theme-default)))
+        window (if window
                  (do (when (or (contains? opts :fluent?) (contains? opts :theme))
                        (apply-theme-mode! window opts))
+                     (when (contains? opts :design)
+                       (apply-window-design-surface! window opts))
                      window)
                  (make-window opts))
         d (dispatch/current-dispatcher)
@@ -146,7 +187,10 @@
         content-host (Border.)
         overlay-layer (Grid.)
         counter (atom {})
-        ops (r/counting-ops (hostops/wpf-host-ops {:overlay-layer overlay-layer}) counter)
+        ops (r/counting-ops (hostops/wpf-host-ops {:overlay-layer overlay-layer
+                                                   :design design
+                                                   :theme eff-theme})
+                            counter)
         rctx (r/create-reconciler ops {:dispatch! (fn [e] (st/dispatch! store e))})
         render! (fn []
                   (let [h (r/render! rctx (view (st/db store)))]
@@ -161,6 +205,7 @@
     (render!)
     (add-watch (st/app-db store) watch-key (fn [_ _ _ _] (schedule!)))
     {:window window
+     :design design
      :rctx rctx
      :counter counter
      :flush! render!

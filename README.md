@@ -125,8 +125,9 @@ A view is a function from the app state (the *db*) to canonical hiccup:
 | Kind | Tags |
 |---|---|
 | Layout | `:ui/column` `:ui/row` `:ui/grid` `:ui/wrap` `:ui/scroll` `:ui/box` `:ui/align` `:ui/spacer` |
-| Controls | `:ui/text` `:ui/button` `:ui/text-input` `:ui/checkbox` `:ui/switch` `:ui/toggle` `:ui/select` `:ui/image` |
-| Composites | `:ui/split-view` `:ui/tabs` / `:ui/tab` `:ui/modal`, plus `chip-group` and `month-grid` (`cloview.core.components`) |
+| Controls (V1) | `:ui/text` `:ui/button` (with `:variant`) `:ui/text-input` `:ui/checkbox` `:ui/switch` `:ui/toggle` `:ui/select` `:ui/image` (with `:on-error`) |
+| Desktop controls | `:ui/progress` `:ui/slider` `:ui/divider` `:ui/text-area` (`cloview.core.tree/desktop-tags`, JavaFX and WPF) |
+| Composites | `:ui/split-view` `:ui/tabs` / `:ui/tab` `:ui/modal`, plus portable `cloview.core.components`: `chip-group`, `month-grid`, `card`, `badge`, `stat-card`, `section-header`, `callout`, and GNOME HIG-inspired `header-bar`, `view-switcher`, `preference-group`, `action-row` |
 | Escape hatch | `:ui/native`: a host widget with `:create`/`:update`/`:dispose`, updated only when its `:props` change |
 
 What you need to know about the vocabulary:
@@ -213,6 +214,371 @@ mounts the view. The WPF files also hold the smoke and test entry points that
 > Add a second desktop target only when preparing a release (`bb target:add wpf` or
 > `bb target:add javafx`), run its checks (`bb test:clr`), and go back to the primary.
 
+## Choosing your Target Host, OS and Design System
+
+Use the decision diagram, compatibility matrix and interactive scenario cards below to pick
+your primary **Target Host** and **Design System** in under a minute. For live multi-axis
+filtering and one-click copyable commands in a browser (or embedded on documentation
+sites), open the standalone interactive configurator:
+**[`docs/selector.html`](docs/selector.html)**.
+
+```mermaid
+flowchart TD
+  Start["What platforms and visual style do you need?"] --> WinOnly{"Windows-only desktop?"}
+  WinOnly -- "Yes (.NET 10 / Windows 11)" --> WPF["ClojureCLR · WPF (modules/wpf)
+Default: built-in WPF Fluent ThemeMode
+Advanced: :design :fluent / :gnome / :modern"]
+  WinOnly -- "No: Windows + Linux + macOS" --> CrossLook{"Preferred cross-platform UI?"}
+  CrossLook -- "Stock cross-platform or Web / GitHub Primer" --> JFX["Clojure/JVM · JavaFX (modules/javafx)
+Default: native JavaFX Modena
+Opt-in: :design :modern / :fluent / :gnome or :stylesheets"]
+  CrossLook -- "Linux / GNOME HIG first" --> HIG["JavaFX today (:design :gnome + HIG composites)
+Future reference host: JDK Panama · GTK 4 / Libadwaita (modules/gtk)"]
+  Start --> Mobile{"Frozen V1 AOT / mobile baseline?"}
+  Mobile -- "Opt-in only" --> FL["ClojureDart · Flutter (modules/flutter, frozen at V1)"]
+```
+
+### Per-host default theme vs opt-in universal design systems
+
+Each Target Host keeps its own native toolkit theme out of the box, while
+`cloview.core.theme` provides three active universal design systems (`:fluent`, `:gnome`,
+`:modern`, each in `:light` and `:dark`) plus `:apple` reserved as `:planned`:
+
+1. **ClojureCLR · WPF (`modules/wpf`, Windows-only):**
+   - **Default:** enables **WPF's built-in native Fluent effect** (`.NET 9 / .NET 10`
+     `PresentationFramework.Fluent` `ThemeMode`, `:fluent? true` by default; opt out to
+     classic `ThemeMode.None` with `:fluent? false` or `--no-fluent`).
+   - **Advanced & caveat:** built-in WPF Fluent covers stock controls cleanly without
+     third-party NuGet dependencies; full high-end WinUI 3 / Fluent 2 fidelity (native pill
+     `ToggleSwitch`, Mica backdrops, deeper Fluent 2 control templates) requires custom
+     styling adjustments or introducing `iNKORE.UI.WPF.Modern` (scheduled in the roadmap).
+     Apps can also opt into `:design :fluent | :gnome | :modern` (`--design`,
+     `CLOVIEW_DESIGN`) or custom `:style` overrides.
+2. **Clojure/JVM · JavaFX (`modules/javafx`, Windows / Linux / macOS):**
+   - **Default:** uses **JavaFX's native `Modena`** user-agent stylesheet with zero
+     unrequested CSS overrides when `:design` is omitted.
+   - **Advanced:** explicitly opt into any of the three universal design systems with
+     `:design :fluent | :gnome | :modern` (and `:theme :light | :dark`, with planned
+     `JMetro` reference styles for `:fluent` and `AtlantaFX` Primer styles for `:modern`),
+     or supply custom `:stylesheets` URIs (`["file:///..." ...]`).
+3. **JDK Panama · GTK 4 + GNOME (`Libadwaita`, `modules/gtk` — planned post-R spike):**
+   - **Default (and best-supported):** **GNOME `HIG`** (`:design :gnome`, native
+     `Libadwaita`), scheduled *after* the active desktop core, interactive R visualization
+     and `cloview-examples` R/UI-UX milestones (rolled out as Windows spike -> Linux
+     WSL2/Wayland/X11 -> macOS hardware).
+   - **Caveat for non-HIG themes:** users on Linux, macOS or Windows will be able to switch
+     the GNOME host to `:design :fluent` or `:design :modern`, **with the explicit caveat
+     that non-HIG themes on GTK / Libadwaita are best-effort within Libadwaita's widget
+     architecture and may require app-level manual refinement**. Today, `:design :gnome`
+     and portable HIG composites (`:cloview/header-bar`, `:cloview/view-switcher`,
+     `:cloview/preference-group`, `:cloview/action-row`) already run on JavaFX and WPF with
+     zero third-party libraries.
+4. **Apple HIG (`:apple` — reserved / planned):**
+   - Reserved in `cloview.core.theme/design-systems` (`{:status :planned :targets [:macos
+     :ios]}`) for future dedicated macOS / iOS design-system work.
+
+### Target Host × OS × Design System matrix
+
+<table>
+  <thead>
+    <tr>
+      <th>Target Host</th>
+      <th>Supported OSes</th>
+      <th>Out-of-the-Box Default</th>
+      <th>Universal Design Systems (<code>:design</code>)</th>
+      <th>Underlying Stack &amp; Status</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Clojure/JVM · JavaFX</strong><br/><sub><code>modules/javafx</code></sub></td>
+      <td>Windows, Linux, macOS</td>
+      <td><strong>Native <code>Modena</code></strong><br/><sub>(no CSS override unless requested)</sub></td>
+      <td>
+        Opt-in: <code>:modern</code> (GitHub Primer / AtlantaFX), <code>:fluent</code> (planned JMetro ref), <code>:gnome</code> (Adwaita HIG), or custom <code>:stylesheets</code>
+      </td>
+      <td>Clojure 1.12 + <code>cljfx</code> (JDK 21+ recommended)<br/><strong>Active primary</strong></td>
+    </tr>
+    <tr>
+      <td><strong>ClojureCLR · WPF</strong><br/><sub><code>modules/wpf</code></sub></td>
+      <td>Windows 10 / 11</td>
+      <td><strong>Built-in WPF Fluent</strong><br/><sub>(<code>ThemeMode</code>; opt-out <code>--no-fluent</code>)</sub></td>
+      <td>
+        <code>:fluent</code> (default; <code>iNKORE.UI.WPF.Modern</code> scheduled next), opt-in <code>:modern</code>, <code>:gnome</code>
+      </td>
+      <td>ClojureCLR 1.12.6 + <code>CloViewHost</code> (<code>.NET 10</code>, 9/8 fallback)<br/><strong>Active primary</strong></td>
+    </tr>
+    <tr>
+      <td><strong>JDK Panama · GTK 4 / GNOME</strong><br/><sub><code>modules/gtk</code></sub></td>
+      <td>Linux, Windows, macOS<br/><sub>(staged: Win -&gt; Linux -&gt; macOS)</sub></td>
+      <td><strong>GNOME <code>HIG</code></strong><br/><sub>(native <code>Libadwaita</code>)</sub></td>
+      <td>
+        <code>:gnome</code> (reference host); <code>:modern</code> &amp; <code>:fluent</code> best-effort (may need manual app refinement)
+      </td>
+      <td>JDK 22+/25 Panama FFM (<code>java-gi</code>) + <code>HostOps</code><br/><strong>Planned (post-R milestones)</strong></td>
+    </tr>
+    <tr>
+      <td><strong>ClojureDart · Flutter</strong><br/><sub><code>modules/flutter</code></sub></td>
+      <td>Windows, Linux, macOS, Android, iOS</td>
+      <td>Material 3 V1 adapters</td>
+      <td>V1 canonical <code>:style</code> subset only (no Stage 3+ <code>desktop-tags</code>)</td>
+      <td>Flutter &ge; 3.35 + ClojureDart <code>0.9.20261002</code><br/><strong>Opt-in, frozen at V1</strong></td>
+    </tr>
+  </tbody>
+</table>
+
+### Quick-pick scenario cards (click to expand)
+
+<details>
+  <summary><strong>1. Windows-native desktop utility (Microsoft Fluent)</strong> — Recommended: <code>ClojureCLR · WPF</code></summary>
+
+  - **Why:** Native `.NET 10` Windows executable (`CloViewHost`) with Microsoft's official built-in WPF Fluent `ThemeMode` enabled out of the box and zero browser overhead. (For deeper WinUI 3 controls beyond stock WPF Fluent, combine custom `:style` tokens today or adopt the scheduled `iNKORE.UI.WPF.Modern` stage.)
+  - **Initialize:**
+    ```bash
+    bb init ../win-tool --target wpf
+    ```
+  - **Entry point (`wpf/src/win_tool/wpf/main.cljr`):**
+    ```clojure
+    ;; Built-in WPF Fluent (:light) is active by default; pass :theme :dark or :fluent? false as needed
+    (app/start! {:store core/store
+                 :view core/root
+                 :title "Win Tool"
+                 :theme :light})
+    ```
+</details>
+
+<details>
+  <summary><strong>2. Cross-platform Windows + Linux + macOS app with Web / GitHub Primer UI</strong> — Recommended: <code>Clojure/JVM · JavaFX</code> + <code>:design :modern</code></summary>
+
+  - **Why:** Runs from one JDK toolchain across Windows, Linux and macOS. JavaFX defaults to native `Modena` when `:design` is omitted; opting into `:design :modern` activates the high-density GitHub Primer aesthetic (`#F6F8FA` / `#0D1117` surfaces, crisp `1px` borders, `#1F883D` primary actions, `6px` radii).
+  - **Initialize:**
+    ```bash
+    bb init ../primer-app --target javafx
+    ```
+  - **Entry point (`javafx/src/primer_app/javafx/main.clj`):**
+    ```clojure
+    (app/start! {:store core/store
+                 :view core/root
+                 :title "Primer App"
+                 :design :modern
+                 :theme :light}) ; or :dark, plus optional :stylesheets ["file:///.../custom.css"]
+    ```
+</details>
+
+<details>
+  <summary><strong>3. Linux GNOME-first or HIG-styled desktop application</strong> — Recommended: <code>Clojure/JVM · JavaFX</code> today (<code>:design :gnome</code>), ready for future <code>modules/gtk</code></summary>
+
+  - **Why:** Build today in portable `.cljc` using `:design :gnome` (Adwaita `#3584E4` accent, warm `#FAFAFA` / `#242424` surfaces, `12px` card radii, pill toggles) and Cloview's zero-dependency GNOME HIG composites (`:cloview/header-bar`, `:cloview/view-switcher`, `:cloview/preference-group`, `:cloview/action-row`). Because views are pure data over `HostOps`, the same `.cljc` UI will carry over directly when the post-R `JDK Panama · GTK 4 / Libadwaita` host (`modules/gtk`) lands.
+  - **Initialize:**
+    ```bash
+    bb init ../gnome-notes --target javafx
+    ```
+  - **Shared view & JavaFX entry point:**
+    ```clojure
+    ;; In shared/src/gnome_notes/core.cljc (call (components/register!) in register!):
+    [:ui/column {:gap 0}
+     [:cloview/header-bar
+      {:center [:cloview/view-switcher {:options [{:id :notes :label "Notes"}
+                                                  {:id :prefs :label "Preferences"}]
+                                        :selected (:tab db)
+                                        :on-select [:nav/tab]}]
+       :trailing [:ui/button {:label "New" :variant :primary :on-press [:notes/new]}]}]
+     [:cloview/preference-group {:title "Appearance" :style {:padding 18}}
+      [:cloview/action-row {:title "Dark style"
+                            :subtitle "Use the Adwaita dark palette"
+                            :trailing [:ui/switch {:checked (:dark? db)
+                                                   :on-toggle [:prefs/dark]}]}]]]
+
+    ;; In javafx/src/gnome_notes/javafx/main.clj:
+    (app/start! {:store core/store :view core/root :title "Notes" :design :gnome})
+    ```
+</details>
+
+<details>
+  <summary><strong>4. Quantitative, scientific, or interactive R workbench (Mode B)</strong> — Recommended: <code>JavaFX</code> (cross-platform) or <code>WPF</code> (Windows) + <code>modules/bridge</code></summary>
+
+  - **Why:** Pair a responsive native UI (`:design :modern` or `:fluent`, plus `:cloview/stat-card`, `:ui/slider`, `:ui/progress` and `:ui/split-view`) with decoupled `Rscript`, Java or C# worker processes over `cloview.bridge` and `cloview.bridge.rplot`.
+  - **Initialize:**
+    ```bash
+    bb init ../quant-desk --target javafx --logic backend --backend java --with licensing
+    ```
+  - **Entry point:**
+    ```clojure
+    (app/start! {:store core/store
+                 :view core/root
+                 :title "Quant Desk"
+                 :width 1180 :height 820
+                 :design :modern})
+    ```
+</details>
+
+<details>
+  <summary><strong>5. Opt-in V1 AOT Flutter desktop or mobile baseline</strong> — <code>ClojureDart · Flutter</code> (feature-frozen)</summary>
+
+  - **Why:** Preserved on `main` for teams targeting the V1 canonical tag subset across Flutter desktop or mobile (`docs/FLUTTER_TARGET.md`). Does not receive Stage 3+ `desktop-tags` (`:ui/progress`, `:ui/slider`, `:ui/divider`, `:ui/text-area`).
+  - **Initialize:**
+    ```bash
+    bb init ../mobile-v1 --target flutter
+    ```
+</details>
+
+### AI Prompt Builder (Vibe-Coding & Power-User Stacks)
+
+Cloview's data-driven architecture (`cloview.core.tree/all-tags`, pure event handlers,
+map effects, and `clojure -M:static-check`) is designed so AI coding assistants can
+scaffold and verify complete native desktop applications reliably. Open
+**[`docs/selector.html`](docs/selector.html)** to generate customized prompts interactively,
+or copy from the two workflows below.
+
+#### Workflow 1 — Vibe-Coding guided init prompt (AI interviews you first)
+
+Paste this block into your AI coding assistant alongside your rough app idea. It instructs
+the assistant to ask **four short multiple-choice questions** before writing code, then
+scaffold and verify the project on one primary target:
+
+```text
+You are building a native desktop app with Cloview (checkout at ../cloview-core; read
+../cloview-core/CLAUDE.md and ../cloview-core/README.md first).
+
+My app idea:
+<DESCRIBE YOUR ROUGH APP IDEA HERE>
+
+Before scaffolding or writing code, ask me 4 concise multiple-choice questions and wait
+for my answers:
+1. OS Compatibility:
+   (A) Windows-only  (B) Windows + Linux  (C) Windows + Linux + macOS
+2. Primary Target Host:
+   (A) ClojureCLR / WPF (Windows-native .NET 10, built-in WPF Fluent ThemeMode default)
+   (B) Clojure/JVM / JavaFX (cross-platform Windows/Linux/macOS, native Modena default)
+   Note trade-offs briefly; Flutter is an opt-in feature-frozen V1 baseline and JDK Panama
+   GTK 4 / GNOME (Libadwaita) is a planned post-R roadmap host.
+3. Design System & Colour Mode:
+   (A) Host Native Default (built-in WPF Fluent on ClojureCLR; stock Modena on JavaFX)
+   (B) :fluent (Windows 11 Fluent 2)
+   (C) :gnome (GNOME HIG / Adwaita + :cloview/header-bar, :cloview/view-switcher,
+       :cloview/preference-group, :cloview/action-row)
+   (D) :modern (high-density Web / GitHub Primer modeled on AtlantaFX)
+   Plus colour mode :light or :dark (noting per-host defaults and caveats).
+4. Business Logic Mode & Extras:
+   (A) Mode A — same-host pure .cljc in-process (--logic same-host)
+   (B) Mode B — decoupled JSON-RPC 2.0 backend over cloview.bridge (--logic backend
+       --backend java|csharp, or R via cloview.bridge.rplot / Python / Dart)
+   Plus whether to enable offline ES256 feature trials/keys (--with licensing).
+
+After I answer:
+- Run the matching `bb init ../<app-name> ...` command from ../cloview-core.
+- Develop on ONLY that one primary target day-to-day (never configure multiple GUI targets
+  during daily iteration).
+- Put state, pure event/subscription handlers (`register!`), data effects, and views in
+  `shared/src/<ns>/core.cljc` using canonical tags (`cloview.core.tree/all-tags`),
+  `cloview.core.theme`, and `cloview.core.components` (`components/register!`).
+- Configure `(app/start! ...)` in the primary target entry point with my chosen `:design`
+  and `:theme`.
+- Follow Cloview portability rules (no `compare-and-set!` with literals, no `str` on
+  doubles in UI/JSON, ordinal sorting via `cloview.core.order`).
+- Run `bb test` and `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .`
+  until 0 failures and 0 static-check problems remain.
+```
+
+#### Workflow 2 — Power-User direct stack constraint block (prepend or append)
+
+Experienced users who already know their stack can paste a self-contained constraint block
+**either directly before or directly after** their feature specification:
+
+```text
+[Cloview Architecture & Stack Constraint Block]
+- Checkout: ../cloview-core (follow ../cloview-core/CLAUDE.md portability & architecture rules)
+- OS Scope: <Windows-only | Windows + Linux + macOS | Linux-first>
+- Primary Target Host: <javafx | wpf> (develop & run ONLY this primary target day-to-day)
+- Design System & Mode: <Host Native Default | :design :fluent | :design :gnome | :design :modern>, :theme <:light | :dark>
+- Logic Mode: <Mode A (--logic same-host, pure .cljc) | Mode B (--logic backend --backend java|csharp + cloview.bridge)>
+- Optional Modules: <none | --with licensing | :bridge + cloview.bridge.rplot (:r/plot)>
+- Init Command: bb init ../<app-name> --target <javafx|wpf> [--logic backend --backend <java|csharp>] [--with licensing]
+- Implementation Rules:
+  1. Keep >=85% of code in `shared/src/<ns>/core.cljc` (single immutable store, pure
+     `:events-db`/`:events-fx`/`:subs` registered in `register!`, side effects as data maps).
+  2. Build views from canonical tags (`cloview.core.tree/all-tags`: V1 tags + desktop
+     `:ui/progress`, `:ui/slider`, `:ui/divider`, `:ui/text-area`), `cloview.core.theme`
+     helpers, and `cloview.core.components` (`card`, `badge`, `stat-card`,
+     `section-header`, `callout`, `chip-group`, `month-grid`, `header-bar`,
+     `view-switcher`, `preference-group`, `action-row`; call `(components/register!)`).
+  3. Attach `:test-id` to interactive controls and key dynamic siblings with `:key`.
+  4. Verify headless unit tests (`bb test`, plus `bb test:clr` / `bb smoke:wpf` on WPF) and
+     static analysis (`clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .`)
+     with 0 errors.
+[/Cloview Architecture & Stack Constraint Block]
+```
+
+Ready-to-paste pre-combined power-user blocks (click to expand and prepend or append to your feature prompt):
+
+<details>
+  <summary><strong>Preset A — Windows Native · ClojureCLR / WPF · Built-in Fluent · Mode A (<code>.cljc</code>)</strong></summary>
+
+  ```text
+  [Cloview Architecture & Stack Constraint Block]
+  - Checkout: ../cloview-core (read ../cloview-core/CLAUDE.md first)
+  - OS Scope: Windows 10 / 11 (.NET 10 CloViewHost)
+  - Primary Target Host: wpf (develop ONLY on WPF day-to-day; do not add javafx/flutter)
+  - Design System & Mode: Host Default built-in WPF Fluent ThemeMode (:theme :light; no --no-fluent), paired with cloview.core.theme (:fluent) tokens & cloview.core.components
+  - Logic Mode: Mode A (--logic same-host, in-process .cljc state/events/effects)
+  - Init Command: bb init ../<app-name> --target wpf
+  - Entry Point: (app/start! {:store core/store :view core/root :title "<Title>" :theme :light})
+  - Rules: Pure handlers in `register!`, canonical tags + `desktop-tags` (`:ui/progress`, `:ui/slider`, `:ui/divider`, `:ui/text-area`), `(components/register!)`, no type hints on struct locals in `.cljr`, no `compare-and-set!` with literals, no `str` on doubles. Verify with `bb test`, `bb test:clr`, `bb smoke:wpf`, and `static_check.clj` (0 problems).
+  [/Cloview Architecture & Stack Constraint Block]
+  ```
+</details>
+
+<details>
+  <summary><strong>Preset B — Cross-Platform Desktop · Clojure/JVM JavaFX · Modern GitHub (<code>:modern</code>) · Mode A</strong></summary>
+
+  ```text
+  [Cloview Architecture & Stack Constraint Block]
+  - Checkout: ../cloview-core (read ../cloview-core/CLAUDE.md first)
+  - OS Scope: Windows + Linux + macOS (JDK 21+ recommended)
+  - Primary Target Host: javafx (develop ONLY on JavaFX day-to-day)
+  - Design System & Mode: Opt-in :design :modern (Web / GitHub Primer aesthetic modeled on AtlantaFX), :theme :light (support toggling :dark via cloview.core.theme)
+  - Logic Mode: Mode A (--logic same-host, in-process .cljc state/events/effects)
+  - Init Command: bb init ../<app-name> --target javafx
+  - Entry Point: (app/start! {:store core/store :view core/root :title "<Title>" :design :modern :theme :light})
+  - Rules: Pure handlers in `register!`, canonical tags + `desktop-tags`, `cloview.core.theme` (`{:design :modern :mode ...}`), `(components/register!)` (`card`, `stat-card`, `badge`, `section-header`, `callout`), `:test-id` on controls. Verify with `bb test` and `static_check.clj` (0 problems).
+  [/Cloview Architecture & Stack Constraint Block]
+  ```
+</details>
+
+<details>
+  <summary><strong>Preset C — Quant / Scientific Workbench · JavaFX (or WPF) · Modern/Fluent · Mode B (<code>Java</code> / <code>R</code>) + Licensing</strong></summary>
+
+  ```text
+  [Cloview Architecture & Stack Constraint Block]
+  - Checkout: ../cloview-core (read ../cloview-core/CLAUDE.md, docs/POLYGLOT_BACKEND_ARCHITECTURE.md, docs/R_VISUALIZATION_INTEGRATION.md, docs/LICENSING.md)
+  - OS Scope: Cross-platform desktop (javafx; or --target wpf for Windows-only)
+  - Primary Target Host: javafx (single primary target during development)
+  - Design System & Mode: :design :modern (high-density GitHub Primer), :theme :dark (or :light)
+  - Logic Mode: Mode B (--logic backend --backend java --with licensing), using cloview.bridge (:backend/call, :backend/stream), optional cloview.bridge.rplot (:r/plot -> :ui/image with :on-error fallback), and cloview.licensing/wrap-gated-event + :cloview/license-modal
+  - Init Command: bb init ../<app-name> --target javafx --logic backend --backend java --with licensing
+  - Entry Point: (app/start! {:store core/store :view core/root :title "<Title>" :width 1200 :height 820 :design :modern :theme :dark})
+  - Rules: Keep deterministic loopback backend contract in `shared/` for fast headless unit tests (`cloview.bridge.loopback`), use `:ui/split-view`, `:ui/slider`, `:ui/progress`, `:cloview/stat-card`, `:cloview/callout`, and verify with `bb test` + `static_check.clj` (0 problems).
+  [/Cloview Architecture & Stack Constraint Block]
+  ```
+</details>
+
+<details>
+  <summary><strong>Preset D — Linux / GNOME HIG Desktop · Clojure/JVM JavaFX · <code>:design :gnome</code> + HIG Composites</strong></summary>
+
+  ```text
+  [Cloview Architecture & Stack Constraint Block]
+  - Checkout: ../cloview-core (read ../cloview-core/CLAUDE.md first)
+  - OS Scope: Linux + Windows + macOS (portable .cljc ready for future JDK Panama modules/gtk)
+  - Primary Target Host: javafx (develop ONLY on JavaFX day-to-day)
+  - Design System & Mode: Opt-in :design :gnome (GNOME HIG / Adwaita #3584E4 accent, 12px card radii, generous spacing), :theme :light (or :dark)
+  - Logic Mode: Mode A (--logic same-host, pure .cljc)
+  - Init Command: bb init ../<app-name> --target javafx
+  - Entry Point: (app/start! {:store core/store :view core/root :title "<Title>" :design :gnome :theme :light})
+  - Rules: Call `(components/register!)` and structure the shell with `:cloview/header-bar`, `:cloview/view-switcher`, `:cloview/preference-group`, and `:cloview/action-row` using pure canonical tags (no host interop in `shared/`). Verify with `bb test` and `static_check.clj` (0 problems).
+  [/Cloview Architecture & Stack Constraint Block]
+  ```
+</details>
+
 ## Start a project
 
 From a cloview-core checkout, with [babashka](https://babashka.org):
@@ -259,7 +625,7 @@ entry points plus optional `:ui/native` renderers. In the fitness app, about 90%
 code is in `shared/` (2,622 lines, against 220–280 per target; smokes and tests excluded).
 An app needs only the targets it ships.
 
-## 🏆 Featured Success Stories & Showcase
+## Featured Success Stories & Showcase
 
 Running apps explain cloview better than any page of documentation. The companion
 repository **[cloview-examples]** holds the runnable reference apps and the community
@@ -279,6 +645,7 @@ Built something with cloview? List it in the community showcase: see
 
 | Document | What it covers |
 |---|---|
+| [`docs/selector.html`](docs/selector.html) | standalone interactive Target Host × OS × Design System configurator with live token swatches and copyable `bb init` / `app/start!` snippets |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | how the pieces fit, repository map, vocabulary, portability rules, verification, how to extend |
 | [`docs/POLYGLOT_BACKEND_ARCHITECTURE.md`](docs/POLYGLOT_BACKEND_ARCHITECTURE.md) | Mode A vs Mode B; the `cloview-bridge/1` protocol, effects, the manifest and the launcher lifecycle |
 | [`docs/LICENSING.md`](docs/LICENSING.md) | feature gates, metered trials, offline ES256 licence keys, device binding, store rules |
@@ -300,9 +667,9 @@ cloview-core/
 ├── deps.edn  bb.edn          JVM aliases and babashka tasks (bb tasks lists them)
 ├── modules/
 │   ├── core/       .cljc     tree, store, reconcile (HostOps + keyed reconciler + MockHostOps),
-│   │                         style, color, components, order, memo, text
+│   │                         style, theme, color, components, order, memo, text
 │   ├── fx/         .cljc     effect runners for JVM and CLR (+ frozen Dart), CSV/JSON codec
-│   ├── javafx/     .clj      cljfx translation, lifecycles, JavaFX app shell
+│   ├── javafx/     .clj      cljfx translation, lifecycles, theme presets, JavaFX app shell
 │   ├── wpf/        .cljr     WPF HostOps, Dispatcher integration, GIF animation, app shell
 │   │   └── host-template/    CloViewHost.csproj + Program.cs ([STAThread] C# host)
 │   ├── flutter/    .cljd     Flutter adapters and app shell (opt-in, feature-frozen; see docs/FLUTTER_TARGET.md)
