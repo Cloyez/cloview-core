@@ -46,12 +46,12 @@
     body {
       margin: 0;
       padding: 24px 18px 44px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, Cantarell, "PingFang HK", "PingFang TC", "PingFang SC", "Microsoft JhengHei", "Microsoft YaHei", "Noto Sans CJK TC", "Noto Sans CJK SC", sans-serif;
       background: var(--bg-canvas);
       color: var(--text-primary);
-      line-height: 1.5;
+      line-height: 1.55;
     }
-    .wrap { max-width: 1080px; margin: 0 auto; }
+    .wrap { max-width: 1100px; margin: 0 auto; }
     header {
       display: flex;
       flex-wrap: wrap;
@@ -60,15 +60,56 @@
       gap: 12px;
       margin-bottom: 18px;
     }
+    .header-title-box {
+      flex: 1 1 360px;
+      min-width: 260px;
+    }
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+    }
     h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
     h2.sec-heading { font-size: 17px; margin: 0 0 4px; }
     .subtitle { margin: 0; font-size: 13.5px; color: var(--text-secondary); }
+    .lang-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px;
+    }
+    .lang-pill {
+      background: transparent;
+      color: var(--text-secondary);
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: color 0.12s, background 0.12s, border-color 0.12s;
+    }
+    .lang-pill:hover {
+      color: var(--accent);
+    }
+    .lang-pill.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
     .mode-btn {
       background: var(--bg-surface);
       color: var(--text-primary);
       border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 6px 12px;
+      border-radius: 999px;
+      padding: 6px 13px;
+      font-family: inherit;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
@@ -102,6 +143,7 @@
       border: 1px solid var(--border);
       border-radius: 999px;
       padding: 5px 12px;
+      font-family: inherit;
       font-size: 12.5px;
       font-weight: 500;
       cursor: pointer;
@@ -162,6 +204,11 @@
       margin-bottom: 8px;
     }
     .rec-title { font-size: 16.5px; font-weight: 700; margin: 0; }
+    .rec-rationale {
+      margin: 4px 0 10px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
     .badges { display: flex; flex-wrap: wrap; gap: 6px; }
     .badge {
       font-size: 11px;
@@ -200,7 +247,7 @@
       border-radius: 7px;
       padding: 8px 11px;
     }
-    .meta-box strong { display: block; font-size: 11.5px; color: var(--text-secondary); }
+    .meta-box strong { display: block; font-size: 11.5px; color: var(--text-secondary); margin-bottom: 2px; }
     .caveat {
       background: var(--warn-soft);
       border: 1px solid var(--warn);
@@ -239,6 +286,7 @@
       border: 1px solid var(--border);
       border-radius: 5px;
       padding: 3px 10px;
+      font-family: inherit;
       font-size: 11.5px;
       font-weight: 600;
       cursor: pointer;
@@ -307,43 +355,52 @@
 <body data-ui-mode="light">
   <div class="wrap">
     <header>
-      <div>
-        <h1>Cloview Target Host, Design System &amp; AI Prompt Builder</h1>
-        <p class="subtitle">Select OS, design system and runtime to compare hosts, preview tokens, and generate AI initialization prompts.</p>
+      <div class="header-title-box">
+        <h1 data-i18n="headerTitle">Cloview Target Host, Design System &amp; AI Prompt Builder</h1>
+        <p class="subtitle" data-i18n="headerSubtitle">Select OS, design system and runtime to compare desktop hosts, preview tokens, and generate AI initialization prompts.</p>
       </div>
-      <button id="toggle-ui-mode" class="mode-btn" type="button">Preview Dark (:dark) Tokens</button>
+      <div class="header-actions">
+        <div class="lang-group" id="lang-pills" role="group" aria-label="Language">
+          <button class="lang-pill active" data-lang="en" type="button">English</button>
+          <button class="lang-pill" data-lang="fr" type="button">Français</button>
+          <button class="lang-pill" data-lang="zh-CN" type="button">简体中文</button>
+          <button class="lang-pill" data-lang="zh-HK" type="button">繁體中文(香港)</button>
+          <button class="lang-pill" data-lang="zh-TW" type="button">繁體中文(台灣)</button>
+        </div>
+        <button id="toggle-ui-mode" class="mode-btn" type="button">Dark UI (:dark)</button>
+      </div>
     </header>
 
     <section class="panel">
       <div class="filter-grid">
         <div>
-          <div class="filter-label">1. Target Operating System</div>
+          <div class="filter-label" data-i18n="filterOsLabel">1. Target Operating System</div>
           <div class="pills" id="os-pills">
-            <button class="pill active" data-val="cross" type="button">Win + Linux + macOS</button>
-            <button class="pill" data-val="windows" type="button">Windows Only</button>
-            <button class="pill" data-val="linux" type="button">Linux First</button>
-            <button class="pill" data-val="macos" type="button">macOS</button>
-            <button class="pill" data-val="mobile" type="button">Mobile / AOT (V1)</button>
+            <button class="pill active" data-val="cross" data-i18n="osCross" type="button">Win + Linux + macOS</button>
+            <button class="pill" data-val="windows" data-i18n="osWindows" type="button">Windows Only</button>
+            <button class="pill" data-val="linux" data-i18n="osLinux" type="button">Linux First</button>
+            <button class="pill" data-val="macos" data-i18n="osMacos" type="button">macOS</button>
+            <button class="pill" data-val="mobile" data-i18n="osMobile" type="button">Mobile / AOT (V1)</button>
           </div>
         </div>
         <div>
-          <div class="filter-label">2. Design System</div>
+          <div class="filter-label" data-i18n="filterDesignLabel">2. Design System</div>
           <div class="pills" id="design-pills">
-            <button class="pill active" data-val="native" type="button">Host Native Default</button>
-            <button class="pill" data-val="fluent" type="button">Fluent (:fluent)</button>
-            <button class="pill" data-val="gnome" type="button">GNOME HIG (:gnome)</button>
-            <button class="pill" data-val="modern" type="button">Modern / GitHub (:modern)</button>
-            <button class="pill" data-val="apple" type="button">Apple HIG (:apple - Planned)</button>
+            <button class="pill active" data-val="native" data-i18n="designNative" type="button">Host Native Default</button>
+            <button class="pill" data-val="fluent" data-i18n="designFluent" type="button">Fluent (:fluent)</button>
+            <button class="pill" data-val="gnome" data-i18n="designGnome" type="button">GNOME HIG (:gnome)</button>
+            <button class="pill" data-val="modern" data-i18n="designModern" type="button">Modern / GitHub (:modern)</button>
+            <button class="pill" data-val="apple" data-i18n="designApple" type="button">Apple HIG (:apple - Planned)</button>
           </div>
         </div>
         <div>
-          <div class="filter-label">3. Runtime &amp; Backend Mode</div>
+          <div class="filter-label" data-i18n="filterRtLabel">3. Runtime &amp; Backend Mode</div>
           <div class="pills" id="rt-pills">
-            <button class="pill active" data-val="any" type="button">Mode A (.cljc Recommended)</button>
-            <button class="pill" data-val="jvm" type="button">Clojure/JVM</button>
-            <button class="pill" data-val="clr" type="button">ClojureCLR (.NET 10)</button>
-            <button class="pill" data-val="modeb" type="button">Mode B Polyglot / R</button>
-            <button class="pill" data-val="panama" type="button">Future JDK Panama FFM</button>
+            <button class="pill active" data-val="any" data-i18n="rtAny" type="button">Mode A (.cljc Recommended)</button>
+            <button class="pill" data-val="jvm" data-i18n="rtJvm" type="button">Clojure/JVM</button>
+            <button class="pill" data-val="clr" data-i18n="rtClr" type="button">ClojureCLR (.NET 10)</button>
+            <button class="pill" data-val="modeb" data-i18n="rtModeb" type="button">Mode B Polyglot / R</button>
+            <button class="pill" data-val="panama" data-i18n="rtPanama" type="button">Future JDK Panama FFM</button>
           </div>
         </div>
       </div>
@@ -353,54 +410,54 @@
     <section class="panel" id="prompt-builder">
       <div class="rec-head">
         <div>
-          <h2 class="sec-heading">AI Prompt Builder</h2>
-          <p class="subtitle">Generate either a Vibe-Coding guided 4-question interview prompt or a Power-User stack constraint block synced with the filters above.</p>
+          <h2 class="sec-heading" data-i18n="pbTitle">AI Prompt Builder</h2>
+          <p class="subtitle" data-i18n="pbSubtitle">Generate either a Vibe-Coding guided 4-question interview prompt or a Power-User stack constraint block synced with the filters above.</p>
         </div>
         <div class="pills" id="workflow-pills">
-          <button class="pill" data-val="vibe" type="button">Workflow 1: Vibe-Coding Interview</button>
-          <button class="pill active" data-val="power" type="button">Workflow 2: Power-User Stack Block</button>
+          <button class="pill" data-val="vibe" data-i18n="wfVibe" type="button">Workflow 1: Vibe-Coding Interview</button>
+          <button class="pill active" data-val="power" data-i18n="wfPower" type="button">Workflow 2: Power-User Stack Block</button>
         </div>
       </div>
 
       <div class="prompt-controls" id="power-controls">
         <div>
-          <div class="filter-label">App Directory / Name</div>
+          <div class="filter-label" data-i18n="appNameLabel">App Directory / Name</div>
           <input id="app-name-input" class="text-input" type="text" value="my-workbench" placeholder="my-app (lowercase-hyphenated)">
         </div>
         <div>
-          <div class="filter-label">Backend Language (when Mode B)</div>
+          <div class="filter-label" data-i18n="backendLabel">Backend Language (when Mode B)</div>
           <div class="pills" id="backend-pills">
-            <button class="pill active" data-val="same-host" type="button">Mode A (.cljc)</button>
-            <button class="pill" data-val="java" type="button">Mode B: Java</button>
-            <button class="pill" data-val="csharp" type="button">Mode B: C#</button>
-            <button class="pill" data-val="r" type="button">Mode B: R (:r/plot)</button>
+            <button class="pill active" data-val="same-host" data-i18n="beSameHost" type="button">Mode A (.cljc)</button>
+            <button class="pill" data-val="java" data-i18n="beJava" type="button">Mode B: Java</button>
+            <button class="pill" data-val="csharp" data-i18n="beCsharp" type="button">Mode B: C#</button>
+            <button class="pill" data-val="r" data-i18n="beR" type="button">Mode B: R (:r/plot)</button>
           </div>
         </div>
         <div>
-          <div class="filter-label">Optional Modules</div>
+          <div class="filter-label" data-i18n="optModulesLabel">Optional Modules</div>
           <div class="check-row">
-            <label><input type="checkbox" id="chk-licensing"> Offline ES256 Licensing (<code>--with licensing</code>)</label>
-            <label><input type="checkbox" id="chk-rplot"> R ggplot2 Figures (<code>:r/plot</code>)</label>
+            <label><input type="checkbox" id="chk-licensing"> <span data-i18n="chkLicensingText">Offline ES256 Licensing</span> (<code>--with licensing</code>)</label>
+            <label><input type="checkbox" id="chk-rplot"> <span data-i18n="chkRplotText">Interactive R ggplot2 Plots</span> (<code>:r/plot</code> · <code>:ui/interactive-plot</code>)</label>
           </div>
         </div>
         <div>
-          <div class="filter-label">Stack Block Placement</div>
+          <div class="filter-label" data-i18n="placementLabel">Stack Block Placement</div>
           <div class="pills" id="placement-pills">
-            <button class="pill active" data-val="before" type="button">Before Feature Spec</button>
-            <button class="pill" data-val="after" type="button">After Feature Spec</button>
-            <button class="pill" data-val="only" type="button">Stack Block Only</button>
+            <button class="pill active" data-val="before" data-i18n="placeBefore" type="button">Before Feature Spec</button>
+            <button class="pill" data-val="after" data-i18n="placeAfter" type="button">After Feature Spec</button>
+            <button class="pill" data-val="only" data-i18n="placeOnly" type="button">Stack Block Only</button>
           </div>
         </div>
       </div>
 
       <div style="margin-bottom: 10px;">
-        <div class="filter-label" id="idea-label">Feature Requirements / App Idea (optional — combined with the prompt below)</div>
+        <div class="filter-label" id="idea-label">Feature Specification (optional — combined before or after the stack constraint block)</div>
         <textarea id="feature-input" class="textarea-input" placeholder="Describe what your desktop application should do (screens, domain rules, files/APIs, charts)..."></textarea>
       </div>
 
       <div class="code-block">
         <div class="code-head">
-          <span id="prompt-preview-title">Generated Power-User Prompt</span>
+          <span id="prompt-preview-title">Workflow 2 — Power-User Direct Stack Constraint Prompt</span>
           <button id="copy-prompt-btn" class="copy-btn primary-copy" type="button">Copy AI Prompt</button>
         </div>
         <pre id="prompt-output"></pre>
@@ -409,14 +466,933 @@
 
     <section class="cards" id="results"></section>
 
-    <footer>
-      Cloview Stage 3+ Architecture (Decisions 108-110) · Zero-dependency offline configurator &amp; AI prompt composer.
+    <footer data-i18n="footerText">
+      Cloview Stage 3+ Architecture (Decisions 108-111) · Zero-dependency offline configurator &amp; AI prompt builder.
     </footer>
   </div>
 
   <script>
     (function () {
+      var SUPPORTED_LANGS = ["en", "fr", "zh-CN", "zh-HK", "zh-TW"];
+      var STORAGE_KEY = "cloview_selector_lang";
+
+      var I18N = {
+        "en": {
+          docTitle: "Cloview — Target Host, Design System & AI Prompt Builder",
+          headerTitle: "Cloview Target Host, Design System & AI Prompt Builder",
+          headerSubtitle: "Select OS, design system and runtime to compare desktop hosts, preview tokens, and generate AI initialization prompts.",
+          langGroupAria: "Language selector",
+          themeToggleDark: "Dark UI (:dark)",
+          themeToggleLight: "Light UI (:light)",
+          filterOsLabel: "1. Target Operating System",
+          osCross: "Win + Linux + macOS",
+          osWindows: "Windows Only",
+          osLinux: "Linux First",
+          osMacos: "macOS",
+          osMobile: "Mobile / AOT (V1)",
+          filterDesignLabel: "2. Design System",
+          designNative: "Host Native Default",
+          designFluent: "Fluent (:fluent)",
+          designGnome: "GNOME HIG (:gnome)",
+          designModern: "Modern / GitHub (:modern)",
+          designApple: "Apple HIG (:apple - Planned)",
+          filterRtLabel: "3. Runtime & Backend Mode",
+          rtAny: "Mode A (.cljc Recommended)",
+          rtJvm: "Clojure/JVM",
+          rtClr: "ClojureCLR (.NET 10)",
+          rtModeb: "Mode B Polyglot / R",
+          rtPanama: "Future JDK Panama FFM",
+          palFluentName: "Fluent (:fluent)",
+          palFluentRadius: "6px / 10px",
+          palGnomeName: "GNOME HIG (:gnome)",
+          palGnomeRadius: "8px / 12px / Pill",
+          palModernName: "Modern / GitHub Primer (:modern)",
+          palModernRadius: "6px sharp",
+          swatchHeading: "Token Preview — {name} ({mode}, radii {radius}):",
+          swCanvas: "Canvas",
+          swSurface: "Surface",
+          swBorder: "Border",
+          swText: "Text",
+          swAccent: "Accent",
+          swPrimary: "Primary Btn",
+          swDanger: "Danger",
+          pbTitle: "AI Prompt Builder",
+          pbSubtitle: "Generate either a Vibe-Coding guided 4-question interview prompt or a Power-User stack constraint block synced with the filters above.",
+          wfVibe: "Workflow 1: Vibe-Coding Interview",
+          wfPower: "Workflow 2: Power-User Stack Block",
+          appNameLabel: "App Directory / Name",
+          appNamePlaceholder: "my-app (lowercase-hyphenated)",
+          backendLabel: "Backend Language (when Mode B)",
+          beSameHost: "Mode A (.cljc)",
+          beJava: "Mode B: Java",
+          beCsharp: "Mode B: C#",
+          beR: "Mode B: R (:r/plot)",
+          optModulesLabel: "Optional Modules",
+          chkLicensingText: "Offline ES256 Licensing",
+          chkRplotText: "Interactive R ggplot2 Plots",
+          placementLabel: "Stack Block Placement",
+          placeBefore: "Before Feature Spec",
+          placeAfter: "After Feature Spec",
+          placeOnly: "Stack Block Only",
+          ideaLabelVibe: "Rough App Idea (embedded into the 4-question Vibe-Coding interview prompt)",
+          ideaLabelPower: "Feature Specification (optional — combined before or after the stack constraint block)",
+          featurePlaceholderVibe: "Describe your rough desktop software idea, target users, and main workflows...",
+          featurePlaceholderPower: "Describe what your desktop software should do (screens, domain rules, files/APIs, interactive charts)...",
+          previewTitleVibe: "Workflow 1 — Vibe-Coding Guided Init Prompt (AI asks 4 questions first)",
+          previewTitlePower: "Workflow 2 — Power-User Direct Stack Constraint Prompt",
+          copyPromptBtn: "Copy AI Prompt",
+          copyCodeBtn: "Copy",
+          copiedBtn: "Copied to Clipboard!",
+          badgeTopMatch: "Recommended Target Host",
+          statusActivePrimary: "Active Primary",
+          statusPlannedPostR: "Planned Post-R",
+          statusFrozenV1: "Frozen V1 Opt-in",
+          metaSupportedOses: "Supported OSes",
+          metaDefaultTheme: "Out-of-the-Box Default Theme",
+          metaDesignSystems: "Universal Design Systems",
+          noteLabel: "Note:",
+          codeInitLabel: "Terminal Initialization",
+          codeEntryLabel: "Host Entry Point Code",
+          jfxTitle: "Clojure/JVM · JavaFX (modules/javafx)",
+          jfxRationale: "Recommended cross-platform desktop host running from one JDK toolchain across Windows, Linux, and macOS with native Canvas interactive R plot overlays.",
+          jfxOsLabel: "Windows, Linux, macOS",
+          jfxDefaultTheme: "Native JavaFX Modena (zero unrequested CSS overrides)",
+          jfxDesignSupport: "Opt-in :modern (GitHub Primer / AtlantaFX), :fluent (planned JMetro ref), :gnome (Adwaita HIG + HIG composites), or custom :stylesheets URIs",
+          jfxDesignSummaryOptIn: "Opt-in :design {design}, :theme {mode}",
+          jfxDesignSummaryNative: "Host Native Default (JavaFX Modena)",
+          jfxCommentNative: "; Native JavaFX Modena default",
+          jfxCaveatApple: "Apple HIG (:apple) is reserved/planned in cloview.core.theme/design-systems. On macOS today, use native Modena or opt-in :design :modern.",
+          jfxCaveatNative: "JavaFX defaults to stock Modena so applications receive zero unrequested CSS overrides. Opt into :design :modern | :fluent | :gnome or :stylesheets [...] when you want a universal design system.",
+          wpfTitle: "ClojureCLR · WPF (modules/wpf)",
+          wpfRationale: "Recommended Windows-native desktop host compiling to a lightweight .NET 10 CloViewHost executable with built-in WPF Fluent and zero browser overhead.",
+          wpfOsLabel: "Windows 10 / 11 (.NET 10, 9/8 fallback)",
+          wpfDefaultTheme: "Built-in WPF Fluent (PresentationFramework.Fluent ThemeMode; opt-out --no-fluent / :fluent? false)",
+          wpfDesignSupport: ":fluent (enabled by default) + opt-in :modern and :gnome presets (--design / CLOVIEW_DESIGN)",
+          wpfDesignSummaryOptIn: "Opt-in :design {design} over WPF ThemeMode, :theme {mode}",
+          wpfDesignSummaryNative: "Host Default built-in WPF Fluent ThemeMode (:theme {mode})",
+          wpfCommentNative: "; Built-in WPF Fluent ThemeMode default",
+          wpfCaveat: "Built-in .NET 9/10 WPF Fluent styles stock controls cleanly with zero extra NuGet dependencies; full WinUI 3 / Fluent 2 fidelity (pill ToggleSwitch, Mica backdrops) requires custom styling refinement or the scheduled iNKORE.UI.WPF.Modern follow-up stage.",
+          gtkTitle: "JDK Panama · GTK 4 + GNOME / Libadwaita (modules/gtk)",
+          gtkRationale: "Planned reference GNOME / Linux desktop host via JDK 22+/25 Panama FFM; build portable HIG views today on JavaFX using :design :gnome and Cloview HIG components.",
+          gtkOsLabel: "Cross-platform (staged rollout: Stage A Windows spike -> Stage B Linux WSL2/Wayland/X11 -> Stage C macOS hardware)",
+          gtkDefaultTheme: "GNOME HIG (:design :gnome, native Libadwaita)",
+          gtkDesignSupport: ":gnome (reference host); :modern and :fluent via best-effort GTK 4 CSS overrides",
+          gtkDesignSummary: "Today on JavaFX with :design :gnome + HIG composites (future modules/gtk default :gnome)",
+          gtkCaveatNonHig: "Non-HIG themes (:fluent, :modern) on the GTK 4 / Libadwaita host will be best-effort within Libadwaita's widget architecture and may require app-level manual refinement. Scheduled after the active desktop core and interactive R milestones.",
+          gtkCaveatDefault: "Scheduled after the active desktop core, interactive R visualization and cloview-examples R/UI-UX milestones. Build today on JavaFX with :design :gnome and :cloview/header-bar, :cloview/view-switcher, :cloview/preference-group and :cloview/action-row.",
+          gtkCodeComments: ";; Portable GNOME HIG components work today on JavaFX & WPF:\n;; (components/register!) registers :cloview/header-bar, :cloview/view-switcher,\n;; :cloview/preference-group and :cloview/action-row.\n;; Planned modules/gtk entry point:",
+          flTitle: "ClojureDart · Flutter (modules/flutter)",
+          flRationale: "Feature-frozen V1 opt-in baseline preserved on main for teams targeting the V1 canonical tag subset across Flutter desktop or mobile.",
+          flOsLabel: "Windows, Linux, macOS, Android, iOS",
+          flDefaultTheme: "Material 3 V1 canonical widget adapters",
+          flDesignSupport: "Frozen at V1 canonical :style subset (excludes Stage 3+ desktop-tags such as :ui/interactive-plot)",
+          flDesignSummary: "V1 canonical :style subset (frozen Flutter baseline)",
+          flCaveat: "Opt-in feature-frozen V1 baseline (see docs/FLUTTER_TARGET.md). Active Stage 3+ desktop features target Clojure/JVM (JavaFX) and ClojureCLR (WPF).",
+          flCodeComments: ";; See docs/FLUTTER_TARGET.md for Flutter >= 3.35 setup and commands.",
+          vibeIntro: "You are building a native desktop software application with Cloview (checkout at ../cloview-core; read ../cloview-core/CLAUDE.md and ../cloview-core/README.md first).",
+          vibeIdeaHeading: "My app idea:",
+          vibeIdeaFallback: "<DESCRIBE YOUR ROUGH APP IDEA HERE>",
+          vibeAsk4: "Before scaffolding or writing code, ask me 4 concise multiple-choice questions and wait for my answers:",
+          vibeQ1: "1. OS Compatibility: (A) Windows-only  (B) Windows + Linux  (C) Windows + Linux + macOS",
+          vibeQ2a: "2. Primary Target Host:",
+          vibeQ2b: "   (A) ClojureCLR / WPF (Windows-native .NET 10, built-in WPF Fluent ThemeMode default)",
+          vibeQ2c: "   (B) Clojure/JVM / JavaFX (cross-platform Windows/Linux/macOS, native Modena default)",
+          vibeQ2d: "   Note per-host trade-offs briefly (Flutter is an opt-in feature-frozen V1 baseline; JDK Panama GTK 4 / GNOME Libadwaita is a planned post-R roadmap host).",
+          vibeQ3a: "3. Design System & Colour Mode:",
+          vibeQ3b: "   (A) Host Native Default (built-in WPF Fluent on ClojureCLR; stock Modena on JavaFX)",
+          vibeQ3c: "   (B) :fluent (Windows 11 Fluent 2)",
+          vibeQ3d: "   (C) :gnome (GNOME HIG / Adwaita + :cloview/header-bar, :cloview/view-switcher, :cloview/preference-group, :cloview/action-row)",
+          vibeQ3e: "   (D) :modern (high-density Web / GitHub Primer modeled on AtlantaFX)",
+          vibeQ3f: "   Plus :light or :dark mode (noting per-host defaults and caveats).",
+          vibeQ4a: "4. Business Logic Mode & Extras:",
+          vibeQ4b: "   (A) Mode A — same-host pure .cljc in-process (--logic same-host)",
+          vibeQ4c: "   (B) Mode B — decoupled JSON-RPC 2.0 backend over cloview.bridge (--logic backend --backend java|csharp, or interactive R plots via cloview.bridge.rplot/interactive-plot-view & :ui/interactive-plot)",
+          vibeQ4d: "   Plus whether to enable offline ES256 feature trials/keys (--with licensing).",
+          vibeAfterHeading: "After I answer:",
+          vibeAfter1: "- Run the matching `bb init ../<app-name> ...` command from ../cloview-core.",
+          vibeAfter2: "- Develop on ONLY that one primary target day-to-day (never configure multiple GUI targets during daily iteration).",
+          vibeAfter3: "- Put state, pure handlers (`register!`), data effects, and views in `shared/src/<ns>/core.cljc` using canonical tags (`cloview.core.tree/all-tags`), `cloview.core.theme`, and `cloview.core.components` (`components/register!`).",
+          vibeAfter4: "- Follow Cloview portability rules (no `compare-and-set!` with literals, no `str` on doubles in UI/JSON, ordinal sorting via `cloview.core.order`).",
+          vibeAfter5: "- Run `bb test` and `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .` (plus `clojure -M:static-check` rules) until 0 failures and 0 static-check problems remain.",
+          pwBlockOpen: "[Cloview Architecture & Stack Constraint Block]",
+          pwCheckout: "- Checkout: ../cloview-core (read ../cloview-core/CLAUDE.md first)",
+          pwOsScopeLine: "- OS Scope: {osScope}",
+          pwOsCross: "Windows + Linux + macOS",
+          pwOsWindows: "Windows 10 / 11",
+          pwOsLinux: "Linux-first (portable desktop)",
+          pwOsMacos: "macOS + cross-platform desktop",
+          pwOsMobile: "Frozen V1 Flutter baseline (desktop / mobile)",
+          pwPrimaryHostLine: "- Primary Target Host: {flag} ({title} — develop & run ONLY this single primary target day-to-day)",
+          pwDesignLine: "- Design System & Mode: {designSummary}",
+          pwLogicLine: "- Logic Mode: {logicDesc}",
+          pwLogicSameHost: "Mode A (--logic same-host, pure in-process .cljc state, events and data effects)",
+          pwLogicJava: "Mode B (--logic backend --backend java, JSON-RPC 2.0 worker over cloview.bridge with cloview.bridge.loopback contract in shared/ tests)",
+          pwLogicCsharp: "Mode B (--logic backend --backend csharp, .NET JSON-RPC 2.0 worker over cloview.bridge with cloview.bridge.loopback contract in shared/ tests)",
+          pwLogicR: "Mode B (cloview.bridge + cloview.bridge.rplot long-lived Rscript worker rendering :r/plot figures into cloview.bridge.rplot/interactive-plot-view / :ui/interactive-plot with :on-error fallback)",
+          pwModulesLine: "- Modules & Extras: {extras}",
+          pwModLicensing: "modules/licensing (--with licensing, wrap-gated-event + :cloview/license-modal)",
+          pwModRplot: "cloview.bridge.rplot (:r/plot + cloview.bridge.rplot/interactive-plot-view -> :ui/interactive-plot)",
+          pwModStandard: "core + fx (standard)",
+          pwInitLine: "- Init Command: {initCmd}",
+          pwEntryLine: "- Entry Point: {startLine}",
+          pwRulesHeading: "- Architectural Rules:",
+          pwRule1: "  - Keep >=85% of code in `shared/src/{ns}/core.cljc` (one immutable store, pure handlers in `register!`, effects as data maps).",
+          pwRule2Desktop: "  - Use canonical tags (`cloview.core.tree/all-tags`, including desktop `:ui/progress`, `:ui/slider`, `:ui/divider`, `:ui/text-area`, `:ui/interactive-plot`) and call `(components/register!)`.",
+          pwRule2Flutter: "  - Use canonical V1 tags (`cloview.core.tree/v1-tags` subset only) and call `(components/register!)`.",
+          pwRuleHig: "  - Structure navigation/settings with GNOME HIG composites (:cloview/header-bar, :cloview/view-switcher, :cloview/preference-group, :cloview/action-row) so the UI is ready for future JDK Panama modules/gtk.",
+          pwRuleComponents: "  - Compose surfaces with cloview.core.components (card, stat-card, badge, section-header, callout, chip-group, month-grid) and cloview.core.theme tokens.",
+          pwRuleRplot: "  - Render R figures via `:r/plot` and `cloview.bridge.rplot/interactive-plot-view` (`:ui/interactive-plot` native Canvas hover/brush overlay, with clean `:ui/image` / `:on-error` fallback).",
+          pwRulePortability: "  - Attach `:test-id` to interactive controls, `:key` to dynamic siblings, avoid `compare-and-set!` with literals, and never format doubles with `str` in UI/JSON.",
+          pwRuleVerifyWpf: "  - Verify with `bb test`, `bb test:clr`, `bb smoke:wpf`, and `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .` (`clojure -M:static-check`, 0 problems; no type hints on struct locals in .cljr).",
+          pwRuleVerifyDefault: "  - Verify with `bb test` and `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .` (`clojure -M:static-check`, 0 failures, 0 static-check problems).",
+          pwBlockClose: "[/Cloview Architecture & Stack Constraint Block]",
+          pwFeatureHeading: "Feature Specification:",
+          footerText: "Cloview Stage 3+ Architecture (Decisions 108-111) · Zero-dependency offline configurator & AI prompt builder."
+        },
+
+        "fr": {
+          docTitle: "Cloview — Sélecteur d'hôte cible, système de design et générateur de prompts IA",
+          headerTitle: "Cloview — Hôte cible, système de design et générateur de prompts IA",
+          headerSubtitle: "Sélectionnez le système d'exploitation, le système de design et l'exécution pour comparer les hôtes desktop, prévisualiser les jetons et générer vos prompts IA.",
+          langGroupAria: "Sélecteur de langue",
+          themeToggleDark: "Interface sombre (:dark)",
+          themeToggleLight: "Interface claire (:light)",
+          filterOsLabel: "1. Système d'exploitation cible",
+          osCross: "Win + Linux + macOS",
+          osWindows: "Windows uniquement",
+          osLinux: "Priorité Linux",
+          osMacos: "macOS",
+          osMobile: "Mobile / AOT (V1)",
+          filterDesignLabel: "2. Système de design",
+          designNative: "Thème natif par défaut",
+          designFluent: "Fluent (:fluent)",
+          designGnome: "GNOME HIG (:gnome)",
+          designModern: "Modern / GitHub (:modern)",
+          designApple: "Apple HIG (:apple - Planifié)",
+          filterRtLabel: "3. Exécution et logique",
+          rtAny: "Mode A (.cljc recommandé)",
+          rtJvm: "Clojure/JVM",
+          rtClr: "ClojureCLR (.NET 10)",
+          rtModeb: "Mode B polyglotte / R",
+          rtPanama: "Futur JDK Panama FFM",
+          palFluentName: "Fluent (:fluent)",
+          palFluentRadius: "6px / 10px",
+          palGnomeName: "GNOME HIG (:gnome)",
+          palGnomeRadius: "8px / 12px / Pilule",
+          palModernName: "Modern / GitHub Primer (:modern)",
+          palModernRadius: "6px net",
+          swatchHeading: "Aperçu des jetons — {name} ({mode}, rayons {radius}) :",
+          swCanvas: "Toile",
+          swSurface: "Surface",
+          swBorder: "Bordure",
+          swText: "Texte",
+          swAccent: "Accent",
+          swPrimary: "Bouton primaire",
+          swDanger: "Danger",
+          pbTitle: "Générateur de prompts IA",
+          pbSubtitle: "Générez soit un prompt d'entretien guidé Vibe-Coding en 4 questions, soit un bloc de contraintes techniques synchronisé avec les filtres ci-dessus.",
+          wfVibe: "Mode entretien guidé Vibe-Coding",
+          wfPower: "Mode bloc de contraintes (utilisateur avancé)",
+          appNameLabel: "Répertoire / nom de l'application",
+          appNamePlaceholder: "mon-app (minuscules-avec-tirets)",
+          backendLabel: "Langage backend (en Mode B)",
+          beSameHost: "Mode A (.cljc)",
+          beJava: "Mode B : Java",
+          beCsharp: "Mode B : C#",
+          beR: "Mode B : R (:r/plot)",
+          optModulesLabel: "Modules optionnels",
+          chkLicensingText: "Licences hors ligne ES256",
+          chkRplotText: "Graphiques R ggplot2 interactifs",
+          placementLabel: "Placement du bloc de contraintes",
+          placeBefore: "Avant la spécification",
+          placeAfter: "Après la spécification",
+          placeOnly: "Bloc de contraintes seul",
+          ideaLabelVibe: "Idée générale d'application (intégrée au prompt d'entretien Vibe-Coding en 4 questions)",
+          ideaLabelPower: "Spécification fonctionnelle (optionnelle — combinée avant ou après le bloc de contraintes)",
+          featurePlaceholderVibe: "Décrivez votre idée de logiciel desktop, vos utilisateurs cibles et les flux principaux...",
+          featurePlaceholderPower: "Décrivez le comportement souhaité du logiciel desktop (écrans, règles métier, fichiers/API, graphiques interactifs)...",
+          previewTitleVibe: "Flux 1 — Prompt d'initialisation guidée Vibe-Coding (l'IA pose d'abord 4 questions)",
+          previewTitlePower: "Flux 2 — Bloc de contraintes direct (utilisateur avancé)",
+          copyPromptBtn: "Copier le prompt IA",
+          copyCodeBtn: "Copier",
+          copiedBtn: "Copié !",
+          badgeTopMatch: "Hôte cible recommandé",
+          statusActivePrimary: "Primaire actif",
+          statusPlannedPostR: "Planifié post-R",
+          statusFrozenV1: "V1 figé (optionnel)",
+          metaSupportedOses: "Systèmes pris en charge",
+          metaDefaultTheme: "Thème natif par défaut",
+          metaDesignSystems: "Systèmes de design universels",
+          noteLabel: "Remarque :",
+          codeInitLabel: "Initialisation dans le terminal",
+          codeEntryLabel: "Code du point d'entrée hôte",
+          jfxTitle: "Clojure/JVM · JavaFX (modules/javafx)",
+          jfxRationale: "Hôte desktop multiplateforme recommandé : une seule chaîne JDK sur Windows, Linux et macOS avec surcouches Canvas natives pour les graphiques R interactifs.",
+          jfxOsLabel: "Windows, Linux, macOS",
+          jfxDefaultTheme: "JavaFX Modena natif (aucune surcharge CSS non sollicitée)",
+          jfxDesignSupport: "Sur activation : :modern (GitHub Primer / AtlantaFX), :fluent (réf. JMetro planifiée), :gnome (Adwaita HIG + composants HIG), ou URI :stylesheets personnalisés",
+          jfxDesignSummaryOptIn: "Option :design {design} activée, :theme {mode}",
+          jfxDesignSummaryNative: "Thème natif par défaut (JavaFX Modena)",
+          jfxCommentNative: "; Thème JavaFX Modena natif par défaut",
+          jfxCaveatApple: "Apple HIG (:apple) est réservé/planifié dans cloview.core.theme/design-systems. Sur macOS aujourd'hui, utilisez Modena natif ou :design :modern.",
+          jfxCaveatNative: "JavaFX conserve Modena par défaut afin d'éviter toute surcharge CSS imprévue. Passez :design :modern | :fluent | :gnome ou :stylesheets [...] pour activer un système de design universel.",
+          wpfTitle: "ClojureCLR · WPF (modules/wpf)",
+          wpfRationale: "Hôte desktop natif Windows recommandé : exécutable .NET 10 CloViewHost léger avec thème WPF Fluent intégré par défaut et zéro moteur navigateur.",
+          wpfOsLabel: "Windows 10 / 11 (.NET 10, repli 9/8)",
+          wpfDefaultTheme: "WPF Fluent intégré (PresentationFramework.Fluent ThemeMode ; désactivation via --no-fluent / :fluent? false)",
+          wpfDesignSupport: ":fluent (actif par défaut) + préréglages optionnels :modern et :gnome (--design / CLOVIEW_DESIGN)",
+          wpfDesignSummaryOptIn: "Option :design {design} sur WPF ThemeMode, :theme {mode}",
+          wpfDesignSummaryNative: "WPF Fluent ThemeMode intégré par défaut (:theme {mode})",
+          wpfCommentNative: "; Thème WPF Fluent ThemeMode intégré par défaut",
+          wpfCaveat: "Le thème WPF Fluent intégré (.NET 9/10) habille proprement les contrôles standards sans paquet NuGet tiers ; une fidélité WinUI 3 / Fluent 2 complète (ToggleSwitch pilule, fonds Mica) nécessite des ajustements de style personnalisés ou l'étape planifiée iNKORE.UI.WPF.Modern.",
+          gtkTitle: "JDK Panama · GTK 4 + GNOME / Libadwaita (modules/gtk)",
+          gtkRationale: "Futur hôte de référence GNOME / Linux via JDK 22+/25 Panama FFM ; développez dès aujourd'hui vos vues HIG portables sur JavaFX avec :design :gnome et les composants HIG.",
+          gtkOsLabel: "Multiplateforme (déploiement progressif : Étape A prototype Windows -> Étape B Linux WSL2/Wayland/X11 -> Étape C matériel macOS)",
+          gtkDefaultTheme: "GNOME HIG (:design :gnome, Libadwaita natif)",
+          gtkDesignSupport: ":gnome (hôte de référence) ; :modern et :fluent au mieux via surcharges CSS GTK 4",
+          gtkDesignSummary: "Aujourd'hui sur JavaFX avec :design :gnome + composants HIG (futur défaut modules/gtk : :gnome)",
+          gtkCaveatNonHig: "Les thèmes non-HIG (:fluent, :modern) sur l'hôte GTK 4 / Libadwaita seront pris en charge au mieux dans l'architecture Libadwaita et pourront exiger un ajustement manuel par l'application. Planifié après les jalons desktop et R interactif.",
+          gtkCaveatDefault: "Planifié après les jalons du socle desktop actif, de la visualisation R interactive et des exemples R/UI-UX de cloview-examples. Développez dès aujourd'hui sur JavaFX avec :design :gnome et :cloview/header-bar, :cloview/view-switcher, :cloview/preference-group et :cloview/action-row.",
+          gtkCodeComments: ";; Les composants portables GNOME HIG fonctionnent dès aujourd'hui sur JavaFX et WPF :\n;; (components/register!) enregistre :cloview/header-bar, :cloview/view-switcher,\n;; :cloview/preference-group et :cloview/action-row.\n;; Point d'entrée planifié pour modules/gtk :",
+          flTitle: "ClojureDart · Flutter (modules/flutter)",
+          flRationale: "Socle V1 figé et optionnel maintenu sur main pour les équipes ciblant le sous-ensemble canonique V1 sur Flutter desktop ou mobile.",
+          flOsLabel: "Windows, Linux, macOS, Android, iOS",
+          flDefaultTheme: "Adaptateurs Material 3 V1 canoniques",
+          flDesignSupport: "Figé au sous-ensemble :style V1 (n'inclut pas les desktop-tags Stage 3+ tels que :ui/interactive-plot)",
+          flDesignSummary: "Sous-ensemble :style canonique V1 (socle Flutter figé)",
+          flCaveat: "Socle V1 optionnel figé en fonctionnalités (voir docs/FLUTTER_TARGET.md). Les nouveautés desktop Stage 3+ ciblent Clojure/JVM (JavaFX) et ClojureCLR (WPF).",
+          flCodeComments: ";; Consultez docs/FLUTTER_TARGET.md pour l'installation Flutter >= 3.35 et les commandes.",
+          vibeIntro: "Vous développez une application logicielle desktop native avec Cloview (dépôt dans ../cloview-core ; lisez d'abord ../cloview-core/CLAUDE.md et ../cloview-core/README.md).",
+          vibeIdeaHeading: "Mon idée d'application :",
+          vibeIdeaFallback: "<DÉCRIVEZ VOTRE IDÉE D'APPLICATION ICI>",
+          vibeAsk4: "Avant de générer le squelette ou d'écrire du code, posez-moi 4 questions concises à choix multiples et attendez mes réponses :",
+          vibeQ1: "1. Compatibilité OS : (A) Windows uniquement  (B) Windows + Linux  (C) Windows + Linux + macOS",
+          vibeQ2a: "2. Hôte cible principal :",
+          vibeQ2b: "   (A) ClojureCLR / WPF (natif Windows .NET 10, WPF Fluent ThemeMode intégré par défaut)",
+          vibeQ2c: "   (B) Clojure/JVM / JavaFX (multiplateforme Windows/Linux/macOS, Modena natif par défaut)",
+          vibeQ2d: "   Résumez brièvement les compromis (Flutter est un socle V1 figé optionnel ; JDK Panama GTK 4 / GNOME Libadwaita est un hôte planifié post-R).",
+          vibeQ3a: "3. Système de design et mode de couleur :",
+          vibeQ3b: "   (A) Thème natif par défaut de l'hôte (WPF Fluent intégré sur ClojureCLR ; Modena natif sur JavaFX)",
+          vibeQ3c: "   (B) :fluent (Windows 11 Fluent 2)",
+          vibeQ3d: "   (C) :gnome (GNOME HIG / Adwaita + :cloview/header-bar, :cloview/view-switcher, :cloview/preference-group, :cloview/action-row)",
+          vibeQ3e: "   (D) :modern (style Web / GitHub Primer haute densité inspiré d'AtlantaFX)",
+          vibeQ3f: "   Ainsi que le mode :light ou :dark (en précisant les comportements par défaut et réserves de chaque hôte).",
+          vibeQ4a: "4. Mode d'exécution métier et modules :",
+          vibeQ4b: "   (A) Mode A — pur .cljc dans le même processus (--logic same-host)",
+          vibeQ4c: "   (B) Mode B — backend JSON-RPC 2.0 découplé via cloview.bridge (--logic backend --backend java|csharp, ou graphiques R interactifs via cloview.bridge.rplot/interactive-plot-view et :ui/interactive-plot)",
+          vibeQ4d: "   Ainsi que l'activation éventuelle des essais/licences hors ligne ES256 (--with licensing).",
+          vibeAfterHeading: "Après mes réponses :",
+          vibeAfter1: "- Exécutez la commande `bb init ../<app-name> ...` correspondante depuis ../cloview-core.",
+          vibeAfter2: "- Développez UNIQUEMENT sur cet hôte cible principal au quotidien (ne configurez pas plusieurs cibles GUI simultanément).",
+          vibeAfter3: "- Placez l'état, les gestionnaires purs (`register!`), les effets de données et les vues dans `shared/src/<ns>/core.cljc` avec les balises canoniques (`cloview.core.tree/all-tags`), `cloview.core.theme` et `cloview.core.components` (`components/register!`).",
+          vibeAfter4: "- Respectez les règles de portabilité Cloview (pas de `compare-and-set!` avec littéraux, pas de `str` sur les doubles en UI/JSON, tri ordinal via `cloview.core.order`).",
+          vibeAfter5: "- Exécutez `bb test` et `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .` (règles `clojure -M:static-check`) jusqu'à obtenir 0 échec et 0 erreur statique.",
+          pwBlockOpen: "[Bloc de contraintes d'architecture et de pile Cloview]",
+          pwCheckout: "- Dépôt : ../cloview-core (lire ../cloview-core/CLAUDE.md en premier)",
+          pwOsScopeLine: "- Portée OS : {osScope}",
+          pwOsCross: "Windows + Linux + macOS",
+          pwOsWindows: "Windows 10 / 11",
+          pwOsLinux: "Priorité Linux (desktop portable)",
+          pwOsMacos: "macOS + desktop multiplateforme",
+          pwOsMobile: "Socle Flutter V1 figé (desktop / mobile)",
+          pwPrimaryHostLine: "- Hôte cible principal : {flag} ({title} — développer et exécuter UNIQUEMENT cette cible principale au quotidien)",
+          pwDesignLine: "- Système de design et mode : {designSummary}",
+          pwLogicLine: "- Mode de logique métier : {logicDesc}",
+          pwLogicSameHost: "Mode A (--logic same-host, état, événements et effets de données purs en .cljc dans le même processus)",
+          pwLogicJava: "Mode B (--logic backend --backend java, worker JSON-RPC 2.0 via cloview.bridge avec contrat cloview.bridge.loopback dans les tests shared/)",
+          pwLogicCsharp: "Mode B (--logic backend --backend csharp, worker .NET JSON-RPC 2.0 via cloview.bridge avec contrat cloview.bridge.loopback dans les tests shared/)",
+          pwLogicR: "Mode B (worker Rscript persistant via cloview.bridge + cloview.bridge.rplot affichant les figures :r/plot dans cloview.bridge.rplot/interactive-plot-view / :ui/interactive-plot avec repli :on-error)",
+          pwModulesLine: "- Modules et extensions : {extras}",
+          pwModLicensing: "modules/licensing (--with licensing, wrap-gated-event + :cloview/license-modal)",
+          pwModRplot: "cloview.bridge.rplot (:r/plot + cloview.bridge.rplot/interactive-plot-view -> :ui/interactive-plot)",
+          pwModStandard: "core + fx (standard)",
+          pwInitLine: "- Commande d'initialisation : {initCmd}",
+          pwEntryLine: "- Point d'entrée : {startLine}",
+          pwRulesHeading: "- Règles d'architecture :",
+          pwRule1: "  - Conserver >=85 % du code dans `shared/src/{ns}/core.cljc` (store immuable unique, gestionnaires purs dans `register!`, effets décrits par des maps de données).",
+          pwRule2Desktop: "  - Utiliser les balises canoniques (`cloview.core.tree/all-tags`, y compris `:ui/progress`, `:ui/slider`, `:ui/divider`, `:ui/text-area`, `:ui/interactive-plot`) et appeler `(components/register!)`.",
+          pwRule2Flutter: "  - Utiliser uniquement le sous-ensemble canonique V1 (`cloview.core.tree/v1-tags`) et appeler `(components/register!)`.",
+          pwRuleHig: "  - Structurer la navigation et les préférences avec les composants GNOME HIG (:cloview/header-bar, :cloview/view-switcher, :cloview/preference-group, :cloview/action-row) pour préparer la compatibilité future avec JDK Panama modules/gtk.",
+          pwRuleComponents: "  - Composer les écrans avec cloview.core.components (card, stat-card, badge, section-header, callout, chip-group, month-grid) et les jetons cloview.core.theme.",
+          pwRuleRplot: "  - Afficher les graphiques R via `:r/plot` et `cloview.bridge.rplot/interactive-plot-view` (surcouche Canvas native `:ui/interactive-plot` pour survol/sélection, avec repli propre sur `:ui/image` / `:on-error`).",
+          pwRulePortability: "  - Ajouter `:test-id` aux contrôles interactifs, `:key` aux listes dynamiques, proscrire `compare-and-set!` avec littéraux et ne jamais formater de doubles avec `str` en UI/JSON.",
+          pwRuleVerifyWpf: "  - Vérifier avec `bb test`, `bb test:clr`, `bb smoke:wpf` et `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .` (`clojure -M:static-check`, 0 anomalie ; pas d'annotations de type sur variables locales struct en .cljr).",
+          pwRuleVerifyDefault: "  - Vérifier avec `bb test` et `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .` (`clojure -M:static-check`, 0 échec, 0 anomalie statique).",
+          pwBlockClose: "[/Bloc de contraintes d'architecture et de pile Cloview]",
+          pwFeatureHeading: "Spécification fonctionnelle :",
+          footerText: "Architecture Cloview Stage 3+ (Décisions 108-111) · Configurateur hors ligne sans dépendance et générateur de prompts IA."
+        },
+
+        "zh-CN": {
+          docTitle: "Cloview — 目标宿主、设计系统与 AI 提示词构建器",
+          headerTitle: "Cloview 目标宿主、设计系统与 AI 提示词构建器",
+          headerSubtitle: "选择操作系统、设计系统与运行时模式，对比原生桌面目标宿主、预览设计令牌，并一键生成 AI 初始化提示词。",
+          langGroupAria: "语言切换",
+          themeToggleDark: "深色界面 (:dark)",
+          themeToggleLight: "浅色界面 (:light)",
+          filterOsLabel: "1. 目标操作系统",
+          osCross: "Win + Linux + macOS",
+          osWindows: "仅限 Windows",
+          osLinux: "Linux 优先",
+          osMacos: "macOS",
+          osMobile: "移动端 / AOT (V1)",
+          filterDesignLabel: "2. 设计系统",
+          designNative: "目标宿主原生默认",
+          designFluent: "Fluent (:fluent)",
+          designGnome: "GNOME HIG (:gnome)",
+          designModern: "Modern / GitHub (:modern)",
+          designApple: "Apple HIG (:apple - 规划中)",
+          filterRtLabel: "3. 运行时与后端模式",
+          rtAny: "Mode A (.cljc 推荐)",
+          rtJvm: "Clojure/JVM",
+          rtClr: "ClojureCLR (.NET 10)",
+          rtModeb: "Mode B 多语言后端 / R",
+          rtPanama: "未来 JDK Panama FFM",
+          palFluentName: "Fluent (:fluent)",
+          palFluentRadius: "6px / 10px",
+          palGnomeName: "GNOME HIG (:gnome)",
+          palGnomeRadius: "8px / 12px / 胶囊圆角",
+          palModernName: "Modern / GitHub Primer (:modern)",
+          palModernRadius: "6px 利落圆角",
+          swatchHeading: "设计令牌预览 — {name}（{mode}，圆角 {radius}）：",
+          swCanvas: "画布",
+          swSurface: "表面",
+          swBorder: "边框",
+          swText: "文本",
+          swAccent: "强调色",
+          swPrimary: "主按钮",
+          swDanger: "危险色",
+          pbTitle: "AI 提示词构建器",
+          pbSubtitle: "与上方筛选条件实时同步，生成 Vibe-Coding 四问引导式提示词，或高级用户专属的技术栈约束块。",
+          wfVibe: "工作流 1：Vibe-Coding 引导问答",
+          wfPower: "工作流 2：高级用户技术栈约束块",
+          appNameLabel: "应用目录 / 项目名称",
+          appNamePlaceholder: "my-app（小写字母与连字符）",
+          backendLabel: "后端语言（Mode B 模式）",
+          beSameHost: "Mode A (.cljc)",
+          beJava: "Mode B：Java",
+          beCsharp: "Mode B：C#",
+          beR: "Mode B：R (:r/plot)",
+          optModulesLabel: "可选模块",
+          chkLicensingText: "离线 ES256 商业授权",
+          chkRplotText: "交互式 R ggplot2 图表",
+          placementLabel: "约束块拼接位置",
+          placeBefore: "置于需求描述之前",
+          placeAfter: "置于需求描述之后",
+          placeOnly: "仅生成技术栈约束块",
+          ideaLabelVibe: "应用初步构想（将嵌入四问引导式 Vibe-Coding 提示词中）",
+          ideaLabelPower: "功能需求说明（可选 — 按所选位置与技术栈约束块自动组合）",
+          featurePlaceholderVibe: "简要描述你的桌面软件构想、目标用户与核心使用流程...",
+          featurePlaceholderPower: "描述桌面软件的具体功能需求（界面布局、业务规则、文件/接口、交互式图表）...",
+          previewTitleVibe: "工作流 1 — Vibe-Coding 引导式初始化提示词（AI 先提 4 个选择题）",
+          previewTitlePower: "工作流 2 — 高级用户直接技术栈约束提示词",
+          copyPromptBtn: "复制 AI 提示词",
+          copyCodeBtn: "复制代码",
+          copiedBtn: "已复制到剪贴板！",
+          badgeTopMatch: "推荐目标宿主",
+          statusActivePrimary: "主力活跃支持",
+          statusPlannedPostR: "R 里程碑后规划",
+          statusFrozenV1: "V1 冻结可选基线",
+          metaSupportedOses: "支持操作系统",
+          metaDefaultTheme: "默认开启原生主题",
+          metaDesignSystems: "通用设计系统支持",
+          noteLabel: "说明：",
+          codeInitLabel: "终端初始化命令",
+          codeEntryLabel: "目标宿主入口代码",
+          jfxTitle: "Clojure/JVM · JavaFX (modules/javafx)",
+          jfxRationale: "推荐跨平台桌面目标宿主：单一 JDK 工具链覆盖 Windows、Linux 与 macOS，支持原生 Canvas 高帧率交互式 R 图表叠加层。",
+          jfxOsLabel: "Windows、Linux、macOS",
+          jfxDefaultTheme: "JavaFX 原生 Modena 默认主题（不注入任何未请求的 CSS 覆盖）",
+          jfxDesignSupport: "按需启用 :modern（GitHub Primer / AtlantaFX）、:fluent（规划 JMetro 参考样式）、:gnome（Adwaita HIG + HIG 复合组件）或自定义 :stylesheets",
+          jfxDesignSummaryOptIn: "显式启用 :design {design}，:theme {mode}",
+          jfxDesignSummaryNative: "目标宿主原生默认（JavaFX Modena）",
+          jfxCommentNative: "; 默认开启 JavaFX 原生 Modena 主题",
+          jfxCaveatApple: "Apple HIG (:apple) 在 cloview.core.theme/design-systems 中处于预留/规划状态。当前在 macOS 上请使用原生 Modena 或 :design :modern。",
+          jfxCaveatNative: "JavaFX 默认开启原生 Modena，确保既有应用不会受到未请求的 CSS 干扰。需要统一视觉风格时可传入 :design :modern | :fluent | :gnome 或 :stylesheets [...]。",
+          wpfTitle: "ClojureCLR · WPF (modules/wpf)",
+          wpfRationale: "推荐 Windows 原生桌面目标宿主：基于 .NET 10 CloViewHost，默认开启微软内置 WPF Fluent 主题，零浏览器引擎开销。",
+          wpfOsLabel: "Windows 10 / 11（.NET 10，兼容 9/8 回退）",
+          wpfDefaultTheme: "内置 WPF Fluent 默认开启（PresentationFramework.Fluent ThemeMode；可通过 --no-fluent / :fluent? false 关闭）",
+          wpfDesignSupport: ":fluent（默认开启）+ 可选 :modern 与 :gnome 预设（--design / CLOVIEW_DESIGN）",
+          wpfDesignSummaryOptIn: "在 WPF ThemeMode 之上启用 :design {design}，:theme {mode}",
+          wpfDesignSummaryNative: "宿主默认开启内置 WPF Fluent ThemeMode（:theme {mode}）",
+          wpfCommentNative: "; 默认开启内置 WPF Fluent ThemeMode",
+          wpfCaveat: ".NET 9/10 内置 WPF Fluent 无需第三方 NuGet 依赖即可整洁渲染标准控件；若需更高阶的 WinUI 3 / Fluent 2 视觉细节（如胶囊 ToggleSwitch、Mica 背景材质），需结合自定义样式微调或采用后续路线图规划的 iNKORE.UI.WPF.Modern 阶段。",
+          gtkTitle: "JDK Panama · GTK 4 + GNOME / Libadwaita (modules/gtk)",
+          gtkRationale: "规划中的 GNOME / Linux 参考桌面宿主（基于 JDK 22+/25 Panama FFM）；现阶段可在 JavaFX 上使用 :design :gnome 与 HIG 组件编写可平滑迁移的界面代码。",
+          gtkOsLabel: "跨平台分阶段推进（阶段 A Windows 原型 -> 阶段 B Linux WSL2/Wayland/X11 -> 阶段 C macOS 实机）",
+          gtkDefaultTheme: "GNOME HIG（:design :gnome，原生 Libadwaita）",
+          gtkDesignSupport: ":gnome（参考实现宿主）；:modern 与 :fluent 通过 GTK 4 CSS 尽力适配",
+          gtkDesignSummary: "当前在 JavaFX 上使用 :design :gnome + HIG 复合组件（未来 modules/gtk 默认 :gnome）",
+          gtkCaveatNonHig: "在 GTK 4 / Libadwaita 宿主上切换非 HIG 主题（:fluent、:modern）将受限于 Libadwaita 控件架构，仅提供尽力适配，可能需要应用层手动样式微调。排期位于桌面核心与交互式 R 里程碑之后。",
+          gtkCaveatDefault: "排期位于桌面核心、交互式 R 可视化及 cloview-examples R/UI-UX 里程碑之后。当前可直接在 JavaFX 上配合 :design :gnome 以及 :cloview/header-bar、:cloview/view-switcher、:cloview/preference-group、:cloview/action-row 开发。",
+          gtkCodeComments: ";; 可移植 GNOME HIG 组件现已在 JavaFX 与 WPF 上直接可用：\n;; 调用 (components/register!) 即可注册 :cloview/header-bar、:cloview/view-switcher、\n;; :cloview/preference-group 与 :cloview/action-row。\n;; 规划中的 modules/gtk 入口代码：",
+          flTitle: "ClojureDart · Flutter (modules/flutter)",
+          flRationale: "保留在 main 分支上的可选功能冻结 V1 基线，供需要复用 V1 核心标签子集覆盖 Flutter 桌面或移动端的团队使用。",
+          flOsLabel: "Windows、Linux、macOS、Android、iOS",
+          flDefaultTheme: "Material 3 V1 标准控件适配器",
+          flDesignSupport: "冻结于 V1 标准 :style 子集（不包含 :ui/interactive-plot 等 Stage 3+ 桌面专属标签）",
+          flDesignSummary: "V1 标准 :style 子集（冻结 Flutter 基线）",
+          flCaveat: "可选且功能冻结的 V1 基线（详见 docs/FLUTTER_TARGET.md）。Stage 3+ 活跃桌面特性面向 Clojure/JVM (JavaFX) 与 ClojureCLR (WPF)。",
+          flCodeComments: ";; Flutter >= 3.35 环境配置与命令请参见 docs/FLUTTER_TARGET.md。",
+          vibeIntro: "你正在使用 Cloview 构建一款原生桌面软件（代码库位于 ../cloview-core；开始前请先阅读 ../cloview-core/CLAUDE.md 与 ../cloview-core/README.md）。",
+          vibeIdeaHeading: "我的应用构想：",
+          vibeIdeaFallback: "<在此描述你的应用初步构想>",
+          vibeAsk4: "在生成项目脚手架或编写任何代码之前，请先向我提出以下 4 个简明的单项选择题并等待我的回答：",
+          vibeQ1: "1. 操作系统兼容性：(A) 仅限 Windows  (B) Windows + Linux  (C) Windows + Linux + macOS",
+          vibeQ2a: "2. 首选目标宿主：",
+          vibeQ2b: "   (A) ClojureCLR / WPF（Windows 原生 .NET 10，默认开启内置 WPF Fluent ThemeMode）",
+          vibeQ2c: "   (B) Clojure/JVM / JavaFX（Windows/Linux/macOS 跨平台，默认开启原生 Modena）",
+          vibeQ2d: "   请简要说明两者取舍（Flutter 为可选功能冻结 V1 基线；JDK Panama GTK 4 / GNOME Libadwaita 为 R 里程碑后的规划宿主）。",
+          vibeQ3a: "3. 设计系统与明暗模式：",
+          vibeQ3b: "   (A) 目标宿主原生默认（ClojureCLR 内置 WPF Fluent；JavaFX 原生 Modena）",
+          vibeQ3c: "   (B) :fluent（Windows 11 Fluent 2）",
+          vibeQ3d: "   (C) :gnome（GNOME HIG / Adwaita + :cloview/header-bar、:cloview/view-switcher、:cloview/preference-group、:cloview/action-row）",
+          vibeQ3e: "   (D) :modern（参考 AtlantaFX 的高密度 Web / GitHub Primer 风格）",
+          vibeQ3f: "   以及明暗模式 :light 或 :dark（简要提示各目标宿主的默认行为与注意事项）。",
+          vibeQ4a: "4. 业务逻辑模式与扩展模块：",
+          vibeQ4b: "   (A) Mode A — 同进程纯 .cljc 架构（--logic same-host）",
+          vibeQ4c: "   (B) Mode B — 基于 cloview.bridge 的解耦 JSON-RPC 2.0 后端（--logic backend --backend java|csharp，或通过 cloview.bridge.rplot/interactive-plot-view 与 :ui/interactive-plot 渲染交互式 R 图表）",
+          vibeQ4d: "   以及是否启用离线 ES256 功能试用/授权校验（--with licensing）。",
+          vibeAfterHeading: "在我回答之后：",
+          vibeAfter1: "- 在 ../cloview-core 目录执行对应的 `bb init ../<app-name> ...` 初始化命令。",
+          vibeAfter2: "- 日常开发迭代仅运行并维护这一个首选目标宿主（切勿在日常迭代中同时配置多个 GUI 宿主）。",
+          vibeAfter3: "- 将状态、纯事件/订阅处理器（`register!`）、数据化副作用与视图统一编写在 `shared/src/<ns>/core.cljc`，使用标准标签（`cloview.core.tree/all-tags`）、`cloview.core.theme` 与 `cloview.core.components`（`components/register!`）。",
+          vibeAfter4: "- 严格遵守 Cloview 跨平台可移植性规范（禁止对字面量使用 `compare-and-set!`，禁止在 UI/JSON 中用 `str` 格式化浮点数，字符串排序使用 `cloview.core.order`）。",
+          vibeAfter5: "- 运行 `bb test` 与 `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .`（遵循 `clojure -M:static-check` 规则），确保 0 测试失败、0 静态检查问题。",
+          pwBlockOpen: "[Cloview 架构与技术栈约束块]",
+          pwCheckout: "- 核心仓库：../cloview-core（请先阅读 ../cloview-core/CLAUDE.md）",
+          pwOsScopeLine: "- 操作系统范围：{osScope}",
+          pwOsCross: "Windows + Linux + macOS",
+          pwOsWindows: "Windows 10 / 11",
+          pwOsLinux: "Linux 优先（可移植桌面应用）",
+          pwOsMacos: "macOS + 跨平台桌面",
+          pwOsMobile: "冻结 V1 Flutter 基线（桌面 / 移动）",
+          pwPrimaryHostLine: "- 首选目标宿主：{flag}（{title} — 日常迭代仅开发并运行此单一首选目标宿主）",
+          pwDesignLine: "- 设计系统与主题模式：{designSummary}",
+          pwLogicLine: "- 业务逻辑模式：{logicDesc}",
+          pwLogicSameHost: "Mode A（--logic same-host，同进程纯 .cljc 状态、事件与数据化副作用）",
+          pwLogicJava: "Mode B（--logic backend --backend java，基于 cloview.bridge 的 JSON-RPC 2.0 进程，并在 shared/ 测试中保留 cloview.bridge.loopback 契约）",
+          pwLogicCsharp: "Mode B（--logic backend --backend csharp，基于 cloview.bridge 的 .NET JSON-RPC 2.0 进程，并在 shared/ 测试中保留 cloview.bridge.loopback 契约）",
+          pwLogicR: "Mode B（cloview.bridge + cloview.bridge.rplot 常驻 Rscript 进程，将 :r/plot 图表渲染至 cloview.bridge.rplot/interactive-plot-view / :ui/interactive-plot 并配置 :on-error 回退）",
+          pwModulesLine: "- 模块与扩展：{extras}",
+          pwModLicensing: "modules/licensing（--with licensing，wrap-gated-event + :cloview/license-modal）",
+          pwModRplot: "cloview.bridge.rplot（:r/plot + cloview.bridge.rplot/interactive-plot-view -> :ui/interactive-plot）",
+          pwModStandard: "core + fx（标准核心模块）",
+          pwInitLine: "- 初始化命令：{initCmd}",
+          pwEntryLine: "- 启动入口：{startLine}",
+          pwRulesHeading: "- 架构与实现规则：",
+          pwRule1: "  - 将 >=85% 的代码保持在 `shared/src/{ns}/core.cljc` 中（单一不可变 store，在 `register!` 中注册纯处理器，副作用以纯数据 map 描述）。",
+          pwRule2Desktop: "  - 使用标准标签（`cloview.core.tree/all-tags`，含桌面端 `:ui/progress`、`:ui/slider`、`:ui/divider`、`:ui/text-area`、`:ui/interactive-plot`）并调用 `(components/register!)`。",
+          pwRule2Flutter: "  - 仅使用 V1 标准标签子集（`cloview.core.tree/v1-tags`）并调用 `(components/register!)`。",
+          pwRuleHig: "  - 使用 GNOME HIG 复合组件（:cloview/header-bar、:cloview/view-switcher、:cloview/preference-group、:cloview/action-row）组织导航与设置界面，以便未来无缝衔接 JDK Panama modules/gtk。",
+          pwRuleComponents: "  - 使用 cloview.core.components（card、stat-card、badge、section-header、callout、chip-group、month-grid）与 cloview.core.theme 令牌构建界面。",
+          pwRuleRplot: "  - 使用 `:r/plot` 与 `cloview.bridge.rplot/interactive-plot-view` 渲染交互式 R 图表（`:ui/interactive-plot` 原生 Canvas 悬停十字线与框选刷选层，兼容 `:ui/image` / `:on-error` 安全回退）。",
+          pwRulePortability: "  - 为交互控件添加 `:test-id`，为动态同级节点添加 `:key`，禁止对字面量调用 `compare-and-set!`，严禁在 UI/JSON 中对浮点数使用 `str`。",
+          pwRuleVerifyWpf: "  - 执行 `bb test`、`bb test:clr`、`bb smoke:wpf` 以及 `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .`（`clojure -M:static-check` 0 问题；`.cljr` 中严禁对值类型局部变量添加类型提示）。",
+          pwRuleVerifyDefault: "  - 执行 `bb test` 与 `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .`（`clojure -M:static-check` 0 失败、0 静态检查问题）。",
+          pwBlockClose: "[/Cloview 架构与技术栈约束块]",
+          pwFeatureHeading: "功能需求规格：",
+          footerText: "Cloview Stage 3+ 架构（决策 108-111）· 零外部依赖离线配置器与 AI 提示词构建器。"
+        },
+
+        "zh-HK": {
+          docTitle: "Cloview — 目標宿主、設計系統及 AI 提示詞構建器",
+          headerTitle: "Cloview 目標宿主、設計系統及 AI 提示詞構建器",
+          headerSubtitle: "選擇目標操作系統、設計系統及運行模式，對比原生桌面軟件宿主、預覽設計 Token，並一鍵生成 AI 初始化提示詞。",
+          langGroupAria: "語言切換",
+          themeToggleDark: "深色介面 (:dark)",
+          themeToggleLight: "淺色介面 (:light)",
+          filterOsLabel: "1. 目標操作系統",
+          osCross: "Win + Linux + macOS",
+          osWindows: "僅限 Windows",
+          osLinux: "Linux 優先",
+          osMacos: "macOS",
+          osMobile: "流動裝置 / AOT (V1)",
+          filterDesignLabel: "2. 設計系統",
+          designNative: "宿主原生預設",
+          designFluent: "Fluent (:fluent)",
+          designGnome: "GNOME HIG (:gnome)",
+          designModern: "Modern / GitHub (:modern)",
+          designApple: "Apple HIG (:apple - 規劃中)",
+          filterRtLabel: "3. 運行環境與後端模式",
+          rtAny: "Mode A (.cljc 推薦)",
+          rtJvm: "Clojure/JVM",
+          rtClr: "ClojureCLR (.NET 10)",
+          rtModeb: "Mode B 多語言後端 / R",
+          rtPanama: "未來 JDK Panama FFM",
+          palFluentName: "Fluent (:fluent)",
+          palFluentRadius: "6px / 10px",
+          palGnomeName: "GNOME HIG (:gnome)",
+          palGnomeRadius: "8px / 12px / 膠囊圓角",
+          palModernName: "Modern / GitHub Primer (:modern)",
+          palModernRadius: "6px 俐落圓角",
+          swatchHeading: "設計 Token 預覽 — {name}（{mode}，圓角 {radius}）：",
+          swCanvas: "畫布",
+          swSurface: "表面",
+          swBorder: "邊框",
+          swText: "文字",
+          swAccent: "強調色",
+          swPrimary: "主按鈕",
+          swDanger: "危險色",
+          pbTitle: "AI 提示詞構建器",
+          pbSubtitle: "與上方篩選條件即時同步，生成 Vibe-Coding 四問引導式提示詞，或進階用家專屬的技術棧約束區塊。",
+          wfVibe: "工作流 1：Vibe-Coding 引導問答",
+          wfPower: "工作流 2：進階用家技術棧約束區塊",
+          appNameLabel: "應用程式目錄 / 名稱",
+          appNamePlaceholder: "my-app（小寫英文字母及連字號）",
+          backendLabel: "後端語言（Mode B 模式）",
+          beSameHost: "Mode A (.cljc)",
+          beJava: "Mode B：Java",
+          beCsharp: "Mode B：C#",
+          beR: "Mode B：R (:r/plot)",
+          optModulesLabel: "按需啟用模組",
+          chkLicensingText: "離線 ES256 軟件授權",
+          chkRplotText: "互動式 R ggplot2 圖表",
+          placementLabel: "約束區塊擺放位置",
+          placeBefore: "置於功能規格之前",
+          placeAfter: "置於功能規格之後",
+          placeOnly: "僅輸出技術棧約束區塊",
+          ideaLabelVibe: "軟件初步構思（將嵌入四問引導式 Vibe-Coding 提示詞內）",
+          ideaLabelPower: "功能規格說明（可選 — 按所選位置與技術棧約束區塊自動合併）",
+          featurePlaceholderVibe: "簡述你的桌面軟件構思、目標用家及主要操作流程...",
+          featurePlaceholderPower: "描述桌面軟件的具體功能要求（畫面組件、業務規則、檔案/API、互動式圖表）...",
+          previewTitleVibe: "工作流 1 — Vibe-Coding 引導式初始化提示詞（AI 先問 4 條選擇題）",
+          previewTitlePower: "工作流 2 — 進階用家直接技術棧約束提示詞",
+          copyPromptBtn: "複製至剪貼簿",
+          copyCodeBtn: "複製代碼",
+          copiedBtn: "已複製至剪貼簿！",
+          badgeTopMatch: "推薦目標宿主",
+          statusActivePrimary: "主力活躍支援",
+          statusPlannedPostR: "R 里程碑後規劃",
+          statusFrozenV1: "V1 凍結按需啟用",
+          metaSupportedOses: "支援操作系統",
+          metaDefaultTheme: "開箱即用預設主題",
+          metaDesignSystems: "通用設計系統支援",
+          noteLabel: "備註：",
+          codeInitLabel: "終端機初始化指令",
+          codeEntryLabel: "目標宿主入口代碼",
+          jfxTitle: "Clojure/JVM · JavaFX (modules/javafx)",
+          jfxRationale: "推薦跨平台桌面軟件宿主：單一 JDK 工具鏈覆蓋 Windows、Linux 及 macOS，支援原生 Canvas 高幀率互動式 R 圖表疊加層。",
+          jfxOsLabel: "Windows、Linux、macOS",
+          jfxDefaultTheme: "JavaFX 原生 Modena 預設主題（零未經請求的 CSS 覆蓋）",
+          jfxDesignSupport: "按需啟用 :modern（GitHub Primer / AtlantaFX）、:fluent（規劃 JMetro 參考樣式）、:gnome（Adwaita HIG + HIG 複合組件）或自訂 :stylesheets",
+          jfxDesignSummaryOptIn: "按需啟用 :design {design}，:theme {mode}",
+          jfxDesignSummaryNative: "宿主原生預設（JavaFX Modena）",
+          jfxCommentNative: "; 預設啟用 JavaFX 原生 Modena 主題",
+          jfxCaveatApple: "Apple HIG (:apple) 於 cloview.core.theme/design-systems 中屬預留/規劃項目。目前在 macOS 上請選用原生 Modena 或按需啟用 :design :modern。",
+          jfxCaveatNative: "JavaFX 預設採用原生 Modena，確保現有軟件不會受到未經請求的 CSS 影響。如需統一設計語言，可按需啟用 :design :modern | :fluent | :gnome 或傳入 :stylesheets [...]。",
+          wpfTitle: "ClojureCLR · WPF (modules/wpf)",
+          wpfRationale: "推薦 Windows 原生桌面軟件宿主：編譯為輕量 .NET 10 CloViewHost 執行檔，預設啟用內置 WPF Fluent 主題，零瀏覽器引擎負擔。",
+          wpfOsLabel: "Windows 10 / 11（.NET 10，兼容 9/8 回退）",
+          wpfDefaultTheme: "預設啟用內置 WPF Fluent（PresentationFramework.Fluent ThemeMode；可透過 --no-fluent / :fluent? false 停用）",
+          wpfDesignSupport: ":fluent（預設啟用）+ 按需啟用 :modern 及 :gnome 預設集（--design / CLOVIEW_DESIGN）",
+          wpfDesignSummaryOptIn: "於 WPF ThemeMode 之上按需啟用 :design {design}，:theme {mode}",
+          wpfDesignSummaryNative: "宿主預設內置 WPF Fluent ThemeMode（:theme {mode}）",
+          wpfCommentNative: "; 預設啟用內置 WPF Fluent ThemeMode",
+          wpfCaveat: ".NET 9/10 內置 WPF Fluent 無需額外 NuGet 套件即可整潔呈現標準控制項；若追求完整 WinUI 3 / Fluent 2 視覺細節（如膠囊形 ToggleSwitch、Mica 背景材質），需配合自訂微調或採用路線圖規劃的 iNKORE.UI.WPF.Modern 後續階段。",
+          gtkTitle: "JDK Panama · GTK 4 + GNOME / Libadwaita (modules/gtk)",
+          gtkRationale: "規劃中的 GNOME / Linux 參考桌面宿主（透過 JDK 22+/25 Panama FFM）；現階段可在 JavaFX 上以 :design :gnome 及 HIG 組件編寫可無縫遷移的介面代碼。",
+          gtkOsLabel: "跨平台分階段推出（階段 A Windows 原型 -> 階段 B Linux WSL2/Wayland/X11 -> 階段 C macOS 實機）",
+          gtkDefaultTheme: "GNOME HIG（:design :gnome，原生 Libadwaita）",
+          gtkDesignSupport: ":gnome（參考實現宿主）；:modern 及 :fluent 透過 GTK 4 CSS 盡力適配",
+          gtkDesignSummary: "現時於 JavaFX 採用 :design :gnome + HIG 複合組件（未來 modules/gtk 預設 :gnome）",
+          gtkCaveatNonHig: "在 GTK 4 / Libadwaita 宿主上切換非 HIG 主題（:fluent、:modern）受制於 Libadwaita 組件架構，屬盡力適配（best-effort），可能需要應用程式層級的自訂微調。排期於桌面核心及互動式 R 里程碑之後。",
+          gtkCaveatDefault: "排期於活躍桌面核心、互動式 R 視覺化及 cloview-examples R/UI-UX 里程碑之後。現時可於 JavaFX 配合 :design :gnome 及 :cloview/header-bar、:cloview/view-switcher、:cloview/preference-group、:cloview/action-row 開發。",
+          gtkCodeComments: ";; 可移植 GNOME HIG 組件現已於 JavaFX 及 WPF 直接可用：\n;; 呼叫 (components/register!) 即可註冊 :cloview/header-bar、:cloview/view-switcher、\n;; :cloview/preference-group 及 :cloview/action-row。\n;; 規劃中的 modules/gtk 入口代碼：",
+          flTitle: "ClojureDart · Flutter (modules/flutter)",
+          flRationale: "保留於 main 分支的按需啟用、功能凍結 V1 基線，適合需要以 V1 標準標籤子集同時覆蓋 Flutter 桌面或流動裝置的團隊。",
+          flOsLabel: "Windows、Linux、macOS、Android、iOS",
+          flDefaultTheme: "Material 3 V1 標準組件適配器",
+          flDesignSupport: "凍結於 V1 標準 :style 子集（不包括 :ui/interactive-plot 等 Stage 3+ 桌面專屬標籤）",
+          flDesignSummary: "V1 標準 :style 子集（凍結 Flutter 基線）",
+          flCaveat: "按需啟用且功能凍結的 V1 基線（詳見 docs/FLUTTER_TARGET.md）。Stage 3+ 活躍桌面軟件功能專注於 Clojure/JVM (JavaFX) 及 ClojureCLR (WPF)。",
+          flCodeComments: ";; Flutter >= 3.35 環境設定及終端機指令請參閱 docs/FLUTTER_TARGET.md。",
+          vibeIntro: "你正在使用 Cloview 開發一款原生桌面軟件（代碼庫位於 ../cloview-core；開始前請先閱讀 ../cloview-core/CLAUDE.md 及 ../cloview-core/README.md）。",
+          vibeIdeaHeading: "我的軟件構思：",
+          vibeIdeaFallback: "<在此描述你的桌面軟件構思>",
+          vibeAsk4: "在建立專案骨架或編寫任何代碼之前，請先向我提出以下 4 條簡明選擇題並等待我回覆：",
+          vibeQ1: "1. 操作系統兼容性：(A) 僅限 Windows  (B) Windows + Linux  (C) Windows + Linux + macOS",
+          vibeQ2a: "2. 首選目標宿主：",
+          vibeQ2b: "   (A) ClojureCLR / WPF（Windows 原生 .NET 10，預設啟用內置 WPF Fluent ThemeMode）",
+          vibeQ2c: "   (B) Clojure/JVM / JavaFX（Windows/Linux/macOS 跨平台，預設啟用原生 Modena）",
+          vibeQ2d: "   請簡述兩者取捨（Flutter 為按需啟用的功能凍結 V1 基線；JDK Panama GTK 4 / GNOME Libadwaita 為 R 里程碑後的規劃宿主）。",
+          vibeQ3a: "3. 設計系統與深淺色模式：",
+          vibeQ3b: "   (A) 宿主原生預設（ClojureCLR 內置 WPF Fluent；JavaFX 原生 Modena）",
+          vibeQ3c: "   (B) :fluent（Windows 11 Fluent 2）",
+          vibeQ3d: "   (C) :gnome（GNOME HIG / Adwaita + :cloview/header-bar、:cloview/view-switcher、:cloview/preference-group、:cloview/action-row）",
+          vibeQ3e: "   (D) :modern（參考 AtlantaFX 的高密度 Web / GitHub Primer 風格）",
+          vibeQ3f: "   以及深淺色模式 :light 或 :dark（扼要說明各宿主的預設行為及自訂微調注意事項）。",
+          vibeQ4a: "4. 業務邏輯模式與附加模組：",
+          vibeQ4b: "   (A) Mode A — 同進程純 .cljc 架構（--logic same-host）",
+          vibeQ4c: "   (B) Mode B — 透過 cloview.bridge 解耦的 JSON-RPC 2.0 後端（--logic backend --backend java|csharp，或透過 cloview.bridge.rplot/interactive-plot-view 及 :ui/interactive-plot 呈現互動式 R 圖表）",
+          vibeQ4d: "   以及是否按需啟用離線 ES256 試用/授權鎖（--with licensing）。",
+          vibeAfterHeading: "在我回覆之後：",
+          vibeAfter1: "- 於終端機從 ../cloview-core 執行對應的 `bb init ../<app-name> ...` 指令。",
+          vibeAfter2: "- 日常開發僅在該單一首選目標宿主上運行及迭代（切勿於日常開發同時設定多個 GUI 宿主）。",
+          vibeAfter3: "- 將狀態、純事件/訂閱處理器（`register!`）、數據化副作用及視圖組件放在 `shared/src/<ns>/core.cljc`，採用標準標籤（`cloview.core.tree/all-tags`）、`cloview.core.theme` 及 `cloview.core.components`（`components/register!`）。",
+          vibeAfter4: "- 遵守 Cloview 可移植性規則（禁止對字面量使用 `compare-and-set!`，禁止於 UI/JSON 對浮點數使用 `str`，排序採用 `cloview.core.order`）。",
+          vibeAfter5: "- 於終端機執行 `bb test` 及 `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .`（符合 `clojure -M:static-check` 規範），直至 0 失敗及 0 靜態檢查問題。",
+          pwBlockOpen: "[Cloview 架構與技術棧約束區塊]",
+          pwCheckout: "- 核心代碼庫：../cloview-core（請先閱讀 ../cloview-core/CLAUDE.md）",
+          pwOsScopeLine: "- 操作系統範圍：{osScope}",
+          pwOsCross: "Windows + Linux + macOS",
+          pwOsWindows: "Windows 10 / 11",
+          pwOsLinux: "Linux 優先（可移植桌面軟件）",
+          pwOsMacos: "macOS + 跨平台桌面軟件",
+          pwOsMobile: "凍結 V1 Flutter 基線（桌面 / 流動裝置）",
+          pwPrimaryHostLine: "- 首選目標宿主：{flag}（{title} — 日常迭代僅開發及運行此單一首選宿主）",
+          pwDesignLine: "- 設計系統與主題模式：{designSummary}",
+          pwLogicLine: "- 業務邏輯模式：{logicDesc}",
+          pwLogicSameHost: "Mode A（--logic same-host，同進程純 .cljc 狀態、事件與數據化副作用）",
+          pwLogicJava: "Mode B（--logic backend --backend java，透過 cloview.bridge 連接 JSON-RPC 2.0 背景進程，並於 shared/ 測試保留 cloview.bridge.loopback 契約）",
+          pwLogicCsharp: "Mode B（--logic backend --backend csharp，透過 cloview.bridge 連接 .NET JSON-RPC 2.0 背景進程，並於 shared/ 測試保留 cloview.bridge.loopback 契約）",
+          pwLogicR: "Mode B（cloview.bridge + cloview.bridge.rplot 常駐 Rscript 進程，將 :r/plot 圖表渲染至 cloview.bridge.rplot/interactive-plot-view / :ui/interactive-plot 並提供 :on-error 回退）",
+          pwModulesLine: "- 模組與擴充功能：{extras}",
+          pwModLicensing: "modules/licensing（--with licensing，wrap-gated-event + :cloview/license-modal）",
+          pwModRplot: "cloview.bridge.rplot（:r/plot + cloview.bridge.rplot/interactive-plot-view -> :ui/interactive-plot）",
+          pwModStandard: "core + fx（標準核心組件）",
+          pwInitLine: "- 終端機初始化指令：{initCmd}",
+          pwEntryLine: "- 啟動入口代碼：{startLine}",
+          pwRulesHeading: "- 架構與實作規則：",
+          pwRule1: "  - 將 >=85% 代碼保留於 `shared/src/{ns}/core.cljc`（單一不可變 store，於 `register!` 註冊純處理器，副作用以純數據 map 表示）。",
+          pwRule2Desktop: "  - 使用標準標籤（`cloview.core.tree/all-tags`，包含桌面端 `:ui/progress`、`:ui/slider`、`:ui/divider`、`:ui/text-area`、`:ui/interactive-plot`）並呼叫 `(components/register!)`。",
+          pwRule2Flutter: "  - 僅使用 V1 標準標籤子集（`cloview.core.tree/v1-tags`）並呼叫 `(components/register!)`。",
+          pwRuleHig: "  - 以 GNOME HIG 複合組件（:cloview/header-bar、:cloview/view-switcher、:cloview/preference-group、:cloview/action-row）構建導航及偏好設定，以便日後無縫銜接 JDK Panama modules/gtk。",
+          pwRuleComponents: "  - 運用 cloview.core.components（card、stat-card、badge、section-header、callout、chip-group、month-grid）及 cloview.core.theme Token 組合畫面組件。",
+          pwRuleRplot: "  - 透過 `:r/plot` 及 `cloview.bridge.rplot/interactive-plot-view` 呈現互動式 R 圖表（`:ui/interactive-plot` 原生 Canvas 懸停十字線與範圍刷選疊加層，並支援 `:ui/image` / `:on-error` 回退）。",
+          pwRulePortability: "  - 為互動控制項加上 `:test-id`，為動態同層節點加上 `:key`，禁止對字面量使用 `compare-and-set!`，嚴禁於 UI/JSON 對浮點數呼叫 `str`。",
+          pwRuleVerifyWpf: "  - 於終端機執行 `bb test`、`bb test:clr`、`bb smoke:wpf` 及 `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .`（`clojure -M:static-check` 0 問題；`.cljr` 內嚴禁對 struct 區域變數加上型別提示）。",
+          pwRuleVerifyDefault: "  - 於終端機執行 `bb test` 及 `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .`（`clojure -M:static-check` 0 失敗、0 靜態檢查問題）。",
+          pwBlockClose: "[/Cloview 架構與技術棧約束區塊]",
+          pwFeatureHeading: "功能規格說明：",
+          footerText: "Cloview Stage 3+ 架構（決策 108-111）· 零外部依賴離線設定器及 AI 提示詞構建器。"
+        },
+
+        "zh-TW": {
+          docTitle: "Cloview — 目標宿主、設計系統與 AI 提示詞產生器",
+          headerTitle: "Cloview 目標宿主、設計系統與 AI 提示詞產生器",
+          headerSubtitle: "選擇目標作業系統、設計系統與執行階段，比較原生桌面軟體宿主、預覽設計 Token，並一鍵產生 AI 初始化提示詞。",
+          langGroupAria: "語言切換",
+          themeToggleDark: "深色介面 (:dark)",
+          themeToggleLight: "淺色介面 (:light)",
+          filterOsLabel: "1. 目標作業系統",
+          osCross: "Win + Linux + macOS",
+          osWindows: "僅限 Windows",
+          osLinux: "Linux 優先",
+          osMacos: "macOS",
+          osMobile: "行動裝置 / AOT (V1)",
+          filterDesignLabel: "2. 設計系統",
+          designNative: "宿主原生預設",
+          designFluent: "Fluent (:fluent)",
+          designGnome: "GNOME HIG (:gnome)",
+          designModern: "Modern / GitHub (:modern)",
+          designApple: "Apple HIG (:apple - 規劃中)",
+          filterRtLabel: "3. 執行階段與後端模式",
+          rtAny: "Mode A (.cljc 推薦)",
+          rtJvm: "Clojure/JVM",
+          rtClr: "ClojureCLR (.NET 10)",
+          rtModeb: "Mode B 多語言後端 / R",
+          rtPanama: "未來 JDK Panama FFM",
+          palFluentName: "Fluent (:fluent)",
+          palFluentRadius: "6px / 10px",
+          palGnomeName: "GNOME HIG (:gnome)",
+          palGnomeRadius: "8px / 12px / 膠囊圓角",
+          palModernName: "Modern / GitHub Primer (:modern)",
+          palModernRadius: "6px 俐落圓角",
+          swatchHeading: "設計 Token 預覽 — {name}（{mode}，圓角 {radius}）：",
+          swCanvas: "畫布",
+          swSurface: "表面",
+          swBorder: "邊框",
+          swText: "文字",
+          swAccent: "強調色",
+          swPrimary: "主按鈕",
+          swDanger: "危險色",
+          pbTitle: "AI 提示詞產生器",
+          pbSubtitle: "與上方篩選條件即時同步，產生 Vibe-Coding 四問引導式提示詞，或進階開發者專屬的技術堆疊約束區塊。",
+          wfVibe: "工作流程 1：Vibe-Coding 引導訪談",
+          wfPower: "工作流程 2：進階使用者技術堆疊區塊",
+          appNameLabel: "專案目錄 / 應用程式名稱",
+          appNamePlaceholder: "my-app（小寫英文字母與連字號）",
+          backendLabel: "後端語言（Mode B 模式）",
+          beSameHost: "Mode A (.cljc)",
+          beJava: "Mode B：Java",
+          beCsharp: "Mode B：C#",
+          beR: "Mode B：R (:r/plot)",
+          optModulesLabel: "依需啟用模組",
+          chkLicensingText: "離線 ES256 軟體授權",
+          chkRplotText: "互動式 R ggplot2 圖表",
+          placementLabel: "約束區塊放置位置",
+          placeBefore: "置於功能規格之前",
+          placeAfter: "置於功能規格之後",
+          placeOnly: "僅輸出技術堆疊區塊",
+          ideaLabelVibe: "軟體初步構想（將嵌入四問引導式 Vibe-Coding 提示詞中）",
+          ideaLabelPower: "功能規格說明（選填 — 依所選位置與技術堆疊約束區塊自動整合）",
+          featurePlaceholderVibe: "簡述你的桌面軟體構想、目標使用者與主要操作流程...",
+          featurePlaceholderPower: "描述桌面軟體的具體功能需求（畫面元件、領域規則、檔案/API、互動式圖表）...",
+          previewTitleVibe: "工作流程 1 — Vibe-Coding 引導式初始化提示詞（AI 先問 4 題選擇題）",
+          previewTitlePower: "工作流程 2 — 進階使用者直接技術堆疊約束提示詞",
+          copyPromptBtn: "複製到剪貼簿",
+          copyCodeBtn: "複製程式碼",
+          copiedBtn: "已複製到剪貼簿！",
+          badgeTopMatch: "推薦目標宿主",
+          statusActivePrimary: "主力活躍支援",
+          statusPlannedPostR: "R 里程碑後規劃",
+          statusFrozenV1: "V1 凍結依需啟用",
+          metaSupportedOses: "支援作業系統",
+          metaDefaultTheme: "開箱預設佈景主題",
+          metaDesignSystems: "通用設計系統支援",
+          noteLabel: "注意事項：",
+          codeInitLabel: "終端機初始化指令",
+          codeEntryLabel: "目標宿主進入點程式碼",
+          jfxTitle: "Clojure/JVM · JavaFX (modules/javafx)",
+          jfxRationale: "推薦跨平台桌面軟體宿主：單一 JDK 工具鏈涵蓋 Windows、Linux 與 macOS，支援原生 Canvas 高幀率互動式 R 圖表疊加層。",
+          jfxOsLabel: "Windows、Linux、macOS",
+          jfxDefaultTheme: "JavaFX 原生 Modena 預設佈景主題（零未經請求的 CSS 覆寫）",
+          jfxDesignSupport: "依需啟用 :modern（GitHub Primer / AtlantaFX）、:fluent（規劃 JMetro 參考樣式）、:gnome（Adwaita HIG + HIG 複合元件）或自訂 :stylesheets",
+          jfxDesignSummaryOptIn: "依需啟用 :design {design}，:theme {mode}",
+          jfxDesignSummaryNative: "宿主原生預設（JavaFX Modena）",
+          jfxCommentNative: "; 預設使用 JavaFX 原生 Modena 佈景主題",
+          jfxCaveatApple: "Apple HIG (:apple) 於 cloview.core.theme/design-systems 中為保留/規劃項目。目前在 macOS 上請使用原生 Modena 或依需啟用 :design :modern。",
+          jfxCaveatNative: "JavaFX 預設採用原生 Modena，確保既有軟體不會受到未經請求的 CSS 覆寫干擾。需要統一設計系統時，可依需啟用 :design :modern | :fluent | :gnome 或傳入 :stylesheets [...]。",
+          wpfTitle: "ClojureCLR · WPF (modules/wpf)",
+          wpfRationale: "推薦 Windows 原生桌面軟體宿主：編譯為輕量 .NET 10 CloViewHost 執行檔，預設啟用內建 WPF Fluent 佈景主題，零瀏覽器引擎負擔。",
+          wpfOsLabel: "Windows 10 / 11（.NET 10，相容 9/8 降級）",
+          wpfDefaultTheme: "預設啟用內建 WPF Fluent（PresentationFramework.Fluent ThemeMode；可透過 --no-fluent / :fluent? false 停用）",
+          wpfDesignSupport: ":fluent（預設啟用）+ 依需啟用 :modern 與 :gnome 預設集（--design / CLOVIEW_DESIGN）",
+          wpfDesignSummaryOptIn: "於 WPF ThemeMode 之上依需啟用 :design {design}，:theme {mode}",
+          wpfDesignSummaryNative: "宿主預設內建 WPF Fluent ThemeMode（:theme {mode}）",
+          wpfCommentNative: "; 預設啟用內建 WPF Fluent ThemeMode",
+          wpfCaveat: ".NET 9/10 內建 WPF Fluent 無須額外 NuGet 套件即可乾淨呈現標準控制項；若需完整 WinUI 3 / Fluent 2 視覺細節（如膠囊造型 ToggleSwitch、Mica 背景材質），需搭配自訂微調或採用路線圖規劃的 iNKORE.UI.WPF.Modern 後續階段。",
+          gtkTitle: "JDK Panama · GTK 4 + GNOME / Libadwaita (modules/gtk)",
+          gtkRationale: "規劃中的 GNOME / Linux 參考桌面宿主（透過 JDK 22+/25 Panama FFM）；現階段可在 JavaFX 上使用 :design :gnome 與 HIG 元件撰寫可無縫轉移的介面程式碼。",
+          gtkOsLabel: "跨平台分階段釋出（階段 A Windows 概念驗證 -> 階段 B Linux WSL2/Wayland/X11 -> 階段 C macOS 實體機）",
+          gtkDefaultTheme: "GNOME HIG（:design :gnome，原生 Libadwaita）",
+          gtkDesignSupport: ":gnome（參考實作宿主）；:modern 與 :fluent 透過 GTK 4 CSS 盡力相容",
+          gtkDesignSummary: "目前於 JavaFX 使用 :design :gnome + HIG 複合元件（未來 modules/gtk 預設 :gnome）",
+          gtkCaveatNonHig: "在 GTK 4 / Libadwaita 宿主上切換非 HIG 佈景主題（:fluent、:modern）受限於 Libadwaita 元件架構，屬盡力相容（best-effort），可能需要應用程式層級的自訂微調。排程於桌面核心與互動式 R 里程碑之後。",
+          gtkCaveatDefault: "排程於活躍桌面核心、互動式 R 視覺化與 cloview-examples R/UI-UX 里程碑之後。目前可直接在 JavaFX 搭配 :design :gnome 以及 :cloview/header-bar、:cloview/view-switcher、:cloview/preference-group、:cloview/action-row 進行開發。",
+          gtkCodeComments: ";; 可攜式 GNOME HIG 元件現已於 JavaFX 與 WPF 直接可用：\n;; 呼叫 (components/register!) 即可註冊 :cloview/header-bar、:cloview/view-switcher、\n;; :cloview/preference-group 與 :cloview/action-row。\n;; 規劃中的 modules/gtk 進入點程式碼：",
+          flTitle: "ClojureDart · Flutter (modules/flutter)",
+          flRationale: "保留於 main 分支上的依需啟用、功能凍結 V1 基線，適合需要以 V1 標準標籤子集同時涵蓋 Flutter 桌面或行動裝置的團隊。",
+          flOsLabel: "Windows、Linux、macOS、Android、iOS",
+          flDefaultTheme: "Material 3 V1 標準元件轉接器",
+          flDesignSupport: "凍結於 V1 標準 :style 子集（不包含 :ui/interactive-plot 等 Stage 3+ 桌面專屬標籤）",
+          flDesignSummary: "V1 標準 :style 子集（凍結 Flutter 基線）",
+          flCaveat: "依需啟用且功能凍結的 V1 基線（詳見 docs/FLUTTER_TARGET.md）。Stage 3+ 活躍桌面軟體功能專注於 Clojure/JVM (JavaFX) 與 ClojureCLR (WPF)。",
+          flCodeComments: ";; Flutter >= 3.35 環境建置與終端機指令請參閱 docs/FLUTTER_TARGET.md。",
+          vibeIntro: "你正在使用 Cloview 打造一款原生桌面軟體（原始碼位於 ../cloview-core；開始前請先閱讀 ../cloview-core/CLAUDE.md 與 ../cloview-core/README.md）。",
+          vibeIdeaHeading: "我的軟體構想：",
+          vibeIdeaFallback: "<在此描述你的桌面軟體構想>",
+          vibeAsk4: "在產生專案骨架或撰寫任何程式碼之前，請先向我提出以下 4 題簡明單選題並等待我的回覆：",
+          vibeQ1: "1. 作業系統相容性：(A) 僅限 Windows  (B) Windows + Linux  (C) Windows + Linux + macOS",
+          vibeQ2a: "2. 首選目標宿主：",
+          vibeQ2b: "   (A) ClojureCLR / WPF（Windows 原生 .NET 10，預設啟用內建 WPF Fluent ThemeMode）",
+          vibeQ2c: "   (B) Clojure/JVM / JavaFX（Windows/Linux/macOS 跨平台，預設啟用原生 Modena）",
+          vibeQ2d: "   請簡述兩者取捨（Flutter 為依需啟用的功能凍結 V1 基線；JDK Panama GTK 4 / GNOME Libadwaita 為 R 里程碑後的規劃宿主）。",
+          vibeQ3a: "3. 設計系統與色彩模式：",
+          vibeQ3b: "   (A) 宿主原生預設（ClojureCLR 內建 WPF Fluent；JavaFX 原生 Modena）",
+          vibeQ3c: "   (B) :fluent（Windows 11 Fluent 2）",
+          vibeQ3d: "   (C) :gnome（GNOME HIG / Adwaita + :cloview/header-bar、:cloview/view-switcher、:cloview/preference-group、:cloview/action-row）",
+          vibeQ3e: "   (D) :modern（參考 AtlantaFX 的高密度 Web / GitHub Primer 風格）",
+          vibeQ3f: "   以及深淺色模式 :light 或 :dark（簡要提醒各宿主的預設行為與自訂微調注意事項）。",
+          vibeQ4a: "4. 商業邏輯模式與選用模組：",
+          vibeQ4b: "   (A) Mode A — 同行程純 .cljc 架構（--logic same-host）",
+          vibeQ4c: "   (B) Mode B — 透過 cloview.bridge 解耦的 JSON-RPC 2.0 後端（--logic backend --backend java|csharp，或透過 cloview.bridge.rplot/interactive-plot-view 與 :ui/interactive-plot 繪製互動式 R 圖表）",
+          vibeQ4d: "   以及是否依需啟用離線 ES256 功能試用/授權金鑰（--with licensing）。",
+          vibeAfterHeading: "在我回覆之後：",
+          vibeAfter1: "- 在終端機自 ../cloview-core 執行對應的 `bb init ../<app-name> ...` 初始化指令。",
+          vibeAfter2: "- 日常開發僅在該單一首選目標宿主上執行與迭代（切勿於日常迭代中同時設定多個 GUI 宿主）。",
+          vibeAfter3: "- 將狀態、純事件/訂閱處理函式（`register!`）、資料化副作用與畫面元件撰寫於 `shared/src/<ns>/core.cljc`，使用標準標籤（`cloview.core.tree/all-tags`）、`cloview.core.theme` 與 `cloview.core.components`（`components/register!`）。",
+          vibeAfter4: "- 遵循 Cloview 跨平台可攜性規則（禁止對字面值使用 `compare-and-set!`，禁止在 UI/JSON 對浮點數使用 `str`，字串排序使用 `cloview.core.order`）。",
+          vibeAfter5: "- 在終端機執行 `bb test` 與 `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .`（符合 `clojure -M:static-check` 規則），直到達成 0 失敗與 0 靜態檢查問題。",
+          pwBlockOpen: "[Cloview 架構與技術堆疊約束區塊]",
+          pwCheckout: "- 核心儲存庫：../cloview-core（請先閱讀 ../cloview-core/CLAUDE.md）",
+          pwOsScopeLine: "- 作業系統範圍：{osScope}",
+          pwOsCross: "Windows + Linux + macOS",
+          pwOsWindows: "Windows 10 / 11",
+          pwOsLinux: "Linux 優先（可攜式桌面軟體）",
+          pwOsMacos: "macOS + 跨平台桌面軟體",
+          pwOsMobile: "凍結 V1 Flutter 基線（桌面 / 行動裝置）",
+          pwPrimaryHostLine: "- 首選目標宿主：{flag}（{title} — 日常迭代僅開發並執行此單一首選宿主）",
+          pwDesignLine: "- 設計系統與佈景模式：{designSummary}",
+          pwLogicLine: "- 商業邏輯模式：{logicDesc}",
+          pwLogicSameHost: "Mode A（--logic same-host，同行程純 .cljc 狀態、事件與資料化副作用）",
+          pwLogicJava: "Mode B（--logic backend --backend java，透過 cloview.bridge 連接 JSON-RPC 2.0 背景行程，並在 shared/ 測試中保留 cloview.bridge.loopback 契約）",
+          pwLogicCsharp: "Mode B（--logic backend --backend csharp，透過 cloview.bridge 連接 .NET JSON-RPC 2.0 背景行程，並在 shared/ 測試中保留 cloview.bridge.loopback 契約）",
+          pwLogicR: "Mode B（cloview.bridge + cloview.bridge.rplot 常駐 Rscript 行程，將 :r/plot 圖表繪製至 cloview.bridge.rplot/interactive-plot-view / :ui/interactive-plot 並具備 :on-error 降級機制）",
+          pwModulesLine: "- 模組與擴充項目：{extras}",
+          pwModLicensing: "modules/licensing（--with licensing，wrap-gated-event + :cloview/license-modal）",
+          pwModRplot: "cloview.bridge.rplot（:r/plot + cloview.bridge.rplot/interactive-plot-view -> :ui/interactive-plot）",
+          pwModStandard: "core + fx（標準核心元件）",
+          pwInitLine: "- 終端機初始化指令：{initCmd}",
+          pwEntryLine: "- 進入點程式碼：{startLine}",
+          pwRulesHeading: "- 架構與實作規範：",
+          pwRule1: "  - 將 >=85% 程式碼維持在 `shared/src/{ns}/core.cljc`（單一不可變 store，於 `register!` 註冊純處理函式，副作用以純資料 map 表達）。",
+          pwRule2Desktop: "  - 使用標準標籤（`cloview.core.tree/all-tags`，包含桌面端 `:ui/progress`、`:ui/slider`、`:ui/divider`、`:ui/text-area`、`:ui/interactive-plot`）並呼叫 `(components/register!)`。",
+          pwRule2Flutter: "  - 僅使用 V1 標準標籤子集（`cloview.core.tree/v1-tags`）並呼叫 `(components/register!)`。",
+          pwRuleHig: "  - 以 GNOME HIG 複合元件（:cloview/header-bar、:cloview/view-switcher、:cloview/preference-group、:cloview/action-row）建構導覽列與偏好設定，為未來銜接 JDK Panama modules/gtk 做好準備。",
+          pwRuleComponents: "  - 搭配 cloview.core.components（card、stat-card、badge、section-header、callout、chip-group、month-grid）與 cloview.core.theme Token 組合畫面元件。",
+          pwRuleRplot: "  - 透過 `:r/plot` 與 `cloview.bridge.rplot/interactive-plot-view` 呈現互動式 R 圖表（`:ui/interactive-plot` 原生 Canvas 游標十字線與區間刷選疊加層，並支援 `:ui/image` / `:on-error` 降級保護）。",
+          pwRulePortability: "  - 為互動控制項加上 `:test-id`，為動態同層節點加上 `:key`，禁止對字面值使用 `compare-and-set!`，嚴禁在 UI/JSON 對浮點數呼叫 `str`。",
+          pwRuleVerifyWpf: "  - 在終端機執行 `bb test`、`bb test:clr`、`bb smoke:wpf` 與 `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .`（`clojure -M:static-check` 0 問題；`.cljr` 中嚴禁對 struct 區域變數加上型別提示）。",
+          pwRuleVerifyDefault: "  - 在終端機執行 `bb test` 與 `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .`（`clojure -M:static-check` 0 失敗、0 靜態檢查問題）。",
+          pwBlockClose: "[/Cloview 架構與技術堆疊約束區塊]",
+          pwFeatureHeading: "功能規格說明：",
+          footerText: "Cloview Stage 3+ 架構（決策 108-111）· 零外部相依離線設定器與 AI 提示詞建構器。"
+        }
+      };
+
+      function normalizeLang(raw) {
+        if (!raw) return null;
+        var s = String(raw).trim().toLowerCase().replace(/_/g, "-");
+        if (!s) return null;
+        if (s === "en" || s.indexOf("en-") === 0) return "en";
+        if (s === "fr" || s.indexOf("fr-") === 0) return "fr";
+        if (s === "zh-hk" || s === "zh-mo" || s.indexOf("zh-hant-hk") === 0 || s.indexOf("zh-hant-mo") === 0) return "zh-HK";
+        if (s === "zh-tw" || s === "zh-hant" || s.indexOf("zh-hant-") === 0) return "zh-TW";
+        if (s === "zh" || s.indexOf("zh-") === 0) return "zh-CN";
+        return null;
+      }
+
+      function extractUrlLang() {
+        try {
+          var hash = window.location.hash || "";
+          var hm = hash.match(/(?:^|[#&?])lang=([A-Za-z0-9_-]+)/i);
+          if (hm && hm[1]) {
+            var hl = normalizeLang(decodeURIComponent(hm[1]));
+            if (hl) return hl;
+          }
+          var search = window.location.search || "";
+          var sm = search.match(/(?:^|[?&])lang=([A-Za-z0-9_-]+)/i);
+          if (sm && sm[1]) {
+            var sl = normalizeLang(decodeURIComponent(sm[1]));
+            if (sl) return sl;
+          }
+        } catch (e) {}
+        return null;
+      }
+
+      function detectInitialLang() {
+        var fromUrl = extractUrlLang();
+        if (fromUrl) return fromUrl;
+        try {
+          var saved = window.localStorage ? window.localStorage.getItem(STORAGE_KEY) : null;
+          var normSaved = normalizeLang(saved);
+          if (normSaved) return normSaved;
+        } catch (e) {}
+        try {
+          var navList = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || navigator.userLanguage || ""];
+          for (var i = 0; i < navList.length; i++) {
+            var nl = normalizeLang(navList[i]);
+            if (nl) return nl;
+          }
+        } catch (e) {}
+        return "en";
+      }
+
       var state = {
+        lang: detectInitialLang(),
         os: "cross",
         design: "native",
         rt: "any",
@@ -430,22 +1406,31 @@
         featureText: ""
       };
 
+      function t(key, vars) {
+        var dict = I18N[state.lang] || I18N["en"];
+        var str = dict[key] !== undefined ? dict[key] : I18N["en"][key];
+        if (!vars) return str;
+        return str.replace(/\{([a-zA-Z0-9_]+)\}/g, function (_, k) {
+          return vars[k] !== undefined ? String(vars[k]) : "";
+        });
+      }
+
       var PALETTES = {
         fluent: {
-          name: "Fluent (:fluent)",
-          radius: "6px / 10px",
+          nameKey: "palFluentName",
+          radiusKey: "palFluentRadius",
           light: { canvas: "#F5F6F8", surface: "#FFFFFF", border: "#C7CDD8", text: "#1A1D23", accent: "#0F6CBD", primary: "#0F6CBD", danger: "#C42B1C" },
           dark:  { canvas: "#18191C", surface: "#202226", border: "#4A505C", text: "#F3F4F6", accent: "#479EF5", primary: "#0F6CBD", danger: "#F47067" }
         },
         gnome: {
-          name: "GNOME HIG (:gnome)",
-          radius: "8px / 12px / Pill",
+          nameKey: "palGnomeName",
+          radiusKey: "palGnomeRadius",
           light: { canvas: "#FAFAFA", surface: "#FFFFFF", border: "#CDCED4", text: "#1E1E20", accent: "#3584E4", primary: "#3584E4", danger: "#E01B24" },
           dark:  { canvas: "#242424", surface: "#303030", border: "#5A5A5A", text: "#FFFFFF", accent: "#78AEED", primary: "#3584E4", danger: "#FF7B63" }
         },
         modern: {
-          name: "Modern / GitHub Primer (:modern)",
-          radius: "6px sharp",
+          nameKey: "palModernName",
+          radiusKey: "palModernRadius",
           light: { canvas: "#F6F8FA", surface: "#FFFFFF", border: "#D0D7DE", text: "#1F2328", accent: "#0969DA", primary: "#1F883D", danger: "#CF222E" },
           dark:  { canvas: "#0D1117", surface: "#161B22", border: "#30363D", text: "#E6EDF3", accent: "#2F81F7", primary: "#238636", danger: "#F85149" }
         }
@@ -484,12 +1469,12 @@
         var jfxDesign = state.design === "native" ? null : (state.design === "apple" ? ":modern" : ":" + state.design);
         var jfxStartOpts = jfxDesign
           ? "{:store core/store\n :view core/root\n :title \"" + appTitle + "\"\n :design " + jfxDesign + "\n :theme " + modeKw + "}"
-          : "{:store core/store\n :view core/root\n :title \"" + appTitle + "\"} ; Native JavaFX Modena default";
+          : "{:store core/store\n :view core/root\n :title \"" + appTitle + "\"} " + t("jfxCommentNative");
 
         var wpfDesign = (state.design === "native" || state.design === "fluent") ? null : (state.design === "apple" ? ":fluent" : ":" + state.design);
         var wpfStartOpts = wpfDesign
           ? "{:store core/store\n :view core/root\n :title \"" + appTitle + "\"\n :design " + wpfDesign + "\n :theme " + modeKw + "}"
-          : "{:store core/store\n :view core/root\n :title \"" + appTitle + "\"\n :theme " + modeKw + "} ; Built-in WPF Fluent ThemeMode default";
+          : "{:store core/store\n :view core/root\n :title \"" + appTitle + "\"\n :theme " + modeKw + "} " + t("wpfCommentNative");
 
         var gtkDesign = (state.design === "native" || state.design === "gnome") ? ":gnome" : (state.design === "apple" ? ":gnome" : ":" + state.design);
 
@@ -497,72 +1482,74 @@
           {
             id: "javafx",
             targetFlag: "javafx",
-            title: "Clojure/JVM · JavaFX (modules/javafx)",
-            status: "Active Primary",
+            title: t("jfxTitle"),
+            rationale: t("jfxRationale"),
+            status: t("statusActivePrimary"),
             statusClass: "active-host",
             oses: ["cross", "windows", "linux", "macos"],
-            osLabel: "Windows, Linux, macOS",
-            defaultTheme: "Native JavaFX Modena (no CSS override unless requested)",
-            designSupport: "Opt-in :modern (GitHub Primer / AtlantaFX), :fluent (planned JMetro ref), :gnome (Adwaita HIG + HIG composites), or custom :stylesheets URIs",
-            designSummary: jfxDesign ? ("Opt-in :design " + jfxDesign + ", :theme " + modeKw) : "Host Native Default (JavaFX Modena)",
+            osLabel: t("jfxOsLabel"),
+            defaultTheme: t("jfxDefaultTheme"),
+            designSupport: t("jfxDesignSupport"),
+            designSummary: jfxDesign ? t("jfxDesignSummaryOptIn", { design: jfxDesign, mode: modeKw }) : t("jfxDesignSummaryNative"),
             startLine: "(app/start! {:store core/store :view core/root :title \"" + appTitle + "\"" + (jfxDesign ? (" :design " + jfxDesign + " :theme " + modeKw) : "") + "})",
             caveat: state.design === "apple"
-              ? "Apple HIG (:apple) is reserved/planned in cloview.core.theme/design-systems. On macOS today, use native Modena or :design :modern."
-              : (state.design === "native"
-                  ? "JavaFX defaults to stock Modena so existing apps receive zero unrequested CSS overrides. Pass :design :modern | :fluent | :gnome or :stylesheets [...] when you want a custom system."
-                  : null),
+              ? t("jfxCaveatApple")
+              : (state.design === "native" ? t("jfxCaveatNative") : null),
             initCmd: "bb init ../" + appName + " --target javafx" + initTail,
             startCode: "(ns " + appNs + ".javafx.main\n  (:require [cloview.javafx.app :as app]\n            [" + appNs + ".core :as core]))\n\n(defn -main [& _]\n  (core/register!)\n  (app/start! " + jfxStartOpts + "))"
           },
           {
             id: "wpf",
             targetFlag: "wpf",
-            title: "ClojureCLR · WPF (modules/wpf)",
-            status: "Active Primary",
+            title: t("wpfTitle"),
+            rationale: t("wpfRationale"),
+            status: t("statusActivePrimary"),
             statusClass: "active-host",
             oses: ["windows"],
-            osLabel: "Windows 10 / 11 (.NET 10, 9/8 fallback)",
-            defaultTheme: "Built-in WPF Fluent (PresentationFramework.Fluent ThemeMode; opt-out --no-fluent / :fluent? false)",
-            designSupport: ":fluent (default) + opt-in :modern and :gnome presets (--design / CLOVIEW_DESIGN)",
-            designSummary: wpfDesign ? ("Opt-in :design " + wpfDesign + " over WPF ThemeMode, :theme " + modeKw) : ("Host Default built-in WPF Fluent ThemeMode (:theme " + modeKw + ")"),
+            osLabel: t("wpfOsLabel"),
+            defaultTheme: t("wpfDefaultTheme"),
+            designSupport: t("wpfDesignSupport"),
+            designSummary: wpfDesign ? t("wpfDesignSummaryOptIn", { design: wpfDesign, mode: modeKw }) : t("wpfDesignSummaryNative", { mode: modeKw }),
             startLine: "(app/start! {:store core/store :view core/root :title \"" + appTitle + "\"" + (wpfDesign ? (" :design " + wpfDesign) : "") + " :theme " + modeKw + "})",
-            caveat: "Built-in .NET 9/10 WPF Fluent styles stock controls cleanly with zero extra NuGet packages; full high-end WinUI 3 / Fluent 2 fidelity (ToggleSwitch, Mica backdrops) requires custom styling adjustments or the scheduled iNKORE.UI.WPF.Modern follow-up stage.",
+            caveat: t("wpfCaveat"),
             initCmd: "bb init ../" + appName + " --target wpf" + initTail,
             startCode: "(ns " + appNs + ".wpf.main\n  (:require [cloview.wpf.app :as app]\n            [" + appNs + ".core :as core]))\n\n(defn start! [_application]\n  (core/register!)\n  (app/start! " + wpfStartOpts + "))"
           },
           {
             id: "gtk",
             targetFlag: "javafx",
-            title: "JDK Panama · GTK 4 + GNOME / Libadwaita (modules/gtk)",
-            status: "Planned (Post-R Milestones)",
+            title: t("gtkTitle"),
+            rationale: t("gtkRationale"),
+            status: t("statusPlannedPostR"),
             statusClass: "planned-host",
             oses: ["linux", "cross", "windows", "macos"],
-            osLabel: "Cross-platform (staged rollout: Stage A Windows spike -> Stage B Linux WSL2/Wayland/X11 -> Stage C macOS hardware)",
-            defaultTheme: "GNOME HIG (:design :gnome, native Libadwaita)",
-            designSupport: ":gnome (reference implementation); :modern and :fluent via best-effort GTK 4 CSS overrides",
-            designSummary: "Today on JavaFX with :design :gnome + HIG composites (future modules/gtk default :gnome)",
+            osLabel: t("gtkOsLabel"),
+            defaultTheme: t("gtkDefaultTheme"),
+            designSupport: t("gtkDesignSupport"),
+            designSummary: t("gtkDesignSummary"),
             startLine: "(app/start! {:store core/store :view core/root :title \"" + appTitle + "\" :design :gnome :theme " + modeKw + "})",
             caveat: (state.design === "fluent" || state.design === "modern")
-              ? "Non-HIG themes (:fluent, :modern) on the GTK 4 / Libadwaita host will be best-effort within Libadwaita's widget architecture and may require app-level manual refinement. Scheduled after the active desktop core and interactive R milestones."
-              : "Scheduled after the active desktop core, interactive R visualization and cloview-examples R/UI-UX milestones. Build today on JavaFX with :design :gnome and :cloview/header-bar, :cloview/view-switcher and :cloview/preference-group.",
+              ? t("gtkCaveatNonHig")
+              : t("gtkCaveatDefault"),
             initCmd: "bb init ../" + appName + " --target javafx" + initTail,
-            startCode: ";; Portable GNOME HIG composites work today on JavaFX & WPF:\n;; (components/register!) registers :cloview/header-bar, :cloview/view-switcher,\n;; :cloview/preference-group and :cloview/action-row.\n;; Planned modules/gtk entry point:\n(app/start! {:store core/store :view core/root :design " + gtkDesign + " :theme " + modeKw + "})"
+            startCode: t("gtkCodeComments") + "\n(app/start! {:store core/store :view core/root :design " + gtkDesign + " :theme " + modeKw + "})"
           },
           {
             id: "flutter",
             targetFlag: "flutter",
-            title: "ClojureDart · Flutter (modules/flutter)",
-            status: "Opt-in, Frozen V1 Baseline",
+            title: t("flTitle"),
+            rationale: t("flRationale"),
+            status: t("statusFrozenV1"),
             statusClass: "planned-host",
             oses: ["mobile"],
-            osLabel: "Windows, Linux, macOS, Android, iOS",
-            defaultTheme: "Material 3 V1 canonical widget adapters",
-            designSupport: "Frozen at V1 canonical :style subset (does not include Stage 3+ desktop-tags)",
-            designSummary: "V1 canonical :style subset (frozen Flutter baseline)",
+            osLabel: t("flOsLabel"),
+            defaultTheme: t("flDefaultTheme"),
+            designSupport: t("flDesignSupport"),
+            designSummary: t("flDesignSummary"),
             startLine: "(app/start! {:store core/store :view core/root :title \"" + appTitle + "\"})",
-            caveat: "Opt-in feature-frozen V1 baseline (see docs/FLUTTER_TARGET.md). Active Stage 3+ desktop features target Clojure/JVM (JavaFX) and ClojureCLR (WPF).",
+            caveat: t("flCaveat"),
             initCmd: "bb init ../" + appName + " --target flutter" + (state.licensing ? " --with licensing" : ""),
-            startCode: ";; See docs/FLUTTER_TARGET.md for Flutter >= 3.35 setup and commands."
+            startCode: t("flCodeComments")
           }
         ];
       }
@@ -616,97 +1603,109 @@
         var idea = (state.featureText || "").trim();
         if (state.workflow === "vibe") {
           return [
-            "You are building a native desktop app with Cloview (checkout at ../cloview-core; read ../cloview-core/CLAUDE.md and ../cloview-core/README.md first).",
+            t("vibeIntro"),
             "",
-            "My app idea:",
-            idea || "<DESCRIBE YOUR ROUGH APP IDEA HERE>",
+            t("vibeIdeaHeading"),
+            idea || t("vibeIdeaFallback"),
             "",
-            "Before scaffolding or writing code, ask me 4 concise multiple-choice questions and wait for my answers:",
-            "1. OS Compatibility: (A) Windows-only  (B) Windows + Linux  (C) Windows + Linux + macOS",
-            "2. Primary Target Host:",
-            "   (A) ClojureCLR / WPF (Windows-native .NET 10, built-in WPF Fluent ThemeMode default)",
-            "   (B) Clojure/JVM / JavaFX (cross-platform Windows/Linux/macOS, native Modena default)",
-            "   Note per-host trade-offs briefly (Flutter is an opt-in feature-frozen V1 baseline; JDK Panama GTK 4 / GNOME Libadwaita is a planned post-R roadmap host).",
-            "3. Design System & Colour Mode:",
-            "   (A) Host Native Default (built-in WPF Fluent on ClojureCLR; stock Modena on JavaFX)",
-            "   (B) :fluent (Windows 11 Fluent 2)",
-            "   (C) :gnome (GNOME HIG / Adwaita + :cloview/header-bar, :cloview/view-switcher, :cloview/preference-group, :cloview/action-row)",
-            "   (D) :modern (high-density Web / GitHub Primer modeled on AtlantaFX)",
-            "   Plus :light or :dark mode (noting per-host defaults and caveats).",
-            "4. Business Logic Mode & Extras:",
-            "   (A) Mode A — same-host pure .cljc in-process (--logic same-host)",
-            "   (B) Mode B — decoupled JSON-RPC 2.0 backend over cloview.bridge (--logic backend --backend java|csharp, or R via cloview.bridge.rplot)",
-            "   Plus whether to enable offline ES256 feature trials/keys (--with licensing).",
+            t("vibeAsk4"),
+            t("vibeQ1"),
+            t("vibeQ2a"),
+            t("vibeQ2b"),
+            t("vibeQ2c"),
+            t("vibeQ2d"),
+            t("vibeQ3a"),
+            t("vibeQ3b"),
+            t("vibeQ3c"),
+            t("vibeQ3d"),
+            t("vibeQ3e"),
+            t("vibeQ3f"),
+            t("vibeQ4a"),
+            t("vibeQ4b"),
+            t("vibeQ4c"),
+            t("vibeQ4d"),
             "",
-            "After I answer:",
-            "- Run the matching `bb init ../<app-name> ...` command from ../cloview-core.",
-            "- Develop on ONLY that one primary target day-to-day.",
-            "- Put state, pure handlers (`register!`), data effects, and views in `shared/src/<ns>/core.cljc` using canonical tags (`cloview.core.tree/all-tags`), `cloview.core.theme`, and `cloview.core.components` (`components/register!`).",
-            "- Follow Cloview portability rules (no `compare-and-set!` with literals, no `str` on doubles in UI/JSON, ordinal sorting via `cloview.core.order`).",
-            "- Run `bb test` and `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .` until 0 failures and 0 static-check problems remain."
+            t("vibeAfterHeading"),
+            t("vibeAfter1"),
+            t("vibeAfter2"),
+            t("vibeAfter3"),
+            t("vibeAfter4"),
+            t("vibeAfter5")
           ].join("\n");
         }
 
-        var top = rankedHosts.length ? rankedHosts[0].host : buildHosts()[0];
-        var actionable = (top.id === "gtk") ? buildHosts()[0] : top;
+        var allHosts = buildHosts();
+        var top = rankedHosts.length ? rankedHosts[0].host : allHosts[0];
+        var actionable = (top.id === "gtk") ? allHosts[0] : top;
         var appName = sanitizeAppName(state.appName);
         var nsMunged = appName.replace(/-/g, "_");
-        var osScopeLabel = {
-          cross: "Windows + Linux + macOS",
-          windows: "Windows 10 / 11",
-          linux: "Linux-first (portable desktop)",
-          macos: "macOS + cross-platform desktop",
-          mobile: "Frozen V1 Flutter baseline (desktop / mobile)"
-        }[state.os] || "Cross-platform desktop";
+        var osScopeMap = {
+          cross: t("pwOsCross"),
+          windows: t("pwOsWindows"),
+          linux: t("pwOsLinux"),
+          macos: t("pwOsMacos"),
+          mobile: t("pwOsMobile")
+        };
+        var osScopeLabel = osScopeMap[state.os] || t("pwOsCross");
 
-        var logicDesc = "Mode A (--logic same-host, pure in-process .cljc state, events and data effects)";
+        var logicDesc = t("pwLogicSameHost");
         if (state.backend === "java") {
-          logicDesc = "Mode B (--logic backend --backend java, JSON-RPC 2.0 worker over cloview.bridge with cloview.bridge.loopback contract in shared/ tests)";
+          logicDesc = t("pwLogicJava");
         } else if (state.backend === "csharp") {
-          logicDesc = "Mode B (--logic backend --backend csharp, .NET JSON-RPC 2.0 worker over cloview.bridge with cloview.bridge.loopback contract in shared/ tests)";
+          logicDesc = t("pwLogicCsharp");
         } else if (state.backend === "r") {
-          logicDesc = "Mode B (cloview.bridge + cloview.bridge.rplot long-lived Rscript worker rendering :r/plot figures into :ui/image with :on-error fallback)";
+          logicDesc = t("pwLogicR");
         }
 
+        var useRplot = state.rplot || state.backend === "r";
         var extras = [];
-        if (state.licensing) extras.push("modules/licensing (--with licensing, wrap-gated-event + :cloview/license-modal)");
-        if (state.rplot || state.backend === "r") extras.push("cloview.bridge.rplot (:r/plot ggplot2 figures)");
-        var extrasLine = extras.length ? extras.join("; ") : "core + fx (standard)";
+        if (state.licensing) extras.push(t("pwModLicensing"));
+        if (useRplot) extras.push(t("pwModRplot"));
+        var extrasLine = extras.length ? extras.join("; ") : t("pwModStandard");
 
         var higHint = (state.design === "gnome" || top.id === "gtk")
-          ? "  - Structure navigation/settings with GNOME HIG composites (:cloview/header-bar, :cloview/view-switcher, :cloview/preference-group, :cloview/action-row) so the UI is ready for future JDK Panama modules/gtk."
-          : "  - Compose surfaces with cloview.core.components (card, stat-card, badge, section-header, callout, chip-group, month-grid) and cloview.core.theme tokens.";
+          ? t("pwRuleHig")
+          : t("pwRuleComponents");
 
         var verifyLine = actionable.targetFlag === "wpf"
-          ? "  - Verify with `bb test`, `bb test:clr`, `bb smoke:wpf`, and `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .` (0 problems; no type hints on struct locals in .cljr)."
-          : "  - Verify with `bb test` and `clojure -M ../cloview-core/verify/static_check.clj --core ../cloview-core --app .` (0 failures, 0 static-check problems).";
+          ? t("pwRuleVerifyWpf")
+          : t("pwRuleVerifyDefault");
 
-        var block = [
-          "[Cloview Architecture & Stack Constraint Block]",
-          "- Checkout: ../cloview-core (read ../cloview-core/CLAUDE.md first)",
-          "- OS Scope: " + osScopeLabel,
-          "- Primary Target Host: " + actionable.targetFlag + " (" + actionable.title + " — develop & run ONLY this single primary target day-to-day)",
-          "- Design System & Mode: " + actionable.designSummary,
-          "- Logic Mode: " + logicDesc,
-          "- Modules & Extras: " + extrasLine,
-          "- Init Command: " + actionable.initCmd,
-          "- Entry Point: " + actionable.startLine,
-          "- Architectural Rules:",
-          "  - Keep >=85% of code in `shared/src/" + nsMunged + "/core.cljc` (one immutable store, pure handlers in `register!`, effects as data maps).",
-          "  - Use canonical tags (`cloview.core.tree/all-tags`" + (actionable.targetFlag === "flutter" ? " — V1 subset only" : ", including desktop `:ui/progress`, `:ui/slider`, `:ui/divider`, `:ui/text-area`") + ") and call `(components/register!)`.",
-          higHint,
-          "  - Attach `:test-id` to interactive nodes, `:key` to dynamic siblings, avoid `compare-and-set!` with literals, and never format doubles with `str` in UI/JSON.",
-          verifyLine,
-          "[/Cloview Architecture & Stack Constraint Block]"
-        ].join("\n");
+        var blockLines = [
+          t("pwBlockOpen"),
+          t("pwCheckout"),
+          t("pwOsScopeLine", { osScope: osScopeLabel }),
+          t("pwPrimaryHostLine", { flag: actionable.targetFlag, title: actionable.title }),
+          t("pwDesignLine", { designSummary: actionable.designSummary }),
+          t("pwLogicLine", { logicDesc: logicDesc }),
+          t("pwModulesLine", { extras: extrasLine }),
+          t("pwInitLine", { initCmd: actionable.initCmd }),
+          t("pwEntryLine", { startLine: actionable.startLine }),
+          t("pwRulesHeading"),
+          t("pwRule1", { ns: nsMunged }),
+          actionable.targetFlag === "flutter" ? t("pwRule2Flutter") : t("pwRule2Desktop"),
+          higHint
+        ];
+        if (useRplot) {
+          blockLines.push(t("pwRuleRplot"));
+        }
+        blockLines.push(t("pwRulePortability"));
+        blockLines.push(verifyLine);
+        blockLines.push(t("pwBlockClose"));
+
+        var block = blockLines.join("\n");
 
         if (state.placement === "only" || !idea) {
           return block;
         }
         if (state.placement === "before") {
-          return block + "\n\nFeature Specification:\n" + idea;
+          return block + "\n\n" + t("pwFeatureHeading") + "\n" + idea;
         }
         return idea + "\n\n" + block;
+      }
+
+      function escapeHtml(str) {
+        return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
       }
 
       function renderSwatches() {
@@ -715,28 +1714,65 @@
           ? state.design
           : (state.os === "windows" ? "fluent" : "modern");
         var pal = PALETTES[key];
-        var t = state.dark ? pal.dark : pal.light;
+        var tok = state.dark ? pal.dark : pal.light;
         var items = [
-          ["Canvas", t.canvas],
-          ["Surface", t.surface],
-          ["Border", t.border],
-          ["Text", t.text],
-          ["Accent", t.accent],
-          ["Primary Btn", t.primary],
-          ["Danger", t.danger]
+          [t("swCanvas"), tok.canvas],
+          [t("swSurface"), tok.surface],
+          [t("swBorder"), tok.border],
+          [t("swText"), tok.text],
+          [t("swAccent"), tok.accent],
+          [t("swPrimary"), tok.primary],
+          [t("swDanger"), tok.danger]
         ];
-        var html = "<strong>Token Preview — " + pal.name + " (" + (state.dark ? ":dark" : ":light") + ", radii " + pal.radius + "):</strong>";
+        var heading = t("swatchHeading", {
+          name: t(pal.nameKey),
+          mode: state.dark ? ":dark" : ":light",
+          radius: t(pal.radiusKey)
+        });
+        var html = "<strong>" + escapeHtml(heading) + "</strong>";
         for (var i = 0; i < items.length; i++) {
-          html += '<span class="swatch"><span class="dot" style="background:' + items[i][1] + '"></span>' + items[i][0] + " " + items[i][1] + "</span>";
+          html += '<span class="swatch"><span class="dot" style="background:' + items[i][1] + '"></span>' + escapeHtml(items[i][0]) + " " + items[i][1] + "</span>";
         }
         bar.innerHTML = html;
       }
 
-      function escapeHtml(str) {
-        return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      function applyStaticTranslations() {
+        document.documentElement.setAttribute("lang", state.lang);
+        document.title = t("docTitle");
+
+        var langGroup = document.getElementById("lang-pills");
+        if (langGroup) {
+          langGroup.setAttribute("aria-label", t("langGroupAria"));
+          var lpills = langGroup.querySelectorAll(".lang-pill");
+          for (var i = 0; i < lpills.length; i++) {
+            var active = lpills[i].getAttribute("data-lang") === state.lang;
+            lpills[i].classList.toggle("active", active);
+            lpills[i].setAttribute("aria-pressed", active ? "true" : "false");
+          }
+        }
+
+        var nodes = document.querySelectorAll("[data-i18n]");
+        for (var j = 0; j < nodes.length; j++) {
+          var k = nodes[j].getAttribute("data-i18n");
+          nodes[j].textContent = t(k);
+        }
+
+        var appInput = document.getElementById("app-name-input");
+        if (appInput) appInput.setAttribute("placeholder", t("appNamePlaceholder"));
+
+        var toggleBtn = document.getElementById("toggle-ui-mode");
+        if (toggleBtn) {
+          toggleBtn.textContent = state.dark ? t("themeToggleLight") : t("themeToggleDark");
+        }
+
+        var copyPromptBtn = document.getElementById("copy-prompt-btn");
+        if (copyPromptBtn && copyPromptBtn.getAttribute("data-copied") !== "1") {
+          copyPromptBtn.textContent = t("copyPromptBtn");
+        }
       }
 
       function render() {
+        applyStaticTranslations();
         renderSwatches();
         var hosts = buildHosts()
           .map(function (h) { return { host: h, score: scoreHost(h) }; })
@@ -745,11 +1781,15 @@
 
         document.getElementById("power-controls").style.display = state.workflow === "power" ? "grid" : "none";
         document.getElementById("idea-label").textContent = state.workflow === "vibe"
-          ? "Rough App Idea (embedded into the 4-question Vibe-Coding interview prompt)"
-          : "Feature Specification (optional — combined before or after the stack constraint block)";
+          ? t("ideaLabelVibe")
+          : t("ideaLabelPower");
+        document.getElementById("feature-input").setAttribute(
+          "placeholder",
+          state.workflow === "vibe" ? t("featurePlaceholderVibe") : t("featurePlaceholderPower")
+        );
         document.getElementById("prompt-preview-title").textContent = state.workflow === "vibe"
-          ? "Workflow 1 — Vibe-Coding Guided Init Prompt (AI asks 4 questions first)"
-          : "Workflow 2 — Power-User Direct Stack Constraint Prompt";
+          ? t("previewTitleVibe")
+          : t("previewTitlePower");
         document.getElementById("prompt-output").textContent = buildPromptText(hosts);
 
         var container = document.getElementById("results");
@@ -761,29 +1801,45 @@
           html += '  <div class="rec-head">';
           html += '    <h2 class="rec-title">' + escapeHtml(h.title) + "</h2>";
           html += '    <div class="badges">';
-          if (primary) html += '<span class="badge rec-rank">Top Match</span>';
+          if (primary) html += '<span class="badge rec-rank">' + escapeHtml(t("badgeTopMatch")) + "</span>";
           html += '      <span class="badge ' + h.statusClass + '">' + escapeHtml(h.status) + "</span>";
           html += "    </div>";
           html += "  </div>";
+          html += '  <p class="rec-rationale">' + escapeHtml(h.rationale) + "</p>";
           html += '  <div class="meta-grid">';
-          html += '    <div class="meta-box"><strong>Supported OSes</strong>' + escapeHtml(h.osLabel) + "</div>";
-          html += '    <div class="meta-box"><strong>Out-of-the-Box Default Theme</strong>' + escapeHtml(h.defaultTheme) + "</div>";
-          html += '    <div class="meta-box"><strong>Universal Design Systems</strong>' + escapeHtml(h.designSupport) + "</div>";
+          html += '    <div class="meta-box"><strong>' + escapeHtml(t("metaSupportedOses")) + "</strong>" + escapeHtml(h.osLabel) + "</div>";
+          html += '    <div class="meta-box"><strong>' + escapeHtml(t("metaDefaultTheme")) + "</strong>" + escapeHtml(h.defaultTheme) + "</div>";
+          html += '    <div class="meta-box"><strong>' + escapeHtml(t("metaDesignSystems")) + "</strong>" + escapeHtml(h.designSupport) + "</div>";
           html += "  </div>";
           if (h.caveat) {
-            html += '  <div class="caveat"><strong>Note:</strong> ' + escapeHtml(h.caveat) + "</div>";
+            html += '  <div class="caveat"><strong>' + escapeHtml(t("noteLabel")) + "</strong> " + escapeHtml(h.caveat) + "</div>";
           }
           html += '  <div class="code-row">';
-          html += '    <div class="code-block"><div class="code-head"><span>Project Initialization</span><button class="copy-btn" data-copy="' + encodeURIComponent(h.initCmd) + '" type="button">Copy</button></div><pre>' + escapeHtml(h.initCmd) + "</pre></div>";
-          html += '    <div class="code-block"><div class="code-head"><span>Host Entry Point</span><button class="copy-btn" data-copy="' + encodeURIComponent(h.startCode) + '" type="button">Copy</button></div><pre>' + escapeHtml(h.startCode) + "</pre></div>";
+          html += '    <div class="code-block"><div class="code-head"><span>' + escapeHtml(t("codeInitLabel")) + '</span><button class="copy-btn" data-copy="' + encodeURIComponent(h.initCmd) + '" type="button">' + escapeHtml(t("copyCodeBtn")) + "</button></div><pre>" + escapeHtml(h.initCmd) + "</pre></div>";
+          html += '    <div class="code-block"><div class="code-head"><span>' + escapeHtml(t("codeEntryLabel")) + '</span><button class="copy-btn" data-copy="' + encodeURIComponent(h.startCode) + '" type="button">' + escapeHtml(t("copyCodeBtn")) + "</button></div><pre>" + escapeHtml(h.startCode) + "</pre></div>";
           html += "  </div>";
           html += "</article>";
         }
         container.innerHTML = html;
       }
 
+      function setLanguage(lang) {
+        if (SUPPORTED_LANGS.indexOf(lang) === -1) return;
+        state.lang = lang;
+        try {
+          if (window.localStorage) window.localStorage.setItem(STORAGE_KEY, lang);
+        } catch (e) {}
+        try {
+          if (window.history && window.history.replaceState) {
+            window.history.replaceState(null, "", "#lang=" + encodeURIComponent(lang));
+          }
+        } catch (e) {}
+        render();
+      }
+
       function bindGroup(id, key, afterChange) {
         var el = document.getElementById(id);
+        if (!el) return;
         el.addEventListener("click", function (ev) {
           var btn = ev.target.closest(".pill");
           if (!btn) return;
@@ -796,63 +1852,124 @@
         });
       }
 
-      bindGroup("os-pills", "os");
-      bindGroup("design-pills", "design");
-      bindGroup("rt-pills", "rt", function (v) {
-        if (v === "modeb" && state.backend === "same-host") {
-          state.backend = "java";
-          var bp = document.getElementById("backend-pills").querySelectorAll(".pill");
-          for (var i = 0; i < bp.length; i++) bp[i].classList.toggle("active", bp[i].getAttribute("data-val") === "java");
-        }
-      });
-      bindGroup("workflow-pills", "workflow");
-      bindGroup("backend-pills", "backend");
-      bindGroup("placement-pills", "placement");
-
-      document.getElementById("app-name-input").addEventListener("input", function (ev) {
-        state.appName = ev.target.value;
-        render();
-      });
-      document.getElementById("feature-input").addEventListener("input", function (ev) {
-        state.featureText = ev.target.value;
-        render();
-      });
-      document.getElementById("chk-licensing").addEventListener("change", function (ev) {
-        state.licensing = ev.target.checked;
-        render();
-      });
-      document.getElementById("chk-rplot").addEventListener("change", function (ev) {
-        state.rplot = ev.target.checked;
-        render();
-      });
-
-      document.getElementById("toggle-ui-mode").addEventListener("click", function (ev) {
-        state.dark = !state.dark;
-        document.body.setAttribute("data-ui-mode", state.dark ? "dark" : "light");
-        ev.target.textContent = state.dark ? "Preview Light (:light) Tokens" : "Preview Dark (:dark) Tokens";
-        render();
-      });
-
-      function copyText(text, btn, restoreLabel) {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).then(function () {
-            btn.textContent = "Copied";
-            setTimeout(function () { btn.textContent = restoreLabel; }, 1200);
-          });
+      function fallbackCopy(text) {
+        try {
+          var ta = document.createElement("textarea");
+          ta.value = text;
+          ta.setAttribute("readonly", "readonly");
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          var ok = document.execCommand("copy");
+          document.body.removeChild(ta);
+          return !!ok;
+        } catch (e) {
+          return false;
         }
       }
 
-      document.getElementById("copy-prompt-btn").addEventListener("click", function (ev) {
-        copyText(document.getElementById("prompt-output").textContent, ev.target, "Copy AI Prompt");
-      });
+      function flashCopied(btn, restoreKey) {
+        btn.setAttribute("data-copied", "1");
+        btn.textContent = t("copiedBtn");
+        setTimeout(function () {
+          btn.removeAttribute("data-copied");
+          btn.textContent = t(restoreKey);
+        }, 1300);
+      }
 
-      document.getElementById("results").addEventListener("click", function (ev) {
-        var btn = ev.target.closest(".copy-btn");
-        if (!btn) return;
-        copyText(decodeURIComponent(btn.getAttribute("data-copy")), btn, "Copy");
-      });
+      function copyText(text, btn, restoreKey) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          try {
+            navigator.clipboard.writeText(text).then(function () {
+              flashCopied(btn, restoreKey);
+            }, function () {
+              if (fallbackCopy(text)) flashCopied(btn, restoreKey);
+            });
+            return;
+          } catch (e) {}
+        }
+        if (fallbackCopy(text)) {
+          flashCopied(btn, restoreKey);
+        }
+      }
 
-      render();
+      var initialized = false;
+      function init() {
+        if (initialized) return;
+        initialized = true;
+
+        var langBar = document.getElementById("lang-pills");
+        if (langBar) {
+          langBar.addEventListener("click", function (ev) {
+            var btn = ev.target.closest(".lang-pill");
+            if (!btn) return;
+            setLanguage(btn.getAttribute("data-lang"));
+          });
+        }
+
+        bindGroup("os-pills", "os");
+        bindGroup("design-pills", "design");
+        bindGroup("rt-pills", "rt", function (v) {
+          if (v === "modeb" && state.backend === "same-host") {
+            state.backend = "java";
+            var bp = document.getElementById("backend-pills").querySelectorAll(".pill");
+            for (var i = 0; i < bp.length; i++) bp[i].classList.toggle("active", bp[i].getAttribute("data-val") === "java");
+          }
+        });
+        bindGroup("workflow-pills", "workflow");
+        bindGroup("backend-pills", "backend");
+        bindGroup("placement-pills", "placement");
+
+        document.getElementById("app-name-input").addEventListener("input", function (ev) {
+          state.appName = ev.target.value;
+          render();
+        });
+        document.getElementById("feature-input").addEventListener("input", function (ev) {
+          state.featureText = ev.target.value;
+          render();
+        });
+        document.getElementById("chk-licensing").addEventListener("change", function (ev) {
+          state.licensing = ev.target.checked;
+          render();
+        });
+        document.getElementById("chk-rplot").addEventListener("change", function (ev) {
+          state.rplot = ev.target.checked;
+          render();
+        });
+
+        document.getElementById("toggle-ui-mode").addEventListener("click", function () {
+          state.dark = !state.dark;
+          document.body.setAttribute("data-ui-mode", state.dark ? "dark" : "light");
+          render();
+        });
+
+        document.getElementById("copy-prompt-btn").addEventListener("click", function (ev) {
+          copyText(document.getElementById("prompt-output").textContent, ev.target, "copyPromptBtn");
+        });
+
+        document.getElementById("results").addEventListener("click", function (ev) {
+          var btn = ev.target.closest(".copy-btn");
+          if (!btn) return;
+          copyText(decodeURIComponent(btn.getAttribute("data-copy")), btn, "copyCodeBtn");
+        });
+
+        window.addEventListener("hashchange", function () {
+          var hl = extractUrlLang();
+          if (hl && hl !== state.lang) {
+            state.lang = hl;
+            render();
+          }
+        });
+
+        render();
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init);
+      } else {
+        init();
+      }
     })();
   </script>
 </body>

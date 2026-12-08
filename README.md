@@ -216,10 +216,14 @@ mounts the view. The WPF files also hold the smoke and test entry points that
 
 ## Choosing your Target Host, OS and Design System
 
+[![Launch Live Target Selector & AI Prompt Builder](docs/assets/selector-badge.svg)](https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html)
+
 Use the decision diagram, compatibility matrix and interactive scenario cards below to pick
 your primary **Target Host** and **Design System** in under a minute. For live multi-axis
-filtering and one-click copyable commands in a browser (or embedded on documentation
-sites), open the standalone interactive configurator:
+filtering, design-token swatches, and one-click copyable `bb init`, `app/start!` and AI
+prompts in English, Français, 简体中文, 繁體中文(香港), and 繁體中文(台灣), launch the
+**[Live Target Selector & AI Prompt Builder](https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html)**
+in your browser or open the standalone offline copy at
 **[`docs/selector.html`](docs/selector.html)**.
 
 ```mermaid
@@ -426,9 +430,10 @@ Each Target Host keeps its own native toolkit theme out of the box, while
 
 Cloview's data-driven architecture (`cloview.core.tree/all-tags`, pure event handlers,
 map effects, and `clojure -M:static-check`) is designed so AI coding assistants can
-scaffold and verify complete native desktop applications reliably. Open
-**[`docs/selector.html`](docs/selector.html)** to generate customized prompts interactively,
-or copy from the two workflows below.
+scaffold and verify complete native desktop applications reliably. Launch the
+**[Live Target Selector & AI Prompt Builder](https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html)**
+(or open **[`docs/selector.html`](docs/selector.html)** offline) to generate localized
+prompts interactively in 5 languages, or copy from the two workflows below.
 
 #### Workflow 1 — Vibe-Coding guided init prompt (AI interviews you first)
 
@@ -645,7 +650,7 @@ Built something with cloview? List it in the community showcase: see
 
 | Document | What it covers |
 |---|---|
-| [`docs/selector.html`](docs/selector.html) | standalone interactive Target Host × OS × Design System configurator with live token swatches and copyable `bb init` / `app/start!` snippets |
+| [`docs/selector.html`](docs/selector.html) | standalone 5-locale (`en`, `fr`, `zh-CN`, `zh-HK`, `zh-TW`) Target Host × OS × Design System configurator & AI Prompt Builder ([live preview](https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html)) |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | how the pieces fit, repository map, vocabulary, portability rules, verification, how to extend |
 | [`docs/POLYGLOT_BACKEND_ARCHITECTURE.md`](docs/POLYGLOT_BACKEND_ARCHITECTURE.md) | Mode A vs Mode B; the `cloview-bridge/1` protocol, effects, the manifest and the launcher lifecycle |
 | [`docs/LICENSING.md`](docs/LICENSING.md) | feature gates, metered trials, offline ES256 licence keys, device binding, store rules |
