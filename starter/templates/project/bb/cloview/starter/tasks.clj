@@ -186,15 +186,21 @@
     :flutter (run-flutter! args)))
 
 ;; ---------------------------------------------------------------------------
-;; more targets (needs the cloview-core checkout of cloview.edn on bb's :paths)
+;; more targets (loads starter/src from cloview.edn :cloview :root on demand)
 
 (defn target-add!
   "bb target:add <javafx|wpf|flutter>: write the target folder and enable it."
   [[target & _]]
   (when-not target (throw (ex-info "usage: bb target:add javafx|wpf|flutter" {})))
-  (require 'cloview.starter)
-  (let [add! (resolve 'cloview.starter/add-target!)]
-    (doseq [line (add! "." (keyword target) {})] (println line))))
+  (let [root (cloview-root)
+        starter-src (str (fs/path root "starter" "src"))]
+    (when-not (fs/exists? starter-src)
+      (throw (ex-info (str "no cloview-core starter sources at " starter-src " (check cloview.edn :cloview :root)")
+                      {:root root})))
+    ((requiring-resolve 'babashka.classpath/add-classpath) starter-src)
+    (require 'cloview.starter)
+    (let [add! (resolve 'cloview.starter/add-target!)]
+      (doseq [line (add! "." (keyword target) {})] (println line)))))
 
 ;; ---------------------------------------------------------------------------
 ;; Mode B: backends that need a build step

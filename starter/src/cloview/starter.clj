@@ -357,9 +357,9 @@
          (into {} (for [[to from] (get backend-sources backend)]
                     [to (slurp (file root "modules" "bridge" "backends" from) :encoding "UTF-8")]))))
 
-(defn bb-edn [{:keys [title logic] :as cfg}]
+(defn bb-edn [{:keys [title logic]}]
   (str ";; " title " tasks (babashka): `bb tasks` lists them. Targets and mode: cloview.edn.\n"
-       "{:paths [\"bb\" " (pr-str (str (cloview-rel cfg "") "/starter/src")) "]\n"
+       "{:paths [\"bb\"]\n"
        " :tasks\n"
        " {:requires ([cloview.starter.tasks :as t])\n\n"
        "  dev {:doc \"Run the app on the primary target (cloview.edn :targets :primary)\"\n"

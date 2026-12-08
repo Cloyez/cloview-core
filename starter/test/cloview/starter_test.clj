@@ -62,9 +62,12 @@
   "Assertions every generated project must pass; returns its files."
   [dir {:keys [name target enabled title]}]
   (let [files (files-of dir)
-        m (edn/read-string (get files "cloview.edn"))]
+        m (edn/read-string (get files "cloview.edn"))
+        bb (edn/read-string (get files "bb.edn"))]
     (is (= {:name name :title (or title (starter/default-title name))} (:app m)))
     (is (= {:primary target :enabled (or enabled [target])} (:targets m)))
+    (is (= ["bb"] (:paths bb)) "bb.edn keeps only relative local :paths (babashka rejects absolute :paths)")
+    (is (every? #(not (.isAbsolute (io/file %))) (:paths bb)))
     (doseq [[rel text] files]
       (is (not (re-find #"cloview-app|cloview_app|Cloview App" text)) (str "placeholder left in " rel))
       (is (not (re-find #"cloview_app|cloview-app" rel)) (str "placeholder left in the path " rel))
@@ -136,6 +139,27 @@
     (is (= "../cloview-core" (link (str w "/apps/notes-app") (str w "/apps/cloview-core"))) "the usual layout")
     (is (= "../../../cloview-core" (link (str w "/a/b/notes-app/shared") (str w "/a/cloview-core"))) "from a subfolder")
     (is (= (str w "/cloview-core") (link (str w "/a/b/c/d/notes-app") (str w "/cloview-core"))) "far away: absolute")))
+
+(deftest deep-and-absolute-checkout-bb-edn
+  ;; >=4 folders deep (or on another drive on Windows), link-path returns an absolute checkout
+  ;; path for :cloview :root and :local/root, while bb.edn keeps relative :paths ["bb"] only
+  (let [base (temp-dir)
+        dir (str base "/a/b/c/d/notes-app")
+        expected-root (abs-slash (starter/default-root))]
+    (try
+      (starter/init! {:dir dir})
+      (let [m (starter/read-manifest dir)
+            bb (edn/read-string (slurp (io/file dir "bb.edn") :encoding "UTF-8"))
+            tasks-src (slurp (io/file dir "bb/cloview/starter/tasks.clj") :encoding "UTF-8")]
+        (is (= expected-root (get-in m [:cloview :root])))
+        (is (.isAbsolute (io/file (get-in m [:cloview :root]))))
+        (is (= ["bb"] (:paths bb)))
+        (is (every? #(not (.isAbsolute (io/file %))) (:paths bb)))
+        (is (str/includes? tasks-src "babashka.classpath/add-classpath")))
+      (is (seq (starter/add-target! dir :wpf {})))
+      (is (seq (starter/add-target! dir :flutter {})))
+      (check-project dir {:name "notes-app" :target :javafx :enabled [:javafx :wpf :flutter]})
+      (finally (delete-tree! base)))))
 
 (deftest resource-urls-with-spaces
   ;; babashka builds resource URLs with File.toURL: spaces stay unescaped, and
