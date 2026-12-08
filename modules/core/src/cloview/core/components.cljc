@@ -15,7 +15,8 @@
   Accessibility rule followed by every component here: state is never conveyed by
   colour alone — selected chips are checked toggles, the selected calendar day is
   bracketed, plan progress is written out."
-  (:require [cloview.core.tree :as t]))
+  (:require [cloview.core.theme :as theme]
+            [cloview.core.tree :as t]))
 
 ;; ---------------------------------------------------------------------------
 ;; Multiple choice: toggle chips
@@ -189,11 +190,172 @@
              (:cells calendar))))]))
 
 ;; ---------------------------------------------------------------------------
+;; Design-system layout & feedback building blocks
+
+(defn section-header
+  "Section heading row with optional subtitle and trailing control/node.
+
+  props: {:keys [title subtitle trailing theme test-id style]}"
+  [{:keys [title subtitle trailing theme test-id style]}]
+  (let [tid (fn [suffix] (when test-id (str test-id "/" suffix)))]
+    [:ui/row (cond-> {:gap 12 :align :center}
+               style (assoc :style style)
+               test-id (assoc :test-id test-id))
+     [:ui/column {:key ::titles :gap 2}
+      (when (some? title)
+        [:ui/text (cond-> {:key ::title
+                           :text (str title)
+                           :style (theme/text-style theme :heading)}
+                    test-id (assoc :test-id (tid "title")))])
+      (when (some? subtitle)
+        [:ui/text (cond-> {:key ::subtitle
+                           :text (str subtitle)
+                           :wrap? true
+                           :style (theme/text-style theme :caption)}
+                    test-id (assoc :test-id (tid "subtitle")))])]
+     (when (some? trailing) trailing)]))
+
+(defn card
+  "Themed surface container with optional header (title, subtitle, trailing) and body
+  children.
+
+  props: {:keys [title subtitle trailing padding gap radius shadow theme test-id style]}"
+  [{:keys [title subtitle trailing padding gap radius shadow theme test-id style]
+    :or {padding 16 gap 12 radius :md shadow :sm}}
+   & children]
+  (let [base-style (theme/card-style {:theme theme
+                                      :padding padding
+                                      :radius radius
+                                      :shadow shadow})
+        header? (or (some? title) (some? subtitle) (some? trailing))
+        tid (fn [suffix] (when test-id (str test-id "/" suffix)))]
+    (into [:ui/column (cond-> {:gap gap
+                               :style (merge base-style style)}
+                        test-id (assoc :test-id test-id))
+           (when header?
+             [:ui/row {:key ::header :gap 12 :align :center}
+              [:ui/column {:key ::titles :gap 2}
+               (when (some? title)
+                 [:ui/text (cond-> {:key ::title
+                                    :text (str title)
+                                    :style (theme/text-style theme :subheading)}
+                             test-id (assoc :test-id (tid "title")))])
+               (when (some? subtitle)
+                 [:ui/text (cond-> {:key ::subtitle
+                                    :text (str subtitle)
+                                    :wrap? true
+                                    :style (theme/text-style theme :caption)}
+                             test-id (assoc :test-id (tid "subtitle")))])]
+              (when (some? trailing) trailing)])]
+          children)))
+
+(defn badge
+  "Compact semantic status pill (:neutral :accent :success :warning :danger).
+  Rendered as a styled :ui/box wrapping :ui/text so background, border, radius and
+  padding render identically across JavaFX, WPF and Flutter.
+
+  props: {:keys [text tone theme test-id style]}"
+  [{:keys [text tone theme test-id style]
+    :or {tone :neutral}}]
+  (let [bstyle (theme/badge-style theme tone)
+        merged (merge bstyle style)
+        box-style (dissoc merged :color :font-size :font-weight :font-family :italic? :text-align)
+        txt-style (select-keys merged [:color :font-size :font-weight :font-family :italic? :text-align])]
+    [:ui/box (cond-> {:style box-style}
+               test-id (assoc :test-id test-id))
+     [:ui/text (cond-> {:text (str (or text ""))
+                        :style txt-style}
+                 test-id (assoc :test-id (str test-id "/text")))]]))
+
+(defn stat-card
+  "KPI metric card displaying a label, primary value and optional hint.
+
+  props: {:keys [label value hint tone theme test-id style]}"
+  [{:keys [label value hint tone theme test-id style]
+    :or {tone :neutral}}]
+  (let [base-style (theme/card-style {:theme theme :padding 16 :radius :md :shadow :sm})
+        {:keys [fg]} (theme/tone-tokens theme tone)
+        toned? (and (some? tone) (not= tone :neutral))
+        tid (fn [suffix] (when test-id (str test-id "/" suffix)))]
+    [:ui/column (cond-> {:gap 6
+                         :style (merge base-style style)}
+                  test-id (assoc :test-id test-id))
+     (when (some? label)
+       [:ui/text (cond-> {:key ::label
+                          :text (str label)
+                          :style (theme/text-style theme :label)}
+                   test-id (assoc :test-id (tid "label")))])
+     [:ui/text (cond-> {:key ::value
+                        :text (str (if (some? value) value "—"))
+                        :style (cond-> (theme/text-style theme :title)
+                                 toned? (assoc :color fg))}
+                 test-id (assoc :test-id (tid "value")))]
+     (when (some? hint)
+       [:ui/text (cond-> {:key ::hint
+                          :text (str hint)
+                          :wrap? true
+                          :style (cond-> (theme/text-style theme :caption)
+                                   toned? (assoc :color fg))}
+                   test-id (assoc :test-id (tid "hint")))])]))
+
+(defn callout
+  "Status, alert or empty-state banner with semantic tone styling and optional action.
+  `:action` may be a hiccup element or a button map `{:label :on-press :variant :disabled?}`.
+
+  props: {:keys [title text tone action theme test-id style]}"
+  [{:keys [title text tone action theme test-id style]
+    :or {tone :neutral}}
+   & children]
+  (let [p (theme/palette theme)
+        {:keys [fg bg border]} (theme/tone-tokens p tone)
+        tid (fn [suffix] (when test-id (str test-id "/" suffix)))
+        base-style {:background bg
+                    :border {:width 1 :color border}
+                    :radius (get theme/radii :md)
+                    :padding 12}
+        action-node (cond
+                      (nil? action) nil
+                      (map? action)
+                      [:ui/button (cond-> {:key ::action
+                                           :label (str (:label action "Action"))}
+                                    (:variant action) (assoc :variant (:variant action))
+                                    (:disabled? action) (assoc :disabled? true)
+                                    (:on-press action) (assoc :on-press (:on-press action))
+                                    (:style action) (assoc :style (:style action))
+                                    test-id (assoc :test-id (or (:test-id action) (tid "action"))))]
+                      :else action)]
+    (into [:ui/column (cond-> {:gap 8
+                               :style (merge base-style style)}
+                        test-id (assoc :test-id test-id))
+           [:ui/row {:key ::body :gap 12 :align :center}
+            [:ui/column {:key ::content :gap 4}
+             (when (some? title)
+               [:ui/text (cond-> {:key ::title
+                                  :text (str title)
+                                  :style (assoc (theme/text-style p :subheading) :color fg)}
+                           test-id (assoc :test-id (tid "title")))])
+             (when (some? text)
+               [:ui/text (cond-> {:key ::text
+                                  :text (str text)
+                                  :wrap? true
+                                  :style (theme/text-style p :body)}
+                           test-id (assoc :test-id (tid "text")))])]
+            (when (some? action-node) action-node)]]
+          children)))
+
+;; ---------------------------------------------------------------------------
 ;; Keyword registration (optional)
 
 (defn register!
-  "Register :cloview/chip-group and :cloview/month-grid as composite tags."
+  "Register :cloview/* composite tags (:cloview/chip-group, :cloview/month-grid,
+  :cloview/card, :cloview/badge, :cloview/stat-card, :cloview/section-header,
+  :cloview/callout)."
   []
   (t/reg-component! :cloview/chip-group (fn [props _children] (chip-group props)))
   (t/reg-component! :cloview/month-grid (fn [props _children] (month-grid props)))
+  (t/reg-component! :cloview/card (fn [props children] (apply card props children)))
+  (t/reg-component! :cloview/badge (fn [props _children] (badge props)))
+  (t/reg-component! :cloview/stat-card (fn [props _children] (stat-card props)))
+  (t/reg-component! :cloview/section-header (fn [props _children] (section-header props)))
+  (t/reg-component! :cloview/callout (fn [props children] (apply callout props children)))
   :registered)

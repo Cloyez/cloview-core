@@ -15,6 +15,7 @@
 (def suites
   {:core '[cloview.core.tree-test
            cloview.core.style-test
+           cloview.core.theme-test
            cloview.core.store-test
            cloview.core.reconcile-test
            cloview.core.order-test

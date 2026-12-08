@@ -1,9 +1,11 @@
 ;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 (ns cloview.javafx.cljfx-test
   "cljfx description snapshots — pure data, no JavaFX toolkit required."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
             [cloview.core.tree :as t]
-            [cloview.javafx.cljfx :as cv]))
+            [cloview.javafx.cljfx :as cv]
+            [cloview.javafx.theme :as jfx-theme]))
 
 (defn greeter [{:keys [name greeting]}]
   [:ui/column {:gap 8 :style {:padding 16} :test-id "root"}
@@ -58,6 +60,11 @@
 
 (deftest every-v1-tag-has-an-adapter
   (doseq [tag (keys t/v1-tags)
+          :when (not= tag :ui/tab)]
+    (is (contains? (methods cv/->desc) tag) (str "missing cljfx adapter for " tag))))
+
+(deftest every-desktop-tag-has-an-adapter
+  (doseq [tag (keys t/all-tags)
           :when (not= tag :ui/tab)]
     (is (contains? (methods cv/->desc) tag) (str "missing cljfx adapter for " tag))))
 
@@ -143,10 +150,76 @@
       (is (= {"Kilograms" :kg "Pounds" :lb} (get-in s [:on-value-changed ::cv/options])))))
   (testing "password inputs use the stock password-field"
     (is (= :password-field (:fx/type (cv/translate [:ui/text-input {:value "" :password? true}])))))
-  (testing "image sources"
+  (testing "image sources and :on-error"
     (is (= "https://example.com/a.png" (cv/image-url {:url "https://example.com/a.png"})))
     (is (re-find #"^file:" (cv/image-url {:file "clip.gif"})))
-    (is (nil? (cv/image-url nil)))))
+    (is (nil? (cv/image-url nil)))
+    (let [img (cv/translate [:ui/image {:src {:file "missing.png"}
+                                        :on-error [:img/failed]
+                                        :style {:width 48 :height 32}}])]
+      (is (= :cloview/image-view (:fx/type img)))
+      (is (= {:file "missing.png"} (:cloview/image-src img)))
+      (is (= {::cv/event [:img/failed] ::cv/kind :value} (:cloview/on-image-error img)))
+      (is (= [48.0 32.0] [(:fit-width img) (:fit-height img)])))))
+
+(deftest desktop-controls-variants-effects-and-fluent-theme
+  (testing ":ui/progress, :ui/slider, :ui/divider, :ui/text-area"
+    (is (= {:fx/type :progress-bar :progress 0.75}
+           (cv/translate [:ui/progress {:value 0.75}])))
+    (is (= -1.0 (:progress (cv/translate [:ui/progress {:value 0.5 :indeterminate? true}]))))
+    (is (= 1.0 (:progress (cv/translate [:ui/progress {:value 2.0}]))))
+    (let [sl (cv/translate [:ui/slider {:value 30 :min 10 :max 90 :step 5 :on-change [:sl/set]}])]
+      (is (= :cloview/slider (:fx/type sl)))
+      (is (= [10.0 90.0 30.0 5.0 true]
+             [(:min sl) (:max sl) (:value sl) (:major-tick-unit sl) (:snap-to-ticks sl)]))
+      (is (= {::cv/event [:sl/set] ::cv/kind :value} (:cloview/on-value-edited sl))))
+    (is (= {:fx/type :separator :orientation :horizontal} (cv/translate [:ui/divider])))
+    (is (= {:fx/type :separator :orientation :vertical} (cv/translate [:ui/divider {:orientation :vertical}])))
+    (let [ta (cv/translate [:ui/text-area {:value "line1\nline2" :placeholder "Notes"
+                                           :rows 6 :wrap? false :read-only? true
+                                           :on-change [:notes/set]}])]
+      (is (= :cloview/text-area (:fx/type ta)))
+      (is (= "line1\nline2" (:text ta)))
+      (is (= "Notes" (:prompt-text ta)))
+      (is (= 6 (:pref-row-count ta)))
+      (is (false? (:wrap-text ta)))
+      (is (false? (:editable ta)))
+      (is (= {::cv/event [:notes/set] ::cv/kind :string} (:cloview/on-text-edited ta))))
+    (let [col (cv/translate [:ui/column
+                             [:ui/progress {:value 0.2}]
+                             [:ui/slider {:value 10}]
+                             [:ui/divider]
+                             [:ui/text-area {:value ""}]])
+          row (cv/translate [:ui/row
+                             [:ui/progress {:value 0.2}]
+                             [:ui/slider {:value 10}]
+                             [:ui/divider {:orientation :vertical}]
+                             [:ui/text-area {:value ""}]])]
+      (is (every? #(= Double/MAX_VALUE (:max-width %)) (:children col))
+          "desktop controls stretch across columns")
+      (is (= [:always :always nil :always] (mapv :h-box/hgrow (:children row)))
+          "progress, slider and text-area grow in rows; vertical divider stays intrinsic")))
+  (testing "button :variant and explicit :style override"
+    (let [p (cv/translate [:ui/button {:label "Save" :variant :primary}])
+          d (cv/translate [:ui/button {:label "Delete" :variant :danger :style {:radius 12}}])]
+      (is (= ["button" "cloview-btn-primary"] (:style-class p)))
+      (is (str/includes? (:style p) "-fx-background-color: #0f6cbd;"))
+      (is (str/includes? (:style p) "-fx-text-fill: #ffffff;"))
+      (is (= ["button" "cloview-btn-danger"] (:style-class d)))
+      (is (str/includes? (:style d) "-fx-background-color: #c42b1c;"))
+      (is (str/includes? (:style d) "-fx-background-radius: 12px;"))))
+  (testing ":shadow and :cursor style translation"
+    (let [b (cv/translate [:ui/box {:style {:background "#fff" :shadow :md :cursor :hand}}
+                           [:ui/text "card"]])]
+      (is (= :hand (:cursor b)))
+      (is (str/includes? (:style b) "-fx-effect: dropshadow(gaussian,"))))
+  (testing "Fluent base stylesheet generator and opt-out"
+    (is (str/starts-with? (jfx-theme/stylesheet-uri :light) "data:text/css;base64,"))
+    (is (not= (jfx-theme/stylesheet-uri :light) (jfx-theme/stylesheet-uri :dark)))
+    (is (str/includes? (jfx-theme/css :light) "#0F6CBD"))
+    (is (str/includes? (jfx-theme/css :dark) "#479EF5"))
+    (is (= 1 (count (jfx-theme/stylesheets {}))))
+    (is (= [] (jfx-theme/stylesheets {:fluent? false})))))
 
 (deftest composites
   (testing "split view"

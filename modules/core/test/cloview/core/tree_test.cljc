@@ -138,7 +138,28 @@
          (set (keys t/v1-tags))))
   (is (= {:prop :value :event :on-change :default ""} (t/controlled :ui/text-input)))
   (is (= {:prop :checked :event :on-toggle :default false} (t/controlled :ui/toggle)))
-  (is (= :boolean (t/payload-kind :ui/toggle :on-toggle))))
+  (is (= :boolean (t/payload-kind :ui/toggle :on-toggle)))
+  (is (= :value (t/payload-kind :ui/image :on-error))))
+
+(deftest desktop-tags-spec-and-grow
+  (is (= #{:ui/progress :ui/slider :ui/divider :ui/text-area}
+         (set (keys t/desktop-tags))))
+  (is (= 25 (count t/all-tags)))
+  (is (= {:prop :value :event :on-change :default 0.0} (t/controlled :ui/slider)))
+  (is (= {:prop :value :event :on-change :default ""} (t/controlled :ui/text-area)))
+  (is (= :value (t/payload-kind :ui/slider :on-change)))
+  (is (= :string (t/payload-kind :ui/text-area :on-change)))
+  (testing "desktop controls take no children"
+    (doseq [tag [:ui/progress :ui/slider :ui/divider :ui/text-area]]
+      (is (= [] (t/problems (t/normalize [tag {}]))))
+      (is (seq (t/problems (t/normalize [tag {} [:ui/text "bad"]]))))))
+  (testing "progress, slider and text-area grow in rows when unsized; divider stays intrinsic"
+    (doseq [tag [:ui/progress :ui/slider :ui/text-area]]
+      (is (= 1 (t/effective-grow :ui/row (t/normalize [tag {}]))))
+      (is (= 0 (t/effective-grow :ui/row (t/normalize [tag {:style {:width 120}}]))))
+      (is (= 0 (t/effective-grow :ui/column (t/normalize [tag {}])))))
+    (is (= 0 (t/effective-grow :ui/row (t/normalize [:ui/divider {:orientation :vertical}]))))
+    (is (= 0 (t/effective-grow :ui/column (t/normalize [:ui/divider]))))))
 
 (deftest wrap-grows-inside-rows
   (is (= 1 (t/effective-grow :ui/row (t/normalize [:ui/wrap {} [:ui/text "a"]]))))

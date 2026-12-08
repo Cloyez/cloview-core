@@ -60,12 +60,19 @@ and **ClojureCLR (WPF)**.
 
 Continue steady advancement of the shared `.cljc` core and the two primary desktop hosts:
 
-- **Missing-media fallback on `:ui/image`:** add `:on-error` event / visible placeholder
-  state across JavaFX and WPF (STAGE_2_2_DECISIONS.md item 25, open question 10).
-- **Shared theme and design tokens:** establish portable surface, typography, spacing,
-  border and semantic colour tokens in `modules/core` (`cloview.core.style` / theme map)
-  with clean translation into cljfx styles (evaluating `AtlantaFX` stylesheets on JavaFX)
-  and WPF `HostOps` brushes and metrics.
+- **Missing-media fallback on `:ui/image` *(implemented, decision 109)*:** `:on-error` event
+  on `:ui/image` dispatches `{:src :error}` once per failed `:src` across JavaFX and WPF
+  while clearing any previous image without uncaught UI exceptions.
+- **Shared theme, design tokens and composites *(implemented, decision 109)*:** portable
+  `:light` and `:dark` semantic tokens and style helpers in `cloview.core.theme`, five
+  composable UI building blocks (`card`, `badge`, `stat-card`, `section-header`, `callout`)
+  in `cloview.core.components`, promoted `:shadow` and `:cursor` style keys in
+  `cloview.core.style`, `:ui/button` `:variant` (`:primary`, `:secondary`, `:subtle`,
+  `:danger`), and a dependency-free Fluent-aligned base stylesheet in
+  `cloview.javafx.theme` (enabled by default with `:fluent? false` opt-out).
+- **Desktop control extensions *(implemented, decision 109)*:** `cloview.core.tree/desktop-tags`
+  (`:ui/progress`, `:ui/slider`, `:ui/divider`, `:ui/text-area`) rendered natively on both
+  JavaFX and WPF while keeping `v1-tags` frozen for the V1 Flutter baseline.
 - **Module distribution coordinates:** support git dependencies with `:deps/root` (and
   evaluate Clojars / NuGet release packaging; open questions 11 and 15) in `bb init` so
   generated desktop projects do not require a sibling `cloview-core` checkout.
@@ -79,30 +86,29 @@ Continue steady advancement of the shared `.cljc` core and the two primary deskt
   `modules/licensing` (LICENSING.md §12), and bundled portable R assembly tasks
   (R_VISUALIZATION_INTEGRATION.md §9).
 
-#### 2.2 Priority 2 — ClojureCLR WPF visual and control modernization
+#### 2.2 Priority 2 — ClojureCLR WPF visual and control modernization *(settled, decision 109)*
 
-Classic WPF defaults (`PresentationFramework.Aero2`) look dated next to modern Windows 11
-surfaces, and `:ui/switch` currently renders as a styled `CheckBox` on WPF. Because
-`CloViewHost` constructs the entire UI tree programmatically from ClojureCLR without a
-XAML compile pipeline, evaluate and integrate modern Fluent styling and controls tailored
-to code-constructed WPF across three primary candidates:
+Adopted **Microsoft's official built-in WPF Fluent theme** (`.NET 9 / .NET 10`
+`PresentationFramework.Fluent` / `ThemeMode`) with **zero third-party WPF UI NuGet
+dependencies** ([`STAGE_2_2_DECISIONS.md`](STAGE_2_2_DECISIONS.md) item 109):
 
-- **.NET 9/10 built-in `PresentationFramework.Fluent` (`ThemeMode`, zero-dependency MIT):**
-  shipped with the .NET Desktop runtime; evaluate programmatic activation
-  (`Application.ThemeMode` / merged Fluent `ResourceDictionary` URIs on `net10.0-windows`),
-  Light/Dark switching, typography, control padding metrics, and headless off-screen smoke
-  compatibility.
-- **`lepoco/wpfui` (WPF UI, MIT):** evaluate programmatic resource bootstrapping
-  (`ThemesDictionary` + `ControlsDictionary` + `ApplicationThemeManager.Apply`) without
-  XAML code-behind, Windows 11 Mica/Acrylic window backdrop options, and native controls
-  such as `Wpf.Ui.Controls.ToggleSwitch` for `:ui/switch`.
-- **`iNKORE-NET/UI.WPF.Modern` (`iNKORE.UI.WPF.Modern`, LGPL-2.1-or-later):** the active
-  Fluent 2 / WinUI 3 successor to legacy `Kinnara/ModernWpf`, loadable programmatically
-  via `ThemeResources` + `XamlControlsResources` without `App.xaml` and styling stock WPF
-  controls implicitly; evaluate control fidelity, headless smoke behaviour and
-  LGPL-2.1-or-later dynamic-linking/distribution implications alongside cloview-core's
-  `EPL-2.0 OR GPL-2.0-or-later` dual licence (versus legacy `Kinnara/ModernWpf`, which is
-  unmaintained on newer .NET targets).
+- **Default activation and reflection compatibility:** `CloViewHost` (`Program.cs`) and
+  `cloview.wpf.app` (`make-window`, `mount!`, `start!`) activate `ThemeMode` (`:fluent? true`,
+  `:theme :light` default, also supporting `:dark` and `:system`) via reflection so
+  `net9.0-windows` and `net10.0-windows` render official Fluent controls natively while
+  `net8.0-windows` fallback builds still compile cleanly.
+- **Developer opt-out and maintenance policy:** passing `:fluent? false` in ClojureCLR,
+  `--no-fluent` on the `CloViewHost` CLI, or `CLOVIEW_WPF_FLUENT=0` in the environment
+  leaves `ThemeMode` at `None` (classic WPF). **`cloview-core` and `cloview-examples`
+  maintain and tune only the official Fluent baseline; non-Fluent visual styles are not
+  maintained.**
+- **Why third-party WPF UI packages were rejected:** `lepoco/wpfui` (MIT) and
+  `iNKORE.UI.WPF.Modern` (`LGPL-2.1-or-later`) are not added. Built-in
+  `PresentationFramework.Fluent` ships directly inside the `.NET` Windows Desktop runtime,
+  keeps `CloViewHost.csproj`'s dependency surface to `Clojure` alone, avoids `LGPL-2.1`
+  distribution obligations, and styles the stock WPF controls mutated by `cloview.wpf.hostops`
+  without template mismatches in off-screen smokes. Future custom-drawn refinements (such as
+  a pill-track template for `:ui/switch`) stay dependency-free inside `modules/wpf`.
 
 #### 2.3 Priority 3 — Avalonia 12 architectural evaluation
 

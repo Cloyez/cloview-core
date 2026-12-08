@@ -10,7 +10,14 @@
   overlay layer hosts :ui/modal overlays above it.
 
   Rendering: a watch on the store's db atom schedules ONE coalesced render per
-  dispatcher turn (cloview.wpf.dispatch/coalescer); `flush!` renders synchronously."
+  dispatcher turn (cloview.wpf.dispatch/coalescer); `flush!` renders synchronously.
+
+  Fluent theme: Microsoft's official built-in WPF Fluent `ThemeMode` (.NET 9 / .NET 10
+  `PresentationFramework.Fluent`) is enabled by default (`:fluent? true`, `:theme :light`,
+  also supporting `:dark` and `:system`). Pass `:fluent? false` (or `--no-fluent` /
+  `CLOVIEW_WPF_FLUENT=0`) to leave `ThemeMode` at `None` (classic WPF opt-out; cloview
+  maintains and tunes only the official Fluent baseline — non-Fluent visual styles are
+  not maintained)."
   (:require [clojure.string :as str]
             [cloview.core.reconcile :as r]
             [cloview.core.store :as st]
@@ -23,7 +30,7 @@
             [cloview.fx.storage :as storage]
             [cloview.fx.timer :as timer]))
 
-(import '[System.Windows Window WindowStartupLocation SizeToContent]
+(import '[System.Windows Application Window WindowStartupLocation SizeToContent]
         '[System.Windows.Controls Border Grid])
 
 (defn- pick-files! [{:keys [title extensions multiple? on-picked on-cancel]} {:keys [dispatch!]}]
@@ -48,10 +55,71 @@
   (st/reg-fx :file/pick pick-files!)
   :installed)
 
+(defn env-fluent-default
+  "Default Fluent flag from `CLOVIEW_WPF_FLUENT` (true unless \"0\" or \"false\")."
+  []
+  (let [v (System.Environment/GetEnvironmentVariable "CLOVIEW_WPF_FLUENT")
+        s (when v (.ToLowerInvariant (.Trim ^String v)))]
+    (not (or (= s "0") (= s "false")))))
+
+(defn env-theme-default
+  "Default theme keyword from `CLOVIEW_WPF_THEME` (:light default, :dark, :system)."
+  []
+  (let [v (System.Environment/GetEnvironmentVariable "CLOVIEW_WPF_THEME")
+        s (when v (.ToLowerInvariant (.Trim ^String v)))]
+    (case s
+      "dark" :dark
+      "system" :system
+      :light)))
+
+(defn- theme-mode-prop-name [fluent? theme]
+  (if-not fluent?
+    "None"
+    (case (or theme :light)
+      :dark "Dark"
+      :system "System"
+      :light "Light"
+      (throw (ex-info "Invalid WPF :theme (use :light, :dark or :system)" {:theme theme})))))
+
+(defn apply-theme-mode!
+  "Set official built-in WPF Fluent `ThemeMode` (.NET 9+) on `target` (`Window` or
+  `Application`) via reflection so `net8.0-windows` fallback builds compile cleanly.
+  Enabled by default (`:fluent? true`, `:theme :light`); `:fluent? false` sets
+  `ThemeMode.None` (classic WPF opt-out; non-Fluent visual styles are not maintained)."
+  [target opts]
+  (when target
+    (let [fluent? (if (contains? opts :fluent?)
+                    (boolean (:fluent? opts))
+                    (env-fluent-default))
+          eff-theme (if (contains? opts :theme) (:theme opts) (env-theme-default))
+          mode-name (theme-mode-prop-name fluent? eff-theme)
+          t (.GetType ^Object target)
+          tm-type (.GetType (.Assembly t) "System.Windows.ThemeMode")
+          prop (.GetProperty t "ThemeMode")]
+      (when (and tm-type prop)
+        (when-some [mode-prop (.GetProperty tm-type mode-name
+                                            (enum-or System.Reflection.BindingFlags/Public
+                                                     System.Reflection.BindingFlags/Static))]
+          (.SetValue prop target (.GetValue mode-prop nil))))))
+  target)
+
+(defn theme-mode-value
+  "Current `ThemeMode.Value` string on `target` (\"Light\", \"Dark\", \"System\",
+  \"None\"), or nil when `ThemeMode` is unavailable (.NET 8)."
+  [target]
+  (when target
+    (when-some [prop (.GetProperty (.GetType ^Object target) "ThemeMode")]
+      (when-some [tm (.GetValue prop target)]
+        (if-some [vp (.GetProperty (.GetType ^Object tm) "Value")]
+          (str (.GetValue vp tm))
+          (str tm))))))
+
 (defn make-window
-  "A plain Window; :offscreen? places it far outside the visible desktop (smoke tests)."
-  [{:keys [title width height offscreen?]}]
+  "A Window with built-in WPF Fluent `ThemeMode` applied by default (`:fluent? true`,
+  `:theme :light`); `:offscreen?` places it far outside the visible desktop (smoke tests)."
+  [{:keys [title width height offscreen?] :as opts}]
   (let [w (Window.)]
+    (apply-theme-mode! w opts)
     (.set_Title w (str (or title "cloview")))
     (.set_Width w (double (or width 480)))
     (.set_Height w (double (or height 360)))
@@ -68,7 +136,11 @@
   Returns {:window :rctx :flush! :unmount! :counter} — :counter is an atom with
   HostOps call counts (create/patch/children/slot/destroy)."
   [{:keys [store view window] :as opts}]
-  (let [window (or window (make-window opts))
+  (let [window (if window
+                 (do (when (or (contains? opts :fluent?) (contains? opts :theme))
+                       (apply-theme-mode! window opts))
+                     window)
+                 (make-window opts))
         d (dispatch/current-dispatcher)
         root (Grid.)
         content-host (Border.)
@@ -98,9 +170,12 @@
                  (.set_Child content-host nil))}))
 
 (defn start!
-  "Install effects, mount, show the window. Returns the mount map."
+  "Install effects, apply Fluent `ThemeMode` (unless `:fluent? false`), mount, and show
+  the window. Returns the mount map."
   [{:keys [app-id install-effects?] :or {install-effects? true} :as opts}]
   (when install-effects? (install-effects! {:app-id (or app-id "cloview")}))
+  (when-some [cur Application/Current]
+    (apply-theme-mode! cur opts))
   (let [m (mount! opts)]
     (.Show ^Window (:window m))
     m))

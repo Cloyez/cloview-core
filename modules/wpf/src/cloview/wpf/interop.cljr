@@ -20,7 +20,9 @@
 (import '[System.Windows DependencyObject DependencyProperty FrameworkElement UIElement
           Thickness GridLength GridUnitType HorizontalAlignment VerticalAlignment Visibility
           FontWeight FontStyles TextAlignment TextWrapping CornerRadius]
-        '[System.Windows.Media BrushConverter FontFamily]
+        '[System.Windows.Input Cursors]
+        '[System.Windows.Media BrushConverter Color FontFamily]
+        '[System.Windows.Media.Effects DropShadowEffect]
         '[System.Windows.Automation AutomationProperties])
 
 ;; ---------------------------------------------------------------------------
@@ -113,6 +115,40 @@
 (defn text-alignment [a]
   (case a :center TextAlignment/Center :end TextAlignment/Right TextAlignment/Left))
 
+(defn wpf-cursor
+  "WPF Cursor instance for a canonical :cursor keyword, or nil."
+  [c]
+  (when (some? c)
+    (case c
+      :default Cursors/Arrow
+      :pointer Cursors/Hand
+      :crosshair Cursors/Cross
+      :text Cursors/IBeam
+      :wait Cursors/Wait
+      :ew-resize Cursors/SizeWE
+      :ns-resize Cursors/SizeNS
+      Cursors/Arrow)))
+
+(defn drop-shadow
+  "WPF DropShadowEffect for a normalized :shadow map."
+  [{:keys [radius offset-x offset-y color]}]
+  (when (some? radius)
+    (let [dx (double (or offset-x 0.0))
+          dy (double (or offset-y 0.0))
+          depth (System.Math/Sqrt (+ (* dx dx) (* dy dy)))
+          ang (* (System.Math/Atan2 (- dy) dx) (/ 180.0 System.Math/PI))
+          dir (if (and (zero? dx) (zero? dy))
+                270.0
+                (if (neg? ang) (+ ang 360.0) ang))
+          {:keys [r g b a]} color
+          dse (DropShadowEffect.)]
+      (.set_BlurRadius dse (double radius))
+      (.set_ShadowDepth dse depth)
+      (.set_Direction dse dir)
+      (.set_Color dse (Color/FromRgb (byte r) (byte g) (byte b)))
+      (.set_Opacity dse (/ (double (or a 255)) 255.0))
+      dse)))
+
 ;; ---------------------------------------------------------------------------
 ;; Per-element host state (an atom in FrameworkElement.Tag)
 
@@ -167,6 +203,8 @@
     (set-dp! "BorderBrush" (when (:border-width nstyle) (brush (:border-color nstyle))))
     (set-dp! "BorderThickness" (when-some [w (:border-width nstyle)] (thickness w)))
     (set-dp! "CornerRadius" (when-some [r (:radius nstyle)] (CornerRadius. (double r))))
+    (set-dp! "Effect" (when-some [sh (:shadow nstyle)] (drop-shadow sh)))
+    (set-dp! "Cursor" (wpf-cursor (:cursor nstyle)))
     (set-dp! "Padding" (insets->thickness (:padding nstyle)))
     (set-dp! "Opacity" (when-some [o (:opacity nstyle)] (double o)))
     (set-dp! "Width" (when-some [v (:width nstyle)] (double v)))

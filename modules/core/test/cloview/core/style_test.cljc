@@ -59,17 +59,38 @@
           :text-align :center}
          (s/normalize {:color "#3366CC" :font-size 20 :font-weight :bold :padding 8
                        :border 1 :radius 6 :opacity 1.4 :text-align :center
-                       :shadow "ignored"})))
+                       :box-shadow "ignored"})))
   (is (= {:border-width 2.0 :border-color {:r 255 :g 0 :b 0 :a 255}}
          (s/normalize {:border {:width 2 :color "#ff0000"}})))
-  (is (= #{:shadow :bogus} (s/unknown-keys {:shadow 1 :bogus 2 :color "#fff"})))
+  (is (= #{:box-shadow :bogus} (s/unknown-keys {:box-shadow 1 :bogus 2 :color "#fff" :shadow :sm :cursor :pointer})))
   (is (= {:host-style "-fx-effect: dropshadow(gaussian, black, 4, 0, 0, 1);"}
          (s/normalize {:host-style "-fx-effect: dropshadow(gaussian, black, 4, 0, 0, 1);"})))
   (is (thrown? #?(:cljd dynamic :clj Exception :cljr System.Exception)
                (s/normalize {:font-size "20px"}))
       "lengths are unitless logical px numbers"))
 
+(deftest shadow-and-cursor-normalization
+  (is (nil? (s/shadow nil)))
+  (is (nil? (s/shadow :none)))
+  (is (= {} (s/normalize {:shadow :none})))
+  (is (= {:radius 4.0 :offset-x 0.0 :offset-y 1.0 :color {:r 0 :g 0 :b 0 :a 20}}
+         (:shadow (s/normalize {:shadow :sm}))))
+  (is (= {:radius 10.0 :offset-x 0.0 :offset-y 3.0 :color {:r 0 :g 0 :b 0 :a 31}}
+         (:shadow (s/normalize {:shadow :md}))))
+  (is (= {:radius 20.0 :offset-x 0.0 :offset-y 8.0 :color {:r 0 :g 0 :b 0 :a 46}}
+         (:shadow (s/normalize {:shadow :lg}))))
+  (is (= {:radius 12.0 :offset-x 1.0 :offset-y 4.0 :color {:r 15 :g 108 :b 189 :a 64}}
+         (:shadow (s/normalize {:shadow {:radius 12 :offset-x 1 :offset-y 4 :color "#0F6CBD40"}}))))
+  (is (= :pointer (:cursor (s/normalize {:cursor :hand}))) ":hand aliases :pointer")
+  (doseq [c [:default :pointer :crosshair :text :wait :ew-resize :ns-resize]]
+    (is (= c (:cursor (s/normalize {:cursor c})))))
+  (is (thrown? #?(:cljd dynamic :clj Exception :cljr System.Exception)
+               (s/normalize {:shadow :xl})))
+  (is (thrown? #?(:cljd dynamic :clj Exception :cljr System.Exception)
+               (s/normalize {:cursor :grab}))))
+
 (deftest style-subsets
-  (let [n (s/normalize {:color "#000" :padding 2 :font-size 10 :background "#fff"})]
+  (let [n (s/normalize {:color "#000" :padding 2 :font-size 10 :background "#fff"
+                        :shadow :sm :cursor :pointer})]
     (is (= #{:color :font-size} (set (keys (s/text-keys n)))))
-    (is (= #{:padding :background} (set (keys (s/box-keys n)))))))
+    (is (= #{:padding :background :shadow :cursor} (set (keys (s/box-keys n)))))))

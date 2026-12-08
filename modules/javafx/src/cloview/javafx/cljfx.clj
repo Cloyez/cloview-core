@@ -42,7 +42,25 @@
 
 (defn- css-decl [k v] (str k ": " v ";"))
 
-(defn- px [d] (str (if (== d (Math/rint d)) (long d) d) "px"))
+(defn- num-css [d]
+  (let [d (double d)]
+    (str (if (== d (Math/rint d)) (long d) d))))
+
+(defn- px [d] (str (num-css d) "px"))
+
+(defn- shadow-css [{:keys [radius offset-x offset-y color]}]
+  (let [r (min 127.0 (max 0.0 (double radius)))]
+    (str "dropshadow(gaussian, " (color/css-rgba color) ", "
+         (num-css r) ", 0, " (num-css offset-x) ", " (num-css offset-y) ")")))
+
+(def ^:private cursor-map
+  {:default :default
+   :pointer :hand
+   :crosshair :crosshair
+   :text :text
+   :wait :wait
+   :ew-resize :h-resize
+   :ns-resize :v-resize})
 
 (defn- insets-css [{:keys [top right bottom left]}]
   (str/join " " (map px [top right bottom left])))
@@ -72,6 +90,7 @@
                 (:border-width nstyle) (conj (css-decl "-fx-border-width" (px (:border-width nstyle)))
                                              (css-decl "-fx-border-color" (color/css-rgba (:border-color nstyle))))
                 (and radius (:border-width nstyle)) (conj (css-decl "-fx-border-radius" (px radius)))
+                (:shadow nstyle) (conj (css-decl "-fx-effect" (shadow-css (:shadow nstyle))))
                 (:opacity nstyle) (conj (css-decl "-fx-opacity" (str (:opacity nstyle))))))))
 
 (defn- join-css [& parts]
@@ -94,11 +113,12 @@
   {:top top :right right :bottom bottom :left left})
 
 (defn- common
-  "Props shared by every node: id, disable, style (css), sizes."
+  "Props shared by every node: id, disable, cursor, style (css), sizes."
   [props nstyle css]
   (cond-> (size-props nstyle)
     (:test-id props) (assoc :id (str (:test-id props)))
     (:disabled? props) (assoc :disable true)
+    (:cursor nstyle) (assoc :cursor (get cursor-map (:cursor nstyle) :default))
     css (assoc :style css)))
 
 ;; ---------------------------------------------------------------------------
@@ -147,7 +167,17 @@
 
 (defn- stretchable? [desc]
   ;; controls whose max size defaults to their pref size and must be told to stretch
-  (contains? #{:button :label :check-box :combo-box :toggle-button} (:fx/type desc)))
+  (contains? #{:button :label :check-box :combo-box :toggle-button
+               :progress-bar :cloview/slider :cloview/text-area}
+             (:fx/type desc)))
+
+(defn- stretchable-x? [desc]
+  (or (stretchable? desc)
+      (and (= :separator (:fx/type desc)) (= :horizontal (:orientation desc :horizontal)))))
+
+(defn- stretchable-y? [desc]
+  (or (stretchable? desc)
+      (and (= :separator (:fx/type desc)) (= :vertical (:orientation desc)))))
 
 (defn- flex-children
   "Children of a v-box/h-box with grow, margin and cross-axis stretch applied."
@@ -163,10 +193,10 @@
               (cond-> d
                 (pos? g) (assoc grow-key :always)
                 margin (assoc margin-key (insets-map margin))
-                (and stretch? vertical? (stretchable? d) (not (:max-width d))) (assoc :max-width max-size)
-                (and stretch? (not vertical?) (stretchable? d) (not (:max-height d))) (assoc :max-height max-size)
-                (and (pos? g) vertical? (stretchable? d)) (assoc :max-height max-size)
-                (and (pos? g) (not vertical?) (stretchable? d)) (assoc :max-width max-size))))
+                (and stretch? vertical? (stretchable-x? d) (not (:max-width d))) (assoc :max-width max-size)
+                (and stretch? (not vertical?) (stretchable-y? d) (not (:max-height d))) (assoc :max-height max-size)
+                (and (pos? g) vertical? (stretchable-y? d)) (assoc :max-height max-size)
+                (and (pos? g) (not vertical?) (stretchable-x? d)) (assoc :max-width max-size))))
           children)))
 
 (defn- flex [fx-type {:keys [tag props children]}]
@@ -274,12 +304,42 @@
       (:wrap? props) (assoc :wrap-text true)
       (:padding ns) (assoc :padding (insets-map (:padding ns))))))
 
+(defn button-variant-style
+  "Base canonical style map for `:ui/button` `:variant` (:primary, :secondary, :subtle,
+  :danger), or nil when omitted."
+  [variant]
+  (case variant
+    nil nil
+    :primary {:background "#0F6CBD"
+              :color "#FFFFFF"
+              :border {:width 1 :color "#0D5CA3"}
+              :radius 6
+              :font-weight :semibold}
+    :secondary {:background "#FFFFFF"
+                :color "#1A1D23"
+                :border {:width 1 :color "#C7CDD8"}
+                :radius 6}
+    :subtle {:background "transparent"
+             :color "#0F6CBD"
+             :border {:width 1 :color "transparent"}
+             :radius 6}
+    :danger {:background "#C42B1C"
+             :color "#FFFFFF"
+             :border {:width 1 :color "#A42417"}
+             :radius 6
+             :font-weight :semibold}
+    (throw (ex-info "Invalid :ui/button :variant (use :primary :secondary :subtle :danger)"
+                    {:variant variant}))))
+
 (defmethod ->desc :ui/button [{:keys [props]}]
-  (let [ns (style/normalize (:style props))]
-    (merge (common props ns (join-css (text-css ns) (box-css ns) (host-css ns)))
-           {:fx/type :button
-            :text (str (:label props ""))}
-           (events {:on-action (ev (:on-press props) :none)}))))
+  (let [variant (:variant props)
+        vstyle (button-variant-style variant)
+        ns (style/normalize (if vstyle (merge vstyle (:style props)) (:style props)))]
+    (cond-> (merge (common props ns (join-css (text-css ns) (box-css ns) (host-css ns)))
+                   {:fx/type :button
+                    :text (str (:label props ""))}
+                   (events {:on-action (ev (:on-press props) :none)}))
+      variant (assoc :style-class ["button" (str "cloview-btn-" (name variant))]))))
 
 (defmethod ->desc :ui/text-input [{:keys [props]}]
   (let [ns (style/normalize (:style props))]
@@ -292,6 +352,55 @@
                             (ev (:on-change props) :string)
                             :on-action (ev (:on-submit props) :submit-text)}))
       (contains? props :value) (assoc :text (str (:value props ""))))))
+
+(defmethod ->desc :ui/text-area [{:keys [props]}]
+  (let [ns (style/normalize (:style props))
+        rows (int (max 1 (long (:rows props 4))))
+        wrap? (if (contains? props :wrap?) (boolean (:wrap? props)) true)]
+    (cond-> (merge (common props ns (join-css (text-css ns) (box-css ns) (host-css ns)))
+                   {:fx/type :cloview/text-area
+                    :prompt-text (str (:placeholder props ""))
+                    :pref-row-count rows
+                    :wrap-text wrap?
+                    :editable (not (boolean (:read-only? props false)))}
+                   (events {:cloview/on-text-edited (ev (:on-change props) :string)}))
+      (contains? props :value) (assoc :text (str (:value props ""))))))
+
+(defmethod ->desc :ui/progress [{:keys [props]}]
+  (let [ns (style/normalize (:style props))
+        indet? (boolean (:indeterminate? props))
+        progress (if indet?
+                   -1.0
+                   (let [v (double (:value props 0.0))]
+                     (max 0.0 (min 1.0 v))))]
+    (merge (common props ns (join-css (box-css ns) (host-css ns)))
+           {:fx/type :progress-bar
+            :progress progress})))
+
+(defmethod ->desc :ui/slider [{:keys [props]}]
+  (let [ns (style/normalize (:style props))
+        lo (double (:min props 0.0))
+        hi (double (:max props 100.0))
+        v (double (:value props 0.0))
+        step (:step props)
+        step-val (when (and (number? step) (pos? (double step))) (double step))]
+    (cond-> (merge (common props ns (join-css (box-css ns) (host-css ns)))
+                   {:fx/type :cloview/slider
+                    :min lo
+                    :max hi
+                    :value v}
+                   (events {:cloview/on-value-edited (ev (:on-change props) :value)}))
+      step-val (assoc :block-increment step-val
+                      :major-tick-unit step-val
+                      :minor-tick-count 0
+                      :snap-to-ticks true))))
+
+(defmethod ->desc :ui/divider [{:keys [props]}]
+  (let [ns (style/normalize (:style props))
+        orient (if (= :vertical (:orientation props)) :vertical :horizontal)]
+    (merge (common props ns (join-css (box-css ns) (host-css ns)))
+           {:fx/type :separator
+            :orientation orient})))
 
 (defn- toggle [{:keys [props]}]
   (let [ns (style/normalize (:style props))]
@@ -340,14 +449,15 @@
 
 (defmethod ->desc :ui/image [{:keys [props]}]
   (let [ns (style/normalize (:style props))
-        url (image-url (:src props))
+        src (:src props)
         fit (:fit props :contain)]
-    (cond-> (merge (dissoc (common props ns (host-css ns)) :pref-width :pref-height :min-width :min-height
-                           :max-width :max-height)
-                   {:fx/type :image-view
+    (cond-> (merge (dissoc (common props ns (join-css (box-css ns) (host-css ns)))
+                           :pref-width :pref-height :min-width :min-height :max-width :max-height)
+                   {:fx/type :cloview/image-view
                     :preserve-ratio (not= fit :fill)
-                    :smooth true})
-      url (assoc :image {:url url :background-loading true})
+                    :smooth true}
+                   (events {:cloview/on-image-error (ev (:on-error props) :value)}))
+      (contains? props :src) (assoc :cloview/image-src src)
       (:width ns) (assoc :fit-width (:width ns))
       (:height ns) (assoc :fit-height (:height ns)))))
 

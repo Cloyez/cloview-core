@@ -61,7 +61,8 @@
    :ui/select     {:kind :control :children :none
                    :events {:on-select :value}
                    :controlled {:prop :value :event :on-select :default nil}}
-   :ui/image      {:kind :control :children :none}
+   :ui/image      {:kind :control :children :none
+                   :events {:on-error :value}}
    :ui/split-view {:kind :composite :children :two
                    :events {:on-resize :ratio}
                    :controlled {:prop :ratio :event :on-resize :default 0.5}}
@@ -73,15 +74,32 @@
                    :events {:on-dismiss :none}}
    :ui/native     {:kind :native :children :none}})
 
+(def desktop-tags
+  "Stage 3+ desktop-only canonical tags rendered natively on JavaFX (Clojure/JVM) and
+  WPF (ClojureCLR). Kept separate from `v1-tags` so the frozen V1 Flutter baseline stays
+  intact."
+  {:ui/progress  {:kind :control :children :none}
+   :ui/slider    {:kind :control :children :none
+                  :events {:on-change :value}
+                  :controlled {:prop :value :event :on-change :default 0.0}}
+   :ui/divider   {:kind :control :children :none}
+   :ui/text-area {:kind :control :children :none
+                  :events {:on-change :string}
+                  :controlled {:prop :value :event :on-change :default ""}}})
+
+(def all-tags
+  "Every canonical tag (`v1-tags` merged with `desktop-tags`)."
+  (merge v1-tags desktop-tags))
+
 (def layout-keys
   "Child props that describe the child's slot in its parent (applied by the parent's
   adapter, never by the child itself)."
   #{:grow :grid/row :grid/col :grid/row-span :grid/col-span})
 
 (defn spec
-  "V1 spec map for `tag` (nil for host-specific or unknown tags)."
+  "Canonical spec map for `tag` across `all-tags` (nil for host-specific or unknown tags)."
   [tag]
-  (get v1-tags tag))
+  (get all-tags tag))
 
 (defn controlled
   "{:prop :event :default} for controlled tags, else nil."
@@ -96,7 +114,7 @@
 (defn payload-kind
   "Payload kind for `event-key` on `tag`. Unknown events default to :value."
   [tag event-key]
-  (get-in v1-tags [tag :events event-key] :value))
+  (get-in all-tags [tag :events event-key] :value))
 
 ;; ---------------------------------------------------------------------------
 ;; Events
@@ -244,7 +262,8 @@
 (def ^:private width-hungry
   ;; children that need a bounded width when placed in a row (a wrap must know where
   ;; to break its runs)
-  #{:ui/text-input :ui/select :ui/column :ui/grid :ui/wrap :ui/scroll :ui/tabs :ui/split-view})
+  #{:ui/text-input :ui/text-area :ui/select :ui/progress :ui/slider
+    :ui/column :ui/grid :ui/wrap :ui/scroll :ui/tabs :ui/split-view})
 
 (def ^:private height-hungry
   ;; children that need a bounded height when placed in a column (tabs host pages, which

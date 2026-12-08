@@ -125,7 +125,98 @@
                                       :on-prev [:p] :on-next [:n] :test-id "cal"}])]
     (is (true? (get-in (t/find-by-test-id n "cal/next") [:props :disabled?])) "2100-12 is the upper bound")))
 
+(deftest design-system-composites
+  (testing "section-header"
+    (let [n (t/normalize [c/section-header {:title "Portfolio"
+                                            :subtitle "Live positions"
+                                            :trailing [:ui/button {:test-id "refresh" :label "Refresh"}]
+                                            :test-id "sec"}])]
+      (is (= :ui/row (:tag n)))
+      (is (= "Portfolio" (get-in (t/find-by-test-id n "sec/title") [:props :text])))
+      (is (= "Live positions" (get-in (t/find-by-test-id n "sec/subtitle") [:props :text])))
+      (is (= "Refresh" (get-in (t/find-by-test-id n "refresh") [:props :label])))
+      (is (= [] (t/problems n)))))
+  (testing "card with header and children"
+    (let [n (t/normalize [c/card {:title "Summary"
+                                  :subtitle "Updated today"
+                                  :trailing [c/badge {:text "OK" :tone :success :test-id "b"}]
+                                  :shadow :md
+                                  :test-id "card-1"}
+                          [:ui/text {:test-id "body" :text "Card content"}]])]
+      (is (= :ui/column (:tag n)))
+      (is (= :md (get-in n [:props :style :shadow])))
+      (is (= "Summary" (get-in (t/find-by-test-id n "card-1/title") [:props :text])))
+      (is (= "OK" (get-in (t/find-by-test-id n "b/text") [:props :text])))
+      (is (= "Card content" (get-in (t/find-by-test-id n "body") [:props :text])))
+      (is (= [] (t/problems n)))))
+  (testing "badge across all tones and dark theme"
+    (doseq [tone [:neutral :accent :success :warning :danger]]
+      (let [n (t/normalize [c/badge {:text (name tone) :tone tone :theme :dark :test-id "pill"}])]
+        (is (= :ui/box (:tag n)))
+        (is (= (name tone) (get-in (t/find-by-test-id n "pill/text") [:props :text])))
+        (is (= [] (t/problems n))))))
+  (testing "stat-card"
+    (let [n (t/normalize [c/stat-card {:label "Sharpe Ratio"
+                                       :value "1.84"
+                                       :hint "+0.12 vs benchmark"
+                                       :tone :accent
+                                       :test-id "kpi"}])]
+      (is (= :ui/column (:tag n)))
+      (is (= "Sharpe Ratio" (get-in (t/find-by-test-id n "kpi/label") [:props :text])))
+      (is (= "1.84" (get-in (t/find-by-test-id n "kpi/value") [:props :text])))
+      (is (= "+0.12 vs benchmark" (get-in (t/find-by-test-id n "kpi/hint") [:props :text])))
+      (is (= "#0F6CBD" (get-in (t/find-by-test-id n "kpi/value") [:props :style :color])))
+      (is (= [] (t/problems n)))))
+  (testing "callout with action map"
+    (let [n (t/normalize [c/callout {:title "R worker offline"
+                                     :text "Start Rscript to render plots."
+                                     :tone :warning
+                                     :action {:label "Retry" :on-press [:r/retry] :variant :primary}
+                                     :test-id "alert"}])]
+      (is (= :ui/column (:tag n)))
+      (is (= "R worker offline" (get-in (t/find-by-test-id n "alert/title") [:props :text])))
+      (is (= "Start Rscript to render plots." (get-in (t/find-by-test-id n "alert/text") [:props :text])))
+      (is (= [:r/retry] (get-in (t/find-by-test-id n "alert/action") [:props :on-press])))
+      (is (= :primary (get-in (t/find-by-test-id n "alert/action") [:props :variant])))
+      (is (= [] (t/problems n))))))
+
+(st/reg-event-db :ct/slider (fn [db [_ v]] (assoc db :vol v)))
+(st/reg-event-db :ct/notes (fn [db [_ s]] (assoc db :notes s)))
+
+(deftest desktop-controlled-slider-and-text-area-round-trip
+  (let [events (atom [])
+        store (st/create-store {:db {:vol 25.0 :notes "hi"} :on-event (fn [e _] (swap! events conj e))})
+        view (fn [db]
+               [:ui/column
+                [:ui/slider {:test-id "sl" :value (:vol db) :min 0 :max 100 :on-change [:ct/slider]}]
+                [:ui/text-area {:test-id "ta" :value (:notes db) :rows 5 :on-change [:ct/notes]}]])
+        mock (r/mock-host {:echo-controlled? true})
+        rctx (r/create-reconciler (:ops mock) {:dispatch! #(st/dispatch! store %)})]
+    (r/render! rctx (view (st/db store)))
+    (let [sl (r/handle-by-test-id rctx "sl")
+          ta (r/handle-by-test-id rctx "ta")]
+      (r/clear-log! mock)
+      (r/mock-fire! mock sl :on-change 60.0)
+      (r/render! rctx (view (st/db store)))
+      (is (= [] (r/op-log mock)) "user slider move is not written back")
+      (st/dispatch! store [:ct/slider 80.0])
+      (r/render! rctx (view (st/db store)))
+      (is (= [[:patch sl {:value 80.0}]] (r/op-log mock)))
+      (r/clear-log! mock)
+      (r/mock-type! mock ta "hello" 3)
+      (r/render! rctx (view (st/db store)))
+      (is (= [] (r/op-log mock)))
+      (st/dispatch! store [:ct/notes "hi"])
+      (r/render! rctx (view (st/db store)))
+      (is (= 2 (:caret (r/element mock ta))) "text-area caret clamped and preserved")
+      (is (= [[:ct/slider 60.0] [:ct/slider 80.0] [:ct/notes "hello"] [:ct/notes "hi"]] @events)))))
+
 (deftest keyword-registration
   (c/register!)
   (is (= :ui/wrap (:tag (t/normalize [:cloview/chip-group {:options muscle-options}]))))
-  (is (= :ui/column (:tag (t/normalize [:cloview/month-grid {:calendar calendar-fixture}])))))
+  (is (= :ui/column (:tag (t/normalize [:cloview/month-grid {:calendar calendar-fixture}]))))
+  (is (= :ui/column (:tag (t/normalize [:cloview/card {:title "A"} [:ui/text "B"]]))))
+  (is (= :ui/box (:tag (t/normalize [:cloview/badge {:text "New" :tone :accent}]))))
+  (is (= :ui/column (:tag (t/normalize [:cloview/stat-card {:label "K" :value "1"}]))))
+  (is (= :ui/row (:tag (t/normalize [:cloview/section-header {:title "H"}]))))
+  (is (= :ui/column (:tag (t/normalize [:cloview/callout {:title "Note" :text "ok"}])))))

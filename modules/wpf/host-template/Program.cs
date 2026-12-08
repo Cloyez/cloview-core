@@ -14,14 +14,19 @@
 //
 // Usage:
 //   CloViewHost.exe [--src <dir>] [--ns <entry-ns>] [--repl <port>]
+//                   [--no-fluent] [--theme <light|dark|system>]
 //                   [--headless-smoke | --run-tests] [--out <file.json>]
 //
 //   (default)          start!               — run the app (Application.Run)
 //   --headless-smoke   run-headless-smoke!  — off-screen WPF checks, JSON report, exit code
 //   --run-tests        run-tests!           — the portable unit tests (core, fx, bridge, licensing), exit code
+//   --no-fluent        opt out of built-in WPF Fluent ThemeMode (or set CLOVIEW_WPF_FLUENT=0).
+//                      Note: cloview maintains and tunes only the official Fluent baseline;
+//                      classic non-Fluent WPF visual styles are not maintained.
 
 using System;
 using System.IO;
+using System.Reflection;
 using clojure.clr.api;
 using clojure.lang;
 
@@ -35,6 +40,8 @@ namespace CloView.Host
         public string Ns = "greeter.wpf.main";
         public string Out;
         public int ReplPort;
+        public bool NoFluent;
+        public string Theme;
         public bool Help;
         public HostMode Mode = HostMode.App;
 
@@ -51,6 +58,9 @@ namespace CloView.Host
                     case "--ns": o.Ns = next; i++; break;
                     case "--out": o.Out = next; i++; break;
                     case "--repl": o.ReplPort = int.Parse(next); i++; break;
+                    case "--no-fluent": o.NoFluent = true; break;
+                    case "--fluent": o.NoFluent = false; break;
+                    case "--theme": o.Theme = next; i++; break;
                     case "--headless-smoke": o.Mode = HostMode.Smoke; break;
                     case "--run-tests": o.Mode = HostMode.Tests; break;
                     case "-h":
@@ -74,9 +84,12 @@ namespace CloView.Host
             HostOptions opts = HostOptions.Parse(args);
             if (opts.Help)
             {
-                Console.WriteLine("CloViewHost [--src <dir>] [--ns <ns>] [--repl <port>] [--headless-smoke | --run-tests] [--out <file>]");
+                Console.WriteLine("CloViewHost [--src <dir>] [--ns <ns>] [--repl <port>] [--no-fluent] [--theme <light|dark|system>] [--headless-smoke | --run-tests] [--out <file>]");
                 return 0;
             }
+
+            if (opts.NoFluent) Environment.SetEnvironmentVariable("CLOVIEW_WPF_FLUENT", "0");
+            if (!string.IsNullOrEmpty(opts.Theme)) Environment.SetEnvironmentVariable("CLOVIEW_WPF_THEME", opts.Theme);
 
             string src = ResolveSourceRoot(opts.Src);
             if (src == null)
@@ -115,6 +128,8 @@ namespace CloView.Host
                             .invoke(opts.Out ?? DefaultOut(src, "clr-unit-tests.json")));
                     default:
                         var app = new System.Windows.Application();
+                        ApplyThemeMode(app, IsFluentEnabled(opts.NoFluent),
+                                       opts.Theme ?? Environment.GetEnvironmentVariable("CLOVIEW_WPF_THEME") ?? "light");
                         app.DispatcherUnhandledException += (sender, e) =>
                         {
                             Console.Error.WriteLine("[cloview] unhandled UI exception: " + e.Exception);
@@ -197,6 +212,29 @@ namespace CloView.Host
                 Clojure.read("{:name \"cloview-repl\" :port " + port + " :accept clojure.core.server/repl}"));
             Console.WriteLine("[cloview] socket REPL on localhost:" + port +
                               " (wrap UI work in cloview.wpf.dispatch/on-ui!)");
+        }
+
+        private static bool IsFluentEnabled(bool cliNoFluent)
+        {
+            if (cliNoFluent) return false;
+            string env = Environment.GetEnvironmentVariable("CLOVIEW_WPF_FLUENT");
+            if (string.IsNullOrWhiteSpace(env)) return true;
+            string v = env.Trim();
+            return !(v == "0" || string.Equals(v, "false", StringComparison.OrdinalIgnoreCase));
+        }
+
+        private static void ApplyThemeMode(object target, bool fluent, string theme)
+        {
+            if (target == null) return;
+            Type tmType = typeof(System.Windows.Window).Assembly.GetType("System.Windows.ThemeMode");
+            PropertyInfo prop = target.GetType().GetProperty("ThemeMode", BindingFlags.Public | BindingFlags.Instance);
+            if (tmType == null || prop == null) return;
+            string modeName = !fluent ? "None"
+                : string.Equals(theme, "dark", StringComparison.OrdinalIgnoreCase) ? "Dark"
+                : string.Equals(theme, "system", StringComparison.OrdinalIgnoreCase) ? "System"
+                : "Light";
+            PropertyInfo modeProp = tmType.GetProperty(modeName, BindingFlags.Public | BindingFlags.Static);
+            if (modeProp != null) prop.SetValue(target, modeProp.GetValue(null));
         }
 
         private static int ToExitCode(object o)
