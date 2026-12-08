@@ -167,33 +167,113 @@
       (.set_ShowActivated w false))
     w))
 
+(def ^:private db-mode-keywords
+  #{:light :dark :system})
+
+(defn effective-theme-spec
+  "Derive effective `:design`, `:raw-mode` (`:light` | `:dark` | `:system`), and normalized
+  `:mode` (`:light` | `:dark`) from `opts` and current `db`."
+  [opts db]
+  (let [fluent? (if (contains? opts :fluent?)
+                  (boolean (:fluent? opts))
+                  (env-fluent-default))
+        db-design (cond
+                    (fn? (:design-fn opts))
+                    (when-some [d ((:design-fn opts) db)]
+                      (core-theme/normalize-design d))
+
+                    (and (map? db) (contains? core-theme/active-designs (:cloview/design db)))
+                    (:cloview/design db)
+
+                    (and (map? db) (contains? core-theme/active-designs (:design db)))
+                    (:design db)
+
+                    :else nil)
+        db-raw-mode (cond
+                      (fn? (:theme-fn opts))
+                      (let [m ((:theme-fn opts) db)]
+                        (when (contains? db-mode-keywords m) m))
+
+                      (and (map? db) (contains? db-mode-keywords (:cloview/theme db)))
+                      (:cloview/theme db)
+
+                      (and (map? db) (contains? db-mode-keywords (:theme-mode db)))
+                      (:theme-mode db)
+
+                      (and (map? db) (contains? db-mode-keywords (:theme db)))
+                      (:theme db)
+
+                      :else nil)
+        eff-design (or db-design (resolve-design opts))
+        eff-raw-mode (or db-raw-mode
+                         (if (contains? opts :theme) (:theme opts) (env-theme-default)))
+        eff-mode (core-theme/normalize-mode eff-raw-mode)
+        explicit-surface? (or (some? db-design)
+                              (some? db-raw-mode)
+                              (contains? opts :design)
+                              (some? (System.Environment/GetEnvironmentVariable "CLOVIEW_DESIGN")))]
+    {:fluent? fluent?
+     :design eff-design
+     :raw-mode eff-raw-mode
+     :mode eff-mode
+     :has-db-theme? (or (some? db-design) (some? db-raw-mode))
+     :explicit-surface? explicit-surface?}))
+
 (defn mount!
   "Mount `view` (db -> hiccup) for `store` into `window` (created when absent).
   Returns {:window :rctx :flush! :unmount! :counter} — :counter is an atom with
   HostOps call counts (create/patch/children/slot/destroy)."
   [{:keys [store view window] :as opts}]
-  (let [design (resolve-design opts)
-        eff-theme (core-theme/normalize-mode
-                   (if (contains? opts :theme) (:theme opts) (env-theme-default)))
+  (let [init-spec (effective-theme-spec opts (st/db store))
+        design (:design init-spec)
+        eff-theme (:mode init-spec)
+        init-window-opts (cond-> (assoc opts :theme (:raw-mode init-spec))
+                           (:explicit-surface? init-spec) (assoc :design design))
         window (if window
-                 (do (when (or (contains? opts :fluent?) (contains? opts :theme))
-                       (apply-theme-mode! window opts))
-                     (when (contains? opts :design)
-                       (apply-window-design-surface! window opts))
+                 (do (when (or (contains? opts :fluent?)
+                               (contains? opts :theme)
+                               (:has-db-theme? init-spec))
+                       (apply-theme-mode! window init-window-opts))
+                     (when (or (contains? opts :design) (:has-db-theme? init-spec))
+                       (apply-window-design-surface! window init-window-opts))
                      window)
-                 (make-window opts))
+                 (make-window init-window-opts))
         d (dispatch/current-dispatcher)
         root (Grid.)
         content-host (Border.)
         overlay-layer (Grid.)
+        _ (when (and (:fluent? init-spec) (:explicit-surface? init-spec))
+            (let [p (core-theme/palette design eff-theme)]
+              (.set_Background content-host (wpf/brush (:bg-canvas p)))))
+        theme-state (atom {:design design :theme eff-theme})
+        applied-theme (atom [design (:raw-mode init-spec)])
         counter (atom {})
         ops (r/counting-ops (hostops/wpf-host-ops {:overlay-layer overlay-layer
                                                    :design design
-                                                   :theme eff-theme})
+                                                   :theme eff-theme
+                                                   :theme-state theme-state})
                             counter)
         rctx (r/create-reconciler ops {:dispatch! (fn [e] (st/dispatch! store e))})
+        sync-theme! (fn [cur-db]
+                      (let [{:keys [fluent? design raw-mode mode explicit-surface?]}
+                            (effective-theme-spec opts cur-db)]
+                        (when (not= [design raw-mode] @applied-theme)
+                          (reset! applied-theme [design raw-mode])
+                          (reset! theme-state {:design design :theme mode})
+                          (let [tm-opts {:fluent? fluent? :theme raw-mode}]
+                            (apply-theme-mode! window tm-opts)
+                            (when-some [cur Application/Current]
+                              (apply-theme-mode! cur tm-opts)))
+                          (when (and fluent? explicit-surface?)
+                            (let [p (core-theme/palette design mode)
+                                  bg (wpf/brush (:bg-canvas p))]
+                              (.set_Background ^Window window bg)
+                              (.set_Foreground ^Window window (wpf/brush (:text-primary p)))
+                              (.set_Background content-host bg))))))
         render! (fn []
-                  (let [h (r/render! rctx (view (st/db store)))]
+                  (let [cur-db (st/db store)
+                        _ (sync-theme! cur-db)
+                        h (r/render! rctx (view cur-db))]
                     (when-not (identical? h (.Child content-host))
                       (.set_Child content-host h))))
         schedule! (dispatch/coalescer d render!)

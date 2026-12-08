@@ -22,12 +22,15 @@
   (:import [java.nio.file Files Path]
            [java.util Base64]
            [javafx.application Platform]
+           [javafx.event Event]
            [javafx.geometry Orientation]
            [javafx.scene Cursor Node Parent Scene]
            [javafx.scene.control Button CheckBox ComboBox Label ProgressBar ScrollPane Separator
             Slider SplitPane Tab TabPane TextArea TextField ToggleButton]
            [javafx.scene.effect DropShadow]
            [javafx.scene.image ImageView]
+           [javafx.scene.input ScrollEvent ScrollEvent$HorizontalTextScrollUnits
+            ScrollEvent$VerticalTextScrollUnits]
            [javafx.scene.layout StackPane]
            [javafx.scene.paint Color]
            [javafx.scene.shape Rectangle]
@@ -687,6 +690,77 @@
                        {:critical? false}))
       (on-fx #(.close stage)))))
 
+(def ^:private scroll-smoke-handlers
+  {:events-db
+   {:sw/set-height (fn [db [_ h]] (assoc db :content-h (double h)))}})
+
+(defn- scroll-smoke-view [db]
+  [:ui/column {:style {:width 320 :height 220} :test-id "sw-root"}
+   [:ui/scroll {:direction :vertical
+                :test-id "sw-scroll"
+                :style {:width 300 :height 200}}
+    [:ui/box {:test-id "sw-content"
+              :style {:width 280 :height (:content-h db 280.0)}}
+     [:ui/text {:text "Scrollable content"}]]]])
+
+(defn- make-wheel-event ^ScrollEvent [^double delta-y]
+  (ScrollEvent. ScrollEvent/SCROLL
+                50.0 50.0 50.0 50.0
+                false false false false
+                false false
+                0.0 delta-y
+                0.0 delta-y
+                ScrollEvent$HorizontalTextScrollUnits/NONE 0.0
+                ScrollEvent$VerticalTextScrollUnits/NONE 0.0
+                0
+                nil))
+
+(defn- layout-stage! [^Stage stage]
+  (on-fx
+   #(when-some [^Parent root (some-> stage .getScene .getRoot)]
+      (.applyCss root)
+      (.autosize root)
+      (.layout root)
+      (.applyCss root)
+      (.layout root))))
+
+(defn- scroll-wheel-checks! [rep]
+  (st/register-handlers! scroll-smoke-handlers)
+  (let [errors (atom [])
+        store (st/create-store {:db {:content-h 280.0}})
+        ^Stage stage (mount! store scroll-smoke-view "scroll wheel smoke" errors
+                             {:width 340 :height 260})]
+    (layout-stage! stage)
+    (let [^ScrollPane sp (on-fx #(lookup stage "sw-scroll"))
+          ^Node content (on-fx #(lookup stage "sw-content"))]
+      ;; 1. Small overflow (~80 px: viewport ~200 px, content 280 px):
+      ;; 1 wheel notch (deltaY = -40.0 -> +104 px) reaches 1.0 immediately (vs OpenJFX's ~0.14)
+      (on-fx #(Event/fireEvent content (make-wheel-event -40.0)))
+      (settle!)
+      (report/check! rep "scroll/small-overflow-one-notch-reaches-bottom"
+                     1.0
+                     (on-fx #(.getVvalue sp))
+                     {:critical? false})
+      (on-fx #(Event/fireEvent content (make-wheel-event 40.0)))
+      (settle!)
+      (report/check! rep "scroll/small-overflow-one-notch-returns-top"
+                     0.0
+                     (on-fx #(.getVvalue sp))
+                     {:critical? false})
+      ;; 2. Large content (1,000 px, ~800 px overflow): 1 notch moves ~104 px (vvalue ~0.13 > 0.10)
+      (st/dispatch! store [:sw/set-height 1000.0])
+      (settle!)
+      (layout-stage! stage)
+      (on-fx #(Event/fireEvent content (make-wheel-event -40.0)))
+      (settle!)
+      (report/check! rep "scroll/large-content-pixel-accurate-step"
+                     true
+                     (let [vv (double (on-fx #(.getVvalue sp)))]
+                       (and (> vv 0.10) (< vv 0.20)))
+                     {:critical? false})
+      (report/check! rep "scroll/render-errors" [] @errors {:critical? false}))
+    (on-fx #(.close stage))))
+
 (defn run-smoke! [out]
   (g/register!)
   (ks/register!)
@@ -710,6 +784,11 @@
       (webview-checks! rep)
       (catch Throwable e
         (swap! rep update :checks conj {:id "webview/run" :ok false :critical false :actual (str e)})
+        (.printStackTrace e)))
+    (try
+      (scroll-wheel-checks! rep)
+      (catch Throwable e
+        (swap! rep update :checks conj {:id "scroll/run" :ok false :critical false :actual (str e)})
         (.printStackTrace e)))
     (let [final (report/finish rep started (report/now-ms))]
       (report/write-json! out final)

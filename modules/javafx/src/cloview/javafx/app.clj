@@ -12,6 +12,7 @@
     :lan/* and the JavaFX-specific :file/pick."
   (:require [cljfx.api :as fx]
             [cloview.core.store :as st]
+            [cloview.core.theme :as core-theme]
             [cloview.core.tree :as t]
             [cloview.fx.file :as file]
             [cloview.fx.http :as http]
@@ -24,6 +25,7 @@
   (:import [javafx.application Platform]
            [javafx.event Event]
            [javafx.scene.control TextInputControl]
+           [javafx.scene.paint Color]
            [javafx.stage FileChooser FileChooser$ExtensionFilter]))
 
 (set! *warn-on-reflection* true)
@@ -78,30 +80,83 @@
   (st/reg-fx :file/pick pick-files!)
   :installed)
 
-(defn- attach-modal-stylesheets [desc sheets]
-  (if (and (seq sheets) (map? desc))
+(def ^:private db-design-keywords
+  #{:fluent :gnome :modern :modena :none})
+
+(def ^:private db-mode-keywords
+  #{:light :dark :system})
+
+(defn effective-theme-opts
+  "Derive effective `:design` and `:theme` options for `db` merged onto `opts`:
+    - `:design`: `(:design-fn opts)` when a fn, else `(:cloview/design db)` or `(:design db)`
+      when it is one of `#{:fluent :gnome :modern :modena :none}`, else
+      `(jfx-theme/resolve-design opts)` (returning `nil` for stock Modena).
+    - `:theme`: `(:theme-fn opts)` when a fn, else `(:cloview/theme db)`, `(:theme-mode db)`,
+      or `(:theme db)` when it is one of `#{:light :dark :system}`, else
+      `(:theme opts :light)`."
+  [opts db]
+  (if (false? (:fluent? opts))
+    (assoc opts :theme (jfx-theme/normalize-mode (:theme opts :light)))
+    (let [eff-design (cond
+                       (fn? (:design-fn opts))
+                       (jfx-theme/normalize-design ((:design-fn opts) db))
+
+                       (and (map? db) (contains? db-design-keywords (:cloview/design db)))
+                       (jfx-theme/normalize-design (:cloview/design db))
+
+                       (and (map? db) (contains? db-design-keywords (:design db)))
+                       (jfx-theme/normalize-design (:design db))
+
+                       :else
+                       (jfx-theme/resolve-design opts))
+          eff-mode (cond
+                     (fn? (:theme-fn opts))
+                     (jfx-theme/normalize-mode ((:theme-fn opts) db))
+
+                     (and (map? db) (contains? db-mode-keywords (:cloview/theme db)))
+                     (jfx-theme/normalize-mode (:cloview/theme db))
+
+                     (and (map? db) (contains? db-mode-keywords (:theme-mode db)))
+                     (jfx-theme/normalize-mode (:theme-mode db))
+
+                     (and (map? db) (contains? db-mode-keywords (:theme db)))
+                     (jfx-theme/normalize-mode (:theme db))
+
+                     :else
+                     (jfx-theme/normalize-mode (:theme opts :light)))]
+      (-> opts
+          (dissoc :fluent?)
+          (assoc :design eff-design
+                 :theme eff-mode)))))
+
+(defn- attach-modal-scene-theme [desc sheets scene-fill]
+  (if (and (or (seq sheets) (some? scene-fill)) (map? desc))
     (cond
-      (and (= :scene (:fx/type desc)) (not (contains? desc :stylesheets)))
-      (assoc desc :stylesheets sheets)
+      (= :scene (:fx/type desc))
+      (cond-> desc
+        (and (seq sheets) (not (contains? desc :stylesheets)))
+        (assoc :stylesheets sheets)
+        (and (some? scene-fill) (not (contains? desc :fill)))
+        (assoc :fill scene-fill))
 
       (:refs desc)
       (update desc :refs (fn [refs]
-                           (into {} (map (fn [[k v]] [k (attach-modal-stylesheets v sheets)])) refs)))
+                           (into {} (map (fn [[k v]] [k (attach-modal-scene-theme v sheets scene-fill)])) refs)))
 
       (:scene desc)
-      (update desc :scene #(attach-modal-stylesheets % sheets))
+      (update desc :scene #(attach-modal-scene-theme % sheets scene-fill))
 
       (:children desc)
-      (update desc :children (fn [cs] (mapv #(attach-modal-stylesheets % sheets) cs)))
+      (update desc :children (fn [cs] (mapv #(attach-modal-scene-theme % sheets scene-fill) cs)))
 
       (:items desc)
-      (update desc :items (fn [cs] (mapv #(attach-modal-stylesheets % sheets) cs)))
+      (update desc :items (fn [cs] (mapv #(attach-modal-scene-theme % sheets scene-fill) cs)))
 
       (:content desc)
-      (update desc :content #(attach-modal-stylesheets % sheets))
+      (update desc :content #(attach-modal-scene-theme % sheets scene-fill))
 
       (:tabs desc)
-      (update desc :tabs (fn [ts] (mapv #(attach-modal-stylesheets % sheets) ts)))
+      (update desc :tabs (fn [ts] (mapv #(attach-modal-scene-theme % sheets scene-fill) ts)))
 
       :else desc)
     desc))
@@ -114,13 +169,18 @@
     :or {title "cloview" width 480 height 360 showing true}
     :as opts}
    root-desc]
-  (let [sheets (jfx-theme/stylesheets opts)
-        styled-root (if (seq sheets)
-                      (attach-modal-stylesheets (or root-desc {:fx/type :region}) sheets)
+  (let [design (jfx-theme/resolve-design opts)
+        mode (jfx-theme/normalize-mode (:theme opts :light))
+        scene-fill (when design
+                     (Color/web ^String (:bg-canvas (core-theme/palette design mode))))
+        sheets (jfx-theme/stylesheets opts)
+        styled-root (if (or (seq sheets) (some? scene-fill))
+                      (attach-modal-scene-theme (or root-desc {:fx/type :region}) sheets scene-fill)
                       (or root-desc {:fx/type :region}))
         scene (cond-> {:fx/type :scene
                        :root styled-root}
-                (seq sheets) (assoc :stylesheets sheets))]
+                (seq sheets) (assoc :stylesheets sheets)
+                (some? scene-fill) (assoc :fill scene-fill))]
     (cond-> {:fx/type :stage
              :showing showing
              :title title
@@ -135,18 +195,19 @@
   "cljfx renderer for `view` (db -> hiccup). `wrap-desc` (optional) post-processes the
   stage description (smoke tests use it to observe instances)."
   [{:keys [store view wrap-desc error-handler] :as opts}]
-  (let [design-spec {:design (or (jfx-theme/resolve-design opts) :fluent)
-                     :mode (jfx-theme/normalize-mode (:theme opts :light))}]
-    (fx/create-renderer
-     :middleware (fx/wrap-map-desc
-                  (fn [db]
-                    (let [root-desc (binding [cv/*design-spec* design-spec]
-                                      (cv/translate (view db)))
-                          desc (stage-desc opts root-desc)]
-                      (if wrap-desc (wrap-desc desc) desc))))
-     :opts {:fx.opt/map-event-handler (map-event-handler #(st/dispatch! store %))
-            :fx.opt/type->lifecycle lc/type->lifecycle}
-     :error-handler (or error-handler (fn [^Throwable e] (.printStackTrace e))))))
+  (fx/create-renderer
+   :middleware (fx/wrap-map-desc
+                (fn [db]
+                  (let [eff-opts (effective-theme-opts opts db)
+                        design-spec {:design (or (jfx-theme/resolve-design eff-opts) :fluent)
+                                     :mode (jfx-theme/normalize-mode (:theme eff-opts :light))}
+                        root-desc (binding [cv/*design-spec* design-spec]
+                                    (cv/translate (view db)))
+                        desc (stage-desc eff-opts root-desc)]
+                    (if wrap-desc (wrap-desc desc) desc))))
+   :opts {:fx.opt/map-event-handler (map-event-handler #(st/dispatch! store %))
+          :fx.opt/type->lifecycle lc/type->lifecycle}
+   :error-handler (or error-handler (fn [^Throwable e] (.printStackTrace e)))))
 
 (defn start!
   "Mount `view` for `store` in a JavaFX stage. Options: :store :view :title :width

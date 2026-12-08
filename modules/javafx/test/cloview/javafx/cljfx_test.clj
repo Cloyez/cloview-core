@@ -55,8 +55,16 @@
     (is (= [:a nil] (mapv :fx/key (take 2 (:children d)))))
     (is (not (contains? (second (:children d)) :fx/key)) "unkeyed children stay positional")
     (is (= "cell" (:fx/key (first (:children (nth (:children d) 2)))))))
-  (testing ":fx/key never appears in single-child props"
-    (is (not (contains? (:content (cv/translate [:ui/scroll [:ui/text {:key :x :text "x"}]])) :fx/key)))))
+  (testing ":fx/key never appears in single-child props and :ui/scroll uses :cloview/scroll-pane"
+    (let [v-sp (cv/translate [:ui/scroll {:test-id "sp-v"} [:ui/text {:key :x :text "x"}]])
+          h-sp (cv/translate [:ui/scroll {:direction :horizontal :test-id "sp-h"} [:ui/text "h"]])]
+      (is (not (contains? (:content v-sp) :fx/key)))
+      (is (= :cloview/scroll-pane (:fx/type v-sp)))
+      (is (= [true false :never :as-needed]
+             [(:fit-to-width v-sp) (:fit-to-height v-sp) (:hbar-policy v-sp) (:vbar-policy v-sp)]))
+      (is (= :cloview/scroll-pane (:fx/type h-sp)))
+      (is (= [false true :as-needed :never]
+             [(:fit-to-width h-sp) (:fit-to-height h-sp) (:hbar-policy h-sp) (:vbar-policy h-sp)])))))
 
 (deftest every-v1-tag-has-an-adapter
   (doseq [tag (keys t/v1-tags)
@@ -241,10 +249,16 @@
              [(:pref-width sized) (:pref-height sized) (:max-width sized) (:max-height sized)]))
       (is (= {:has-src? true
               :src {:file "/tmp/widget-bars.html"}
+              :background "#ffffff"
               :init-script "window.__ready = true;"
               :has-bridge-data? true
               :bridge-data {:clear_selection true}}
              (:cloview/webview-spec sized)))
+      (is (= "#161b22"
+             (get-in (binding [cv/*design-spec* {:design :modern :mode :dark}]
+                       (cv/translate [:ui/webview {}]))
+                     [:cloview/webview-spec :background]))
+          "idle webview inherits active dark surface background")
       (is (= {::cv/event [:widget/msg] ::cv/kind :value} (:cloview/on-web-message sized)))
       (is (= {::cv/event [:widget/loaded] ::cv/kind :value} (:cloview/on-web-load sized)))
       (is (= {::cv/event [:widget/err] ::cv/kind :value} (:cloview/on-web-error sized)))
@@ -291,7 +305,14 @@
     (is (str/includes? (jfx-theme/css :gnome :light) "#3584E4"))
     (is (str/includes? (jfx-theme/css :gnome :light) "999px"))
     (is (str/includes? (jfx-theme/css :modern :light) "#1F883D"))
-    (is (str/includes? (jfx-theme/css :modern :dark) "#0D1117"))))
+    (is (str/includes? (jfx-theme/css :modern :dark) "#0D1117"))
+    (let [dark-css (jfx-theme/css :fluent :dark)]
+      (is (str/includes? dark-css "-fx-background-color: #18191C;"))
+      (is (str/includes? dark-css ".split-pane {"))
+      (is (str/includes? dark-css ".split-pane > .split-pane-divider {"))
+      (is (str/includes? dark-css ".tab-pane > .tab-content-area {"))
+      (is (str/includes? dark-css ".tab-pane > .tab-header-area > .headers-region > .tab:selected > .tab-container > .tab-label {"))
+      (is (str/includes? dark-css ".scroll-pane > .corner {")))))
 
 (deftest composites
   (testing "split view"

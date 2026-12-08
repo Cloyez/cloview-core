@@ -27,6 +27,8 @@
   continue to compile and load cleanly, rendering a fallback Border > TextBlock and
   dispatching `:on-error` if `:ui/webview` is mounted."
   (:require [clojure.string :as str]
+            [cloview.core.color :as color]
+            [cloview.core.theme :as core-theme]
             [cloview.fx.codec :as codec]
             [cloview.wpf.dispatch :as dispatch]
             [cloview.wpf.interop :as wpf]))
@@ -395,6 +397,22 @@
       (str "data:text/html;charset=utf-8;base64,"
            (System.Convert/ToBase64String (.GetBytes System.Text.Encoding/UTF8 s))))))
 
+(defn- idle-blank-html ^String [bg]
+  (let [s (str (or bg "#ffffff"))
+        safe-bg (if (re-matches #"#[0-9A-Fa-f]{3,8}|rgba?\([0-9.,\s%]+\)|[A-Za-z-]+" s)
+                  s
+                  "#ffffff")]
+    (str "<!DOCTYPE html><html><body style=\"margin:0;background:" safe-bg ";\"></body></html>")))
+
+(defn- effective-idle-bg [ops-state s]
+  (let [{:keys [design theme]} (when ops-state @ops-state)
+        raw (or (:prop-bg s)
+                (:background (:raw-style s))
+                (:bg-surface (core-theme/palette (or design :fluent) (or theme :light))))]
+    (if-some [parsed (color/parse raw)]
+      (color/css-rgba parsed)
+      (str (or raw "#ffffff")))))
+
 (defn- queue-pending-nav [s nav]
   (let [q (conj (vec (take-last 15 (:pending-navs s))) nav)]
     (assoc s :pending-nav nav :pending-navs q)))
@@ -425,12 +443,13 @@
        (assoc (dissoc s :pending-nav) :pending-navs [])])))
 
 (defn- navigate-current-src! [border]
-  (let [{:keys [core-wv2 ready? fallback? fallback-error disposed? has-src? src load-token]} (st border)]
+  (let [{:keys [ops-state core-wv2 ready? fallback? fallback-error disposed? has-src? src load-token] :as s0} (st border)]
     (when-not disposed?
       (if fallback?
         (when (and has-src? (some? src))
           (post-web-error! border load-token src (or fallback-error "WebView2 unavailable")))
-        (let [v (validate-src has-src? src)]
+        (let [v (validate-src has-src? src)
+              blank-html (idle-blank-html (effective-idle-bg ops-state s0))]
           (case (:kind v)
             :error
             (do
@@ -442,8 +461,8 @@
                                 (queue-pending-nav {:token load-token
                                                     :src nil
                                                     :idle? true
-                                                    :uri (expected-html-uri "")}))))
-                (try (invoke-1! core-wv2 "NavigateToString" "") (catch System.Exception _ nil)))
+                                                    :uri (expected-html-uri blank-html)}))))
+                (try (invoke-1! core-wv2 "NavigateToString" blank-html) (catch System.Exception _ nil)))
               (post-web-error! border load-token src (:error v)))
 
             :idle
@@ -455,8 +474,8 @@
                               (queue-pending-nav {:token load-token
                                                   :src nil
                                                   :idle? true
-                                                  :uri (expected-html-uri "")}))))
-              (try (invoke-1! core-wv2 "NavigateToString" "") (catch System.Exception _ nil)))
+                                                  :uri (expected-html-uri blank-html)}))))
+              (try (invoke-1! core-wv2 "NavigateToString" blank-html) (catch System.Exception _ nil)))
 
             :url
             (when (and ready? core-wv2)
@@ -735,7 +754,7 @@
                     (some? height) (assoc :height (double height)))]
     (wpf/apply-style! border eff-style false)))
 
-(defn create-webview-element [_ops-state emit]
+(defn create-webview-element [ops-state emit]
   (let [border (Border.)
         grid (Grid.)
         disp (dispatch/current-dispatcher)
@@ -743,6 +762,7 @@
     (.set_Child border grid)
     (swap! (wpf/state border) assoc
            :tag :ui/webview
+           :ops-state ops-state
            :inner grid
            :emit emit
            :disp disp
@@ -751,6 +771,7 @@
            :ready? false
            :page-loaded? false
            :idle-nav? true
+           :prop-bg nil
            :raw-style nil
            :width nil
            :height nil
@@ -799,11 +820,13 @@
               (ensure-initialized! border))))))
     border))
 
-(defn patch-webview-element! [_ops-state border changed prev]
+(defn patch-webview-element! [ops-state border changed prev]
   (let [old (st border)
+        old-bg (effective-idle-bg ops-state old)
         style-touched? (or (contains? changed :style)
                            (contains? changed :width)
                            (contains? changed :height))
+        bg-touched? (contains? changed :background)
         src-key? (contains? changed :src)
         new-has-src? (if src-key?
                        (not (and (nil? (:src changed)) (contains? prev :src)))
@@ -818,6 +841,8 @@
                       (not (and (nil? (:bridge-data changed)) (contains? prev :bridge-data)))
                       (:has-bridge-data? old))
         new-bd (if bd-key? (:bridge-data changed) (:bridge-data old))]
+    (when bg-touched?
+      (st-swap! border assoc :prop-bg (:background changed)))
     (when style-touched?
       (st-swap! border
                 (fn [s]
@@ -830,26 +855,39 @@
       (st-swap! border assoc :init-script (:init-script changed)))
     (when bd-key?
       (st-swap! border assoc :has-bridge-data? new-has-bd? :bridge-data new-bd))
-    (cond
-      src-changed?
-      (let [next-token (long (inc (long (:load-token old 0))))]
-        (st-swap! border assoc
-                  :has-src? new-has-src?
-                  :src new-src
-                  :load-token next-token
-                  :err-token nil
-                  :page-loaded? false
-                  :has-delivered-bridge-data? false
-                  :delivered-bridge-data nil)
-        (navigate-current-src! border))
+    (let [new-bg (effective-idle-bg ops-state (st border))]
+      (cond
+        src-changed?
+        (let [next-token (long (inc (long (:load-token old 0))))]
+          (st-swap! border assoc
+                    :has-src? new-has-src?
+                    :src new-src
+                    :load-token next-token
+                    :err-token nil
+                    :page-loaded? false
+                    :has-delivered-bridge-data? false
+                    :delivered-bridge-data nil)
+          (navigate-current-src! border))
 
-      (and bd-key? new-has-bd?)
-      (let [cur (st border)]
-        (when (and (:ready? cur)
-                   (:page-loaded? cur)
-                   (or (not (:has-delivered-bridge-data? cur))
-                       (not= new-bd (:delivered-bridge-data cur))))
-          (deliver-bridge-data! border))))))
+        (and (not= old-bg new-bg) (or (not new-has-src?) (nil? new-src)))
+        (navigate-current-src! border)
+
+        (and bd-key? new-has-bd?)
+        (let [cur (st border)]
+          (when (and (:ready? cur)
+                     (:page-loaded? cur)
+                     (or (not (:has-delivered-bridge-data? cur))
+                         (not= new-bd (:delivered-bridge-data cur))))
+            (deliver-bridge-data! border)))))))
+
+(defn refresh-webview-theme! [_ops-state border]
+  (let [s (st border)]
+    (when (and (not (:disposed? s))
+               (:idle-nav? s)
+               (or (not (:has-src? s)) (nil? (:src s)))
+               (nil? (:prop-bg s))
+               (nil? (:background (:raw-style s))))
+      (navigate-current-src! border))))
 
 (defn destroy-webview-element! [border]
   (let [{:keys [^Grid inner wv2 event-subs]} (st border)]

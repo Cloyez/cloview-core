@@ -152,8 +152,16 @@
         (when (= ::ok (first parsed))
           (fire-listener-later! state-atom :on-message msg-token (second parsed)))))))
 
-(defn- load-webview-src! [^WebEngine engine state-atom has-src? src]
-  (let [token (long (inc (long (:load-token @state-atom 0))))]
+(defn- idle-blank-html ^String [bg]
+  (let [s (str (or bg "#ffffff"))
+        safe-bg (if (re-matches #"#[0-9A-Fa-f]{3,8}|rgba?\([0-9.,\s%]+\)|[A-Za-z-]+" s)
+                  s
+                  "#ffffff")]
+    (str "<!DOCTYPE html><html><body style=\"margin:0;background:" safe-bg ";\"></body></html>")))
+
+(defn- load-webview-src! [^WebEngine engine state-atom has-src? src bg]
+  (let [token (long (inc (long (:load-token @state-atom 0))))
+        blank-html (idle-blank-html bg)]
     (swap! state-atom assoc
            :load-token token
            :err-token nil
@@ -165,13 +173,13 @@
       (or (not has-src?) (nil? src))
       (do
         (swap! state-atom assoc :idle-blank? true)
-        (.loadContent engine ""))
+        (.loadContent engine blank-html))
 
       (string? src)
       (if (str/blank? src)
         (do
           (swap! state-atom assoc :idle-blank? true)
-          (.loadContent engine "")
+          (.loadContent engine blank-html)
           (post-web-error! state-atom token src "Empty WebView URL"))
         (do
           (swap! state-atom assoc :idle-blank? false)
@@ -188,7 +196,7 @@
               (.load engine (str (.toURI f))))
             (do
               (swap! state-atom assoc :idle-blank? true)
-              (.loadContent engine "")
+              (.loadContent engine blank-html)
               (post-web-error! state-atom token src (str "WebView file not found: " p)))))
 
         (contains? src :url)
@@ -196,7 +204,7 @@
           (if (str/blank? u)
             (do
               (swap! state-atom assoc :idle-blank? true)
-              (.loadContent engine "")
+              (.loadContent engine blank-html)
               (post-web-error! state-atom token src "Empty WebView :url"))
             (do
               (swap! state-atom assoc :idle-blank? false)
@@ -210,13 +218,13 @@
         :else
         (do
           (swap! state-atom assoc :idle-blank? true)
-          (.loadContent engine "")
+          (.loadContent engine blank-html)
           (post-web-error! state-atom token src (str "Unsupported WebView :src " (pr-str src)))))
 
       :else
       (do
         (swap! state-atom assoc :idle-blank? true)
-        (.loadContent engine "")
+        (.loadContent engine blank-html)
         (post-web-error! state-atom token src (str "Unsupported WebView :src " (pr-str src)))))))
 
 (defn- ensure-webview-node! [^StackPane sp]
@@ -229,6 +237,7 @@
               engine (.getEngine wv)
               state-atom (atom {:has-src? false
                                 :src ::uninitialized
+                                :background "#ffffff"
                                 :init-script nil
                                 :has-bridge-data? false
                                 :bridge-data nil
@@ -336,23 +345,29 @@
         old @state
         has-src? (boolean (:has-src? spec))
         src (:src spec)
+        bg (or (:background spec) "#ffffff")
         init-script (:init-script spec)
         has-bd? (boolean (:has-bridge-data? spec))
         bd (:bridge-data spec)
         src-changed? (or (= ::uninitialized (:src old))
                          (not= has-src? (:has-src? old))
                          (not= src (:src old)))
+        bg-changed? (not= bg (:background old))
         bd-changed? (or (not= has-bd? (:has-delivered-bridge-data? old))
                         (not= bd (:delivered-bridge-data old)))]
     (swap! state assoc
            :has-src? has-src?
            :src src
+           :background bg
            :init-script init-script
            :has-bridge-data? has-bd?
            :bridge-data bd)
     (cond
       src-changed?
-      (load-webview-src! engine state has-src? src)
+      (load-webview-src! engine state has-src? src bg)
+
+      (and (:idle-blank? @state) bg-changed? (or (not has-src?) (nil? src)))
+      (.loadContent engine (idle-blank-html bg))
 
       (and (:loaded-ok? @state) has-bd? bd-changed?)
       (deliver-bridge-data! engine state bd))))

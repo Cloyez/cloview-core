@@ -3,10 +3,10 @@
   "Canonical tree -> cljfx description: a pure data -> data translation.
 
   cljfx does the diffing and the JavaFX mutations. This namespace never loads cljfx or
-  JavaFX: custom cljfx types are referenced by keyword (:cloview/text-field,
-  :cloview/split-pane, :cloview/tab-pane, :cloview/native, :cloview/let-refs) and
-  resolved by `cloview.javafx.lifecycles/type->lifecycle`. That keeps every mapping
-  snapshot-testable without a display.
+  JavaFX: custom cljfx types are referenced by keyword (:cloview/scroll-pane,
+  :cloview/text-field, :cloview/split-pane, :cloview/tab-pane, :cloview/native,
+  :cloview/let-refs) and resolved by `cloview.javafx.lifecycles/type->lifecycle`. That
+  keeps every mapping snapshot-testable without a display.
 
   Events become cljfx map events {::event handler ::kind payload-kind ...};
   `cloview.javafx.app/map-event-handler` turns the JavaFX event into the canonical payload.
@@ -272,7 +272,7 @@
   (let [ns (style/normalize (:style props))
         dir (:direction props :vertical)]
     (merge (common props ns (join-css (box-css ns) (host-css ns)))
-           {:fx/type :scroll-pane
+           {:fx/type :cloview/scroll-pane
             :fit-to-width (= dir :vertical)
             :fit-to-height (= dir :horizontal)
             :hbar-policy (if (= dir :vertical) :never :as-needed)
@@ -494,6 +494,14 @@
                     :cloview/on-plot-hover (ev (:on-hover props) :value)
                     :cloview/on-image-error (ev (:on-error props) :value)}))))
 
+(defn- webview-bg-css [props ns]
+  (let [raw (or (:background props)
+                (:background ns)
+                (:bg-surface (core-theme/palette (:design *design-spec*) (:mode *design-spec*))))]
+    (if-some [parsed (color/parse raw)]
+      (color/css-rgba parsed)
+      (str (or raw "#ffffff")))))
+
 (defmethod ->desc :ui/webview [{:keys [props]}]
   (let [ns (style/normalize (:style props))
         ns-sized (cond-> ns
@@ -503,6 +511,7 @@
            {:fx/type :cloview/webview
             :cloview/webview-spec {:has-src? (contains? props :src)
                                    :src (:src props)
+                                   :background (webview-bg-css props ns-sized)
                                    :init-script (:init-script props)
                                    :has-bridge-data? (contains? props :bridge-data)
                                    :bridge-data (:bridge-data props)}}

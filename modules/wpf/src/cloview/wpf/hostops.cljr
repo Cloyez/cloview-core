@@ -63,6 +63,7 @@
 (def ^:private wpf-webview-create (delay (resolve-webview-fn 'create-webview-element)))
 (def ^:private wpf-webview-patch (delay (resolve-webview-fn 'patch-webview-element!)))
 (def ^:private wpf-webview-destroy (delay (resolve-webview-fn 'destroy-webview-element!)))
+(def ^:private wpf-webview-refresh-theme (delay (resolve-webview-fn 'refresh-webview-theme!)))
 
 (defn- st [el] @(wpf/state el))
 (defn- st-swap! [el f & args] (apply swap! (wpf/state el) f args))
@@ -382,8 +383,24 @@
                               (gen-delegate MouseButtonEventHandler [_ e]
                                 (when (identical? (.OriginalSource e) overlay)
                                   (emit :on-dismiss nil))))
-    (swap! (wpf/state placeholder) assoc :overlay overlay :title-block title :content content)
+    (swap! (wpf/state placeholder) assoc
+           :overlay overlay
+           :overlay-card card
+           :title-block title
+           :content content)
     overlay))
+
+(defn- refresh-modal-theme! [ops-state placeholder]
+  (let [{:keys [design theme]} @ops-state
+        p (core-theme/palette (or design :fluent) (or theme :light))
+        card-r (double (:md (:radii p core-theme/radii)))
+        {:keys [^Border overlay-card ^TextBlock title-block]} (st placeholder)]
+    (when title-block
+      (.set_Foreground title-block (wpf/brush (:text-primary p))))
+    (when overlay-card
+      (.set_Background overlay-card (wpf/brush (:bg-elevated p)))
+      (.set_BorderBrush overlay-card (wpf/brush (:border-subtle p)))
+      (.set_CornerRadius overlay-card (System.Windows.CornerRadius. card-r)))))
 
 ;; ---------------------------------------------------------------------------
 ;; Element creation
@@ -449,6 +466,7 @@
     :ui/button
     (let [btn (Button.)]
       (.add_Click btn (gen-delegate RoutedEventHandler [_ _] (emit :on-press nil)))
+      (swap! ops-state update :buttons (fnil conj #{}) btn)
       btn)
 
     :ui/text-input
@@ -514,7 +532,9 @@
     (plot-canvas/create-plot-element ops-state emit)
 
     :ui/webview
-    (@wpf-webview-create ops-state emit)
+    (let [wv (@wpf-webview-create ops-state emit)]
+      (swap! ops-state update :webviews (fnil conj #{}) wv)
+      wv)
 
     :ui/tabs
     (let [tc (TabControl.)]
@@ -532,6 +552,7 @@
     (let [placeholder (container tag nil)
           layer (:overlay-layer @ops-state)]
       (.set_Visibility placeholder Visibility/Collapsed)
+      (swap! ops-state update :modals (fnil conj #{}) placeholder)
       (if layer
         (.Add (.Children ^Panel layer) (make-overlay ops-state placeholder emit))
         (println "cloview: :ui/modal without an overlay layer (mount through cloview.wpf.app)"))
@@ -791,10 +812,15 @@
 
 (defn- destroy! [ops-state el tag]
   (case tag
+    :ui/button
+    (swap! ops-state update :buttons disj el)
+
     :ui/modal
-    (when-some [overlay (:overlay (st el))]
-      (when-some [layer (:overlay-layer @ops-state)]
-        (.Remove (.Children ^Panel layer) ^UIElement overlay)))
+    (do
+      (swap! ops-state update :modals disj el)
+      (when-some [overlay (:overlay (st el))]
+        (when-some [layer (:overlay-layer @ops-state)]
+          (.Remove (.Children ^Panel layer) ^UIElement overlay))))
 
     :ui/native
     (do (when-some [dispose (get-in @ops-state [:natives el :dispose])] (dispose el))
@@ -808,7 +834,9 @@
     (plot-canvas/destroy-plot-element! el)
 
     :ui/webview
-    (@wpf-webview-destroy el)
+    (do
+      (swap! ops-state update :webviews disj el)
+      (@wpf-webview-destroy el))
 
     :ui/slider
     (let [{:keys [value-dpd value-handler]} (st el)]
@@ -824,13 +852,37 @@
 (defn wpf-host-ops
   "HostOps for WPF. `overlay-layer` is the Panel (a Grid spanning the window) that hosts
   :ui/modal overlays; cloview.wpf.app creates it. `:design` (`:fluent` default, `:gnome`,
-  `:modern`) and `:theme` (`:light` default, `:dark`) configure preset styling."
-  [{:keys [overlay-layer design theme]
+  `:modern`) and `:theme` (`:light` default, `:dark`) configure preset styling; optional
+  `:theme-state` atom (`{:design :theme}`) dynamically updates live themed elements when
+  the app's runtime design or colour mode changes."
+  [{:keys [overlay-layer design theme theme-state]
     :or {design :fluent theme :light}}]
-  (let [ops-state (atom {:overlay-layer overlay-layer
-                         :design design
-                         :theme theme
+  (let [ts (when theme-state @theme-state)
+        ops-state (atom {:overlay-layer overlay-layer
+                         :design (or (:design ts) design)
+                         :theme (or (:theme ts) theme)
+                         :buttons #{}
+                         :modals #{}
+                         :webviews #{}
                          :natives {}})]
+    (when theme-state
+      (let [watch-k (keyword "cloview.wpf.hostops" (str "theme-" (System.Guid/NewGuid)))]
+        (add-watch theme-state watch-k
+                   (fn [_ _ _ new-ts]
+                     (let [next-d (or (:design new-ts) design)
+                           next-t (or (:theme new-ts) theme)
+                           cur @ops-state]
+                       (when (or (not= next-d (:design cur))
+                                 (not= next-t (:theme cur)))
+                         (swap! ops-state assoc :design next-d :theme next-t)
+                         (let [{:keys [buttons modals webviews]} @ops-state]
+                           (doseq [btn buttons]
+                             (when (some? (:variant (st btn)))
+                               (apply-button-style! ops-state btn)))
+                           (doseq [ph modals]
+                             (refresh-modal-theme! ops-state ph))
+                           (doseq [wv webviews]
+                             (@wpf-webview-refresh-theme ops-state wv)))))))))
     (reify r/HostOps
       (create-element [_ node emit] (create ops-state (:tag node) node emit))
       (patch-props! [_ el tag changed prev] (patch! ops-state el tag changed prev))

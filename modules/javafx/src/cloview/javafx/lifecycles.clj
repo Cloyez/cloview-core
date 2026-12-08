@@ -2,6 +2,8 @@
 (ns cloview.javafx.lifecycles
   "cljfx lifecycles for the :cloview/* types emitted by cloview.javafx.cljfx.
 
+    :cloview/scroll-pane ScrollPane with pixel-accurate desktop mouse-wheel scrolling
+                         (normalized by scrollable overflow rather than total content height)
     :cloview/text-field  TextField whose :text writes preserve the caret (clamped) and never
                          echo through :cloview/on-text-edited
     :cloview/text-area   TextArea with identical caret preservation and echo suppression
@@ -22,6 +24,7 @@
             [cljfx.component :as component]
             [cljfx.composite :as composite]
             [cljfx.fx.image-view :as fx.image-view]
+            [cljfx.fx.scroll-pane :as fx.scroll-pane]
             [cljfx.fx.slider :as fx.slider]
             [cljfx.fx.split-pane :as fx.split-pane]
             [cljfx.fx.tab-pane :as fx.tab-pane]
@@ -36,12 +39,162 @@
             [cloview.javafx.webview :as webview])
   (:import [javafx.application Platform]
            [javafx.beans.value ChangeListener]
+           [javafx.event EventHandler]
+           [javafx.geometry Bounds]
            [javafx.scene Node]
-           [javafx.scene.control Slider SplitPane SplitPane$Divider TabPane TextArea TextField
-            TextInputControl]
-           [javafx.scene.image Image ImageView]))
+           [javafx.scene.control ScrollPane ScrollPane$ScrollBarPolicy Slider SplitPane
+            SplitPane$Divider TabPane TextArea TextField TextInputControl]
+           [javafx.scene.image Image ImageView]
+           [javafx.scene.input ScrollEvent]
+           [javafx.scene.web WebView]))
 
 (set! *warn-on-reflection* true)
+
+;; ---------------------------------------------------------------------------
+;; Native-speed pixel-accurate ScrollPane (:cloview/scroll-pane)
+
+(def ^:private ^:const wheel-px-multiplier
+  "Logical pixels per JavaFX ScrollEvent delta unit: 1 standard Windows wheel notch
+  (|deltaY| = 40.0) moves 104.0 logical px (~3 UI rows, matching Windows 11 / WPF
+  ScrollViewer) regardless of total content height."
+  2.6)
+
+(defn- can-scroll-pane-scroll?
+  "True when `sp` has scrollable overflow (> 0.5 px) and remaining travel in the direction
+  of `[dx dy]`."
+  [^ScrollPane sp ^double dx ^double dy]
+  (let [v-allowed? (not= (.getVbarPolicy sp) ScrollPane$ScrollBarPolicy/NEVER)
+        h-allowed? (not= (.getHbarPolicy sp) ScrollPane$ScrollBarPolicy/NEVER)
+        ^Node content (.getContent sp)
+        ^Bounds cb (when content (.getBoundsInLocal content))
+        ^Bounds vp (.getViewportBounds sp)
+        content-h (if cb (.getHeight cb) 0.0)
+        vp-h (if vp (.getHeight vp) 0.0)
+        overflow-y (- content-h vp-h)
+        can-v? (and v-allowed?
+                    (not (== 0.0 dy))
+                    (> overflow-y 0.5)
+                    (if (< dy 0.0)
+                      (< (.getVvalue sp) (.getVmax sp))
+                      (> (.getVvalue sp) (.getVmin sp))))
+        eff-dx (if (not (== 0.0 dx))
+                 dx
+                 (if (and h-allowed? (not v-allowed?)) dy 0.0))
+        content-w (if cb (.getWidth cb) 0.0)
+        vp-w (if vp (.getWidth vp) 0.0)
+        overflow-x (- content-w vp-w)
+        can-h? (and h-allowed?
+                    (not (== 0.0 eff-dx))
+                    (> overflow-x 0.5)
+                    (if (< eff-dx 0.0)
+                      (< (.getHvalue sp) (.getHmax sp))
+                      (> (.getHvalue sp) (.getHmin sp))))]
+    (or can-v? can-h?)))
+
+(defn- inner-scrollable-handles?
+  "True when an ancestor between `(.getTarget event)` and `outer-sp` (exclusive) should
+  handle `event` first (a WebView, an enabled TextArea, or a nested ScrollPane that still
+  has scroll travel in the event's direction)."
+  [^ScrollPane outer-sp ^ScrollEvent event ^double dx ^double dy]
+  (let [target (.getTarget event)]
+    (loop [^Node cur (when (instance? Node target) target)]
+      (cond
+        (or (nil? cur) (identical? cur outer-sp))
+        false
+
+        (instance? WebView cur)
+        true
+
+        (and (instance? TextArea cur) (not (.isDisabled ^TextArea cur)))
+        true
+
+        (and (instance? ScrollPane cur) (can-scroll-pane-scroll? cur dx dy))
+        true
+
+        :else
+        (recur (.getParent cur))))))
+
+(defn- install-scroll-wheel-filter! [^ScrollPane sp]
+  (let [props (.getProperties sp)]
+    (when-not (.get props ::wheel-filter-installed)
+      (.put props ::wheel-filter-installed true)
+      (.addEventFilter
+       sp
+       ScrollEvent/SCROLL
+       (reify EventHandler
+         (handle [_ e]
+           (let [^ScrollEvent event e]
+             (when-not (or (.isConsumed event) (.isControlDown event))
+               (let [dx (.getDeltaX event)
+                     dy (.getDeltaY event)]
+                 (when (and (or (not (== 0.0 dx)) (not (== 0.0 dy)))
+                            (not (inner-scrollable-handles? sp event dx dy)))
+                   (let [v-allowed? (not= (.getVbarPolicy sp) ScrollPane$ScrollBarPolicy/NEVER)
+                         h-allowed? (not= (.getHbarPolicy sp) ScrollPane$ScrollBarPolicy/NEVER)
+                         ^Node content (.getContent sp)
+                         ^Bounds cb (when content (.getBoundsInLocal content))
+                         ^Bounds vp (.getViewportBounds sp)
+                         moved-v?
+                         (if (and v-allowed? (not (== 0.0 dy)))
+                           (let [overflow-y (- (if cb (.getHeight cb) 0.0)
+                                               (if vp (.getHeight vp) 0.0))]
+                             (if (> overflow-y 0.5)
+                               (let [px-step (* (- dy) wheel-px-multiplier)
+                                     vmin (.getVmin sp)
+                                     vmax (.getVmax sp)
+                                     vrange (- vmax vmin)
+                                     old-v (.getVvalue sp)
+                                     new-v (max vmin (min vmax (+ old-v (* (/ px-step overflow-y) vrange))))]
+                                 (if (not (== old-v new-v))
+                                   (do (.setVvalue sp new-v) true)
+                                   false))
+                               false))
+                           false)
+                         eff-dx (if (not (== 0.0 dx))
+                                  dx
+                                  (if (and h-allowed? (not v-allowed?)) dy 0.0))
+                         moved-h?
+                         (if (and h-allowed? (not (== 0.0 eff-dx)))
+                           (let [overflow-x (- (if cb (.getWidth cb) 0.0)
+                                               (if vp (.getWidth vp) 0.0))]
+                             (if (> overflow-x 0.5)
+                               (let [px-step (* (- eff-dx) wheel-px-multiplier)
+                                     hmin (.getHmin sp)
+                                     hmax (.getHmax sp)
+                                     hrange (- hmax hmin)
+                                     old-h (.getHvalue sp)
+                                     new-h (max hmin (min hmax (+ old-h (* (/ px-step overflow-x) hrange))))]
+                                 (if (not (== old-h new-h))
+                                   (do (.setHvalue sp new-h) true)
+                                   false))
+                               false))
+                           false)]
+                     (when (or moved-v? moved-h?)
+                       (.consume event)))))))))))))
+
+(def ^:private base-scroll-pane-lifecycle
+  (composite/describe ScrollPane
+    :ctor []
+    :props fx.scroll-pane/props))
+
+(def scroll-pane
+  (lifecycle/annotate
+   (with-meta
+     [::scroll-pane base-scroll-pane-lifecycle]
+     {`lifecycle/create
+      (fn [[_ base] desc opts]
+        (let [comp (lifecycle/create base desc opts)]
+          (when-some [inst (component/instance comp)]
+            (when (instance? ScrollPane inst)
+              (install-scroll-wheel-filter! inst)))
+          comp))
+      `lifecycle/advance
+      (fn [[_ base] comp desc opts]
+        (lifecycle/advance base comp desc opts))
+      `lifecycle/delete
+      (fn [[_ base] comp opts]
+        (lifecycle/delete base comp opts))})
+   :cloview/scroll-pane))
 
 ;; ---------------------------------------------------------------------------
 ;; Controlled text inputs (TextField + TextArea)
@@ -315,7 +468,8 @@
          (dispose (:node component))))}))
 
 (def cloview-types
-  {:cloview/text-field text-field
+  {:cloview/scroll-pane scroll-pane
+   :cloview/text-field text-field
    :cloview/text-area text-area
    :cloview/slider slider
    :cloview/image-view image-view

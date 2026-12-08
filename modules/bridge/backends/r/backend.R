@@ -106,20 +106,20 @@ as_frame <- function(d) {
   as.data.frame(cols, stringsAsFactors = FALSE, check.names = FALSE)
 }
 
-open_device <- function(path, fmt, width, height, scale) {
+open_device <- function(path, fmt, width, height, scale, bg = "white") {
   px_w <- round(width * scale)
   px_h <- round(height * scale)
   if (fmt == "png") {
     # res = 96 * scale: text and lines are sized as on a 96 dpi screen at any scale
     if (has("ragg")) {
-      ragg::agg_png(path, width = px_w, height = px_h, units = "px", res = 96 * scale, background = "white")
+      ragg::agg_png(path, width = px_w, height = px_h, units = "px", res = 96 * scale, background = bg)
     } else {
-      grDevices::png(path, width = px_w, height = px_h, units = "px", res = 96 * scale,
+      grDevices::png(path, width = px_w, height = px_h, units = "px", res = 96 * scale, bg = bg,
                      type = if (isTRUE(capabilities("cairo"))) "cairo" else getOption("bitmapType"))
     }
   } else if (fmt == "svg") {
-    if (has("svglite")) svglite::svglite(path, width = width / 96, height = height / 96)
-    else grDevices::svg(path, width = width / 96, height = height / 96)
+    if (has("svglite")) svglite::svglite(path, width = width / 96, height = height / 96, bg = bg)
+    else grDevices::svg(path, width = width / 96, height = height / 96, bg = bg)
   } else {
     stop("format must be \"png\" or \"svg\"")
   }
@@ -371,10 +371,20 @@ render <- function(id, p) {
   }
   if (!is.null(p$format) && !is_string(p$format)) return(invalid(id, "params.format must be \"png\" or \"svg\""))
   if (!is.null(p$tag) && !is_string(p$tag)) return(invalid(id, "params.tag must be a string"))
+  if (!is.null(p$background) && !is_string(p$background)) return(invalid(id, "params.background must be a string"))
   width <- as.numeric(p$width %||% 640)
   height <- as.numeric(p$height %||% 400)
   scale <- as.numeric(p$scale %||% 1)
   fmt <- p$format %||% "png"
+  bg <- if (is_string(p$background)) {
+    p$background
+  } else if (is.list(p$options) && is_string(p$options$bg)) {
+    p$options$bg
+  } else if (is.list(p$options) && identical(p$options$theme, "dark")) {
+    "#161B22"
+  } else {
+    "white"
+  }
   stem <- gsub("[^A-Za-z0-9_-]", "_", sub("-[0-9]+$", "", p$tag %||% name))
   counter <<- counter + 1L
   path <- file.path(OUT_DIR, sprintf("%s-%d-%d.%s", stem, Sys.getpid(), counter, fmt))
@@ -384,7 +394,7 @@ render <- function(id, p) {
   console <- character()
   failure <- tryCatch({
     console <- utils::capture.output({
-      px <- open_device(path, fmt, width, height, scale)
+      px <- open_device(path, fmt, width, height, scale, bg)
       dev_h_in <- if (fmt == "png") px[2L] / (96 * scale) else height / 96
       tryCatch({
         plot <- f(as_frame(p$data), p$options %||% list())
@@ -666,7 +676,15 @@ render_widget <- function(id, p) {
   }
   width <- as.numeric(p$width %||% 640)
   height <- as.numeric(p$height %||% 400)
-  bg <- p$background %||% "white"
+  bg <- if (is_string(p$background)) {
+    p$background
+  } else if (is.list(p$options) && is_string(p$options$bg)) {
+    p$options$bg
+  } else if (is.list(p$options) && identical(p$options$theme, "dark")) {
+    "#161B22"
+  } else {
+    "white"
+  }
   stem <- gsub("[^A-Za-z0-9_-]", "_", sub("-[0-9]+$", "", p$tag %||% name))
   counter <<- counter + 1L
   path <- file.path(OUT_DIR, sprintf("widget-%s-%d-%d.html", stem, Sys.getpid(), counter))
