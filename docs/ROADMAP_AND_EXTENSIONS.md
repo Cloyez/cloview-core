@@ -60,12 +60,29 @@ and **ClojureCLR (WPF)**.
 
 Continue steady advancement of the shared `.cljc` core and the two primary desktop hosts:
 
-- **Missing-media fallback on `:ui/image`:** add `:on-error` event / visible placeholder
-  state across JavaFX and WPF (STAGE_2_2_DECISIONS.md item 25, open question 10).
-- **Shared theme and design tokens:** establish portable surface, typography, spacing,
-  border and semantic colour tokens in `modules/core` (`cloview.core.style` / theme map)
-  with clean translation into cljfx styles (evaluating `AtlantaFX` stylesheets on JavaFX)
-  and WPF `HostOps` brushes and metrics.
+- **Missing-media fallback on `:ui/image` *(implemented, decision 109)*:** `:on-error` event
+  on `:ui/image` dispatches `{:src :error}` once per failed `:src` across JavaFX and WPF
+  while clearing any previous image without uncaught UI exceptions.
+- **Universal design systems, tokens and composites *(implemented, decisions 109–110)*:**
+  - `cloview.core.theme` defines three active universal desktop design systems (`:fluent`,
+    `:gnome` Adwaita HIG, and `:modern` Web / GitHub Primer modeled on `AtlantaFX`, each
+    with `:light` and `:dark` semantic palettes) plus `:apple` (`Apple HIG`) reserved as
+    `:planned` for future macOS / iOS work.
+  - `cloview.core.components` provides nine new design-system and GNOME HIG-inspired
+    portable building blocks (`card`, `badge`, `stat-card`, `section-header`, `callout`,
+    `header-bar`, `view-switcher`, `preference-group`, `action-row`) alongside
+    `chip-group` and `month-grid`, built purely from canonical V1 tags (`:cljd`-clean).
+  - `cloview.core.style` promotes `:shadow` and `:cursor` into `supported-keys`, and
+    `:ui/button` supports `:variant` (`:primary`, `:secondary`, `:subtle`, `:danger`)
+    adapting to the active design system.
+  - **JavaFX (`modules/javafx`)** keeps its native **`Modena`** stylesheet as the default
+    when `:design` is omitted, while supporting explicit opt-in to `:design :fluent |
+    :gnome | :modern` (`:theme :light | :dark`, `:fluent? true`, `CLOVIEW_DESIGN`) or
+    custom user `:stylesheets` URIs (`cloview.javafx.theme`), with selective `JMetro`
+    (`:fluent`) and `AtlantaFX` (`:modern`) style incorporation planned next.
+- **Desktop control extensions *(implemented, decision 109)*:** `cloview.core.tree/desktop-tags`
+  (`:ui/progress`, `:ui/slider`, `:ui/divider`, `:ui/text-area`) rendered natively on both
+  JavaFX and WPF while keeping `v1-tags` frozen for the V1 Flutter baseline.
 - **Module distribution coordinates:** support git dependencies with `:deps/root` (and
   evaluate Clojars / NuGet release packaging; open questions 11 and 15) in `bb init` so
   generated desktop projects do not require a sibling `cloview-core` checkout.
@@ -79,30 +96,27 @@ Continue steady advancement of the shared `.cljc` core and the two primary deskt
   `modules/licensing` (LICENSING.md §12), and bundled portable R assembly tasks
   (R_VISUALIZATION_INTEGRATION.md §9).
 
-#### 2.2 Priority 2 — ClojureCLR WPF visual and control modernization
+#### 2.2 Priority 2 — ClojureCLR WPF visual and control modernization *(baseline landed, decisions 109–110)*
 
-Classic WPF defaults (`PresentationFramework.Aero2`) look dated next to modern Windows 11
-surfaces, and `:ui/switch` currently renders as a styled `CheckBox` on WPF. Because
-`CloViewHost` constructs the entire UI tree programmatically from ClojureCLR without a
-XAML compile pipeline, evaluate and integrate modern Fluent styling and controls tailored
-to code-constructed WPF across three primary candidates:
-
-- **.NET 9/10 built-in `PresentationFramework.Fluent` (`ThemeMode`, zero-dependency MIT):**
-  shipped with the .NET Desktop runtime; evaluate programmatic activation
-  (`Application.ThemeMode` / merged Fluent `ResourceDictionary` URIs on `net10.0-windows`),
-  Light/Dark switching, typography, control padding metrics, and headless off-screen smoke
-  compatibility.
-- **`lepoco/wpfui` (WPF UI, MIT):** evaluate programmatic resource bootstrapping
-  (`ThemesDictionary` + `ControlsDictionary` + `ApplicationThemeManager.Apply`) without
-  XAML code-behind, Windows 11 Mica/Acrylic window backdrop options, and native controls
-  such as `Wpf.Ui.Controls.ToggleSwitch` for `:ui/switch`.
-- **`iNKORE-NET/UI.WPF.Modern` (`iNKORE.UI.WPF.Modern`, LGPL-2.1-or-later):** the active
-  Fluent 2 / WinUI 3 successor to legacy `Kinnara/ModernWpf`, loadable programmatically
-  via `ThemeResources` + `XamlControlsResources` without `App.xaml` and styling stock WPF
-  controls implicitly; evaluate control fidelity, headless smoke behaviour and
-  LGPL-2.1-or-later dynamic-linking/distribution implications alongside cloview-core's
-  `EPL-2.0 OR GPL-2.0-or-later` dual licence (versus legacy `Kinnara/ModernWpf`, which is
-  unmaintained on newer .NET targets).
+- **Default built-in WPF Fluent `ThemeMode` *(implemented)*:** `CloViewHost` (`Program.cs`)
+  and `cloview.wpf.app` (`make-window`, `mount!`, `start!`) enable `.NET 9 / .NET 10`
+  `PresentationFramework.Fluent` (`ThemeMode`: `Light` default, plus `Dark` and `System`)
+  by default via reflection so `net9.0-windows` and `net10.0-windows` render official
+  Fluent controls natively while `net8.0-windows` fallback builds compile cleanly.
+- **Opt-in universal design presets & opt-out policy *(implemented)*:** apps on WPF can
+  opt into `:design :fluent | :gnome | :modern` (`--design`, `CLOVIEW_DESIGN`) for
+  design-specific canvas surfaces, button variants and modal chrome, or opt out to classic
+  WPF (`ThemeMode.None`) via `:fluent? false`, `--no-fluent` or `CLOVIEW_WPF_FLUENT=0`
+  (**`cloview-core` and `cloview-examples` maintain and tune only the Fluent / design-preset
+  baseline; classic non-Fluent WPF visual styles are not maintained**).
+- **Scheduled follow-up — deeper Fluent 2 fidelity (`iNKORE.UI.WPF.Modern`):** built-in
+  `PresentationFramework.Fluent` modernizes stock WPF controls cleanly without external
+  NuGet packages, whereas full high-end WinUI 3 / Fluent 2 fidelity (native pill
+  `ToggleSwitch` for `:ui/switch`, Mica/Acrylic window backdrops, and deeper Fluent 2
+  control templates) requires custom control styling or integrating
+  `iNKORE.UI.WPF.Modern` (`LGPL-2.1-or-later`, dynamically linked), scheduled as the next
+  WPF visual refinement stage (`lepoco/wpfui` remains excluded because its custom control
+  hierarchy diverges from stock WPF `HostOps` properties).
 
 #### 2.3 Priority 3 — Avalonia 12 architectural evaluation
 
@@ -161,15 +175,52 @@ tiers:
   `Rscript` is absent in CI).
 - **Gallery-wide UI/UX polish across all three example apps:** upgrade visual hierarchy,
   typography, surface cards, spacing rhythm, semantic colour tokens and theme polish
-  (pairing shared `.cljc` design tokens with `AtlantaFX` / cljfx styling on JavaFX and the
-  modernized Fluent theme on WPF) across `apps/fitness` (without touching frozen
+  (pairing `cloview.core.theme`'s `:fluent`, `:gnome` and `:modern` design tokens with
+  JavaFX styling and WPF's Fluent theme) across `apps/fitness` (without touching frozen
   `benchmarks/fitness-baseline/` or `clogem/` files), `apps/quant` and the new R
   application so both desktop hosts render cohesive, publication-grade interfaces.
+
+### Future desktop host track (scheduled after active Stage 3 desktop & R milestones)
+
+#### 2.6 Cross-platform GTK 4 + GNOME (`Libadwaita`) via JDK Panama FFM (`modules/gtk`)
+
+*Timing gate:* begins **only after** completing the active Stage 3 desktop core track
+(§2.1–§2.2), Avalonia 12 evaluation (§2.3), two-tier interactive R visualization (§2.4),
+and the dedicated R example application + gallery UI/UX polish in `cloview-examples`
+(§2.5) ([`STAGE_2_2_DECISIONS.md`](STAGE_2_2_DECISIONS.md) item 110).
+
+- **Architecture and code reuse:** build an opt-in `modules/gtk` host on **JDK 22+ /
+  JDK 25 LTS** using Project Panama's Foreign Function & Memory API via
+  [`java-gi`](https://java-gi.org/) GObject-Introspection bindings to **GTK 4**,
+  **`Libadwaita`** and **Cairo**. Because GTK 4 widgets are mutable imperative objects,
+  `modules/gtk` implements `cloview.core.reconcile/HostOps` directly in Clojure/JVM —
+  reusing `cloview.core.*`, `cloview.fx.*`, `cloview.bridge.*` and `cloview.licensing.*`
+  unchanged without adding a C/JNI build step.
+- **Design-system default and non-HIG caveat:** `modules/gtk` defaults to and best
+  supports **GNOME `HIG`** (`:design :gnome`, native `Libadwaita` `AdwApplication`,
+  `AdwHeaderBar`, `AdwViewSwitcher`, `AdwPreferencesGroup`, `AdwActionRow`). Users on
+  Linux, macOS or Windows who prefer another visual language will be able to switch to
+  `:design :fluent` or `:design :modern` (GTK 4 CSS provider overrides), **with the
+  explicit caveat that non-HIG themes on GTK / Libadwaita are best-effort within
+  Libadwaita's widget architecture and may require app-level manual refinement**.
+- **Staged three-OS rollout:**
+  1. **Stage A — Windows spike first:** validate `HostOps` reconciliation, GTK main-loop
+     dispatcher coalescing, Cairo `:ui/native` drawing, CJK IME composition and controlled
+     entry/text-view caret preservation, and off-screen headless smoke checks against
+     native GTK 4 / `Libadwaita` DLLs on Windows.
+  2. **Stage B — Linux stabilization:** verify and harden on Linux (local WSL2 Ubuntu and
+     native Linux GNOME across Wayland and X11), establishing `modules/gtk` as the
+     reference `:gnome` host and a high-craft Linux host for `:modern`.
+  3. **Stage C — macOS standalone debugging and polish:** dedicated Mac hardware testing
+     for the GTK 4 Quartz/macOS backend, HiDPI scaling, keyboard shortcuts and app-bundle
+     packaging.
 
 ## 3. Extensions considered and not planned for V1
 
 | Idea | Status | Why |
 |---|---|---|
+| GTK 4 + GNOME (`Libadwaita`) via JDK Panama FFM (`modules/gtk`) | scheduled post-R (§2.6, decision 110) | Clean `HostOps` fit on JDK 22+/25 (`java-gi`); staged Windows spike -> Linux WSL2/Wayland/X11 -> macOS hardware after §§2.1–2.5 complete. |
+| Apple HIG (`:apple`) design system | reserved / planned (decision 110) | Reserved in `cloview.core.theme/design-systems` (`{:status :planned :targets [:macos :ios]}`) until `:fluent`, `:gnome`, `:modern` and `modules/gtk` mature. |
 | Avalonia 12 as an opt-in CLR target | Stage 3 evaluation (§2.3) | Under active four-angle architectural evaluation (necessity, code-only feasibility, `HostOps` reuse, dependency cleanliness). WPF remains the primary Windows CLR target. |
 | WinUI 3 as the CLR target | deferred | WPF on `net10.0-windows` needs no XAML compiler toolchain and is receiving built-in Fluent improvements (§2.2). Revisit only if WPF becomes a platform liability. |
 | WinForms | rejected | no layout model close to the canonical vocabulary (docs/research/02) |

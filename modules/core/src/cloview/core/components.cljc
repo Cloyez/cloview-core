@@ -15,7 +15,8 @@
   Accessibility rule followed by every component here: state is never conveyed by
   colour alone — selected chips are checked toggles, the selected calendar day is
   bracketed, plan progress is written out."
-  (:require [cloview.core.tree :as t]))
+  (:require [cloview.core.theme :as theme]
+            [cloview.core.tree :as t]))
 
 ;; ---------------------------------------------------------------------------
 ;; Multiple choice: toggle chips
@@ -189,11 +190,367 @@
              (:cells calendar))))]))
 
 ;; ---------------------------------------------------------------------------
+;; Design-system layout & feedback building blocks
+
+(defn- slot-nodes
+  "Normalize a slot prop (nil, a single hiccup vector/node, or a seq/vector of hiccup
+  elements) into a vector of children."
+  [x]
+  (cond
+    (nil? x) []
+    (t/node? x) [x]
+    (and (vector? x) (let [h (first x)] (or (keyword? h) (fn? h)))) [x]
+    (sequential? x) (into [] (remove nil?) x)
+    :else [x]))
+
+(defn section-header
+  "Section heading row with optional subtitle and trailing control/node.
+
+  props: {:keys [title subtitle trailing design theme test-id style]}"
+  [{:keys [title subtitle trailing design theme test-id style]}]
+  (let [p (theme/resolve-spec design theme)
+        tid (fn [suffix] (when test-id (str test-id "/" suffix)))]
+    [:ui/row (cond-> {:gap 12 :align :center}
+               style (assoc :style style)
+               test-id (assoc :test-id test-id))
+     [:ui/column {:key ::titles :gap 2}
+      (when (some? title)
+        [:ui/text (cond-> {:key ::title
+                           :text (str title)
+                           :style (theme/text-style p :heading)}
+                    test-id (assoc :test-id (tid "title")))])
+      (when (some? subtitle)
+        [:ui/text (cond-> {:key ::subtitle
+                           :text (str subtitle)
+                           :wrap? true
+                           :style (theme/text-style p :caption)}
+                    test-id (assoc :test-id (tid "subtitle")))])]
+     (when (some? trailing) trailing)]))
+
+(defn card
+  "Themed surface container with optional header (title, subtitle, trailing) and body
+  children.
+
+  props: {:keys [title subtitle trailing padding gap radius shadow design theme test-id style]}"
+  [{:keys [title subtitle trailing padding gap radius shadow design theme test-id style]
+    :or {gap 12 radius :md}}
+   & children]
+  (let [p (theme/resolve-spec design theme)
+        base-style (theme/card-style (cond-> {:theme p :radius radius}
+                                       (some? padding) (assoc :padding padding)
+                                       (some? shadow) (assoc :shadow shadow)))
+        header? (or (some? title) (some? subtitle) (some? trailing))
+        tid (fn [suffix] (when test-id (str test-id "/" suffix)))]
+    (into [:ui/column (cond-> {:gap gap
+                               :style (merge base-style style)}
+                        test-id (assoc :test-id test-id))
+           (when header?
+             [:ui/row {:key ::header :gap 12 :align :center}
+              [:ui/column {:key ::titles :gap 2}
+               (when (some? title)
+                 [:ui/text (cond-> {:key ::title
+                                    :text (str title)
+                                    :style (theme/text-style p :subheading)}
+                             test-id (assoc :test-id (tid "title")))])
+               (when (some? subtitle)
+                 [:ui/text (cond-> {:key ::subtitle
+                                    :text (str subtitle)
+                                    :wrap? true
+                                    :style (theme/text-style p :caption)}
+                             test-id (assoc :test-id (tid "subtitle")))])]
+              (when (some? trailing) trailing)])]
+          children)))
+
+(defn badge
+  "Compact semantic status pill (:neutral :accent :success :warning :danger).
+  Rendered as a styled :ui/box wrapping :ui/text so background, border, radius and
+  padding render identically across JavaFX, WPF and Flutter.
+
+  props: {:keys [text tone design theme test-id style]}"
+  [{:keys [text tone design theme test-id style]
+    :or {tone :neutral}}]
+  (let [p (theme/resolve-spec design theme)
+        bstyle (theme/badge-style p tone)
+        merged (merge bstyle style)
+        box-style (dissoc merged :color :font-size :font-weight :font-family :italic? :text-align)
+        txt-style (select-keys merged [:color :font-size :font-weight :font-family :italic? :text-align])]
+    [:ui/box (cond-> {:style box-style}
+               test-id (assoc :test-id test-id))
+     [:ui/text (cond-> {:text (str (or text ""))
+                        :style txt-style}
+                 test-id (assoc :test-id (str test-id "/text")))]]))
+
+(defn stat-card
+  "KPI metric card displaying a label, primary value and optional hint.
+
+  props: {:keys [label value hint tone design theme test-id style]}"
+  [{:keys [label value hint tone design theme test-id style]
+    :or {tone :neutral}}]
+  (let [p (theme/resolve-spec design theme)
+        base-style (theme/card-style {:theme p :radius :md})
+        {:keys [fg]} (theme/tone-tokens p tone)
+        toned? (and (some? tone) (not= tone :neutral))
+        tid (fn [suffix] (when test-id (str test-id "/" suffix)))]
+    [:ui/column (cond-> {:gap 6
+                         :style (merge base-style style)}
+                  test-id (assoc :test-id test-id))
+     (when (some? label)
+       [:ui/text (cond-> {:key ::label
+                          :text (str label)
+                          :style (theme/text-style p :label)}
+                   test-id (assoc :test-id (tid "label")))])
+     [:ui/text (cond-> {:key ::value
+                        :text (str (if (some? value) value "—"))
+                        :style (cond-> (theme/text-style p :title)
+                                 toned? (assoc :color fg))}
+                 test-id (assoc :test-id (tid "value")))]
+     (when (some? hint)
+       [:ui/text (cond-> {:key ::hint
+                          :text (str hint)
+                          :wrap? true
+                          :style (cond-> (theme/text-style p :caption)
+                                   toned? (assoc :color fg))}
+                   test-id (assoc :test-id (tid "hint")))])]))
+
+(defn callout
+  "Status, alert or empty-state banner with semantic tone styling and optional action.
+  `:action` may be a hiccup element or a button map `{:label :on-press :variant :disabled?}`.
+
+  props: {:keys [title text tone action design theme test-id style]}"
+  [{:keys [title text tone action design theme test-id style]
+    :or {tone :neutral}}
+   & children]
+  (let [p (theme/resolve-spec design theme)
+        {:keys [fg bg border]} (theme/tone-tokens p tone)
+        tid (fn [suffix] (when test-id (str test-id "/" suffix)))
+        base-style {:background bg
+                    :border {:width 1 :color border}
+                    :radius (:md (:radii p theme/radii))
+                    :padding 12}
+        action-node (cond
+                      (nil? action) nil
+                      (map? action)
+                      [:ui/button (cond-> {:key ::action
+                                           :label (str (:label action "Action"))}
+                                    (:variant action) (assoc :variant (:variant action))
+                                    (:disabled? action) (assoc :disabled? true)
+                                    (:on-press action) (assoc :on-press (:on-press action))
+                                    (:style action) (assoc :style (:style action))
+                                    test-id (assoc :test-id (or (:test-id action) (tid "action"))))]
+                      :else action)]
+    (into [:ui/column (cond-> {:gap 8
+                               :style (merge base-style style)}
+                        test-id (assoc :test-id test-id))
+           [:ui/row {:key ::body :gap 12 :align :center}
+            [:ui/column {:key ::content :gap 4}
+             (when (some? title)
+               [:ui/text (cond-> {:key ::title
+                                  :text (str title)
+                                  :style (assoc (theme/text-style p :subheading) :color fg)}
+                           test-id (assoc :test-id (tid "title")))])
+             (when (some? text)
+               [:ui/text (cond-> {:key ::text
+                                  :text (str text)
+                                  :wrap? true
+                                  :style (theme/text-style p :body)}
+                           test-id (assoc :test-id (tid "text")))])]
+            (when (some? action-node) action-node)]]
+          children)))
+
+;; ---------------------------------------------------------------------------
+;; GNOME HIG-inspired portable navigation & preference composites
+
+(defn view-switcher
+  "GNOME HIG pill-segmented view switcher built on canonical `:ui/box`, `:ui/row` and
+  `:ui/toggle`. Each option renders a keyed toggle (`:checked (= id selected)`) whose
+  `:on-toggle` vector is `(conj on-select id)` (dispatched with the boolean toggle state
+  appended; match with `(fn [db [_ id]] (assoc db :view id))`).
+
+  props: {:keys [options selected on-select design theme disabled? test-id style]}"
+  [{:keys [options selected on-select design theme disabled? test-id style]}]
+  (let [p (theme/resolve-spec (or design :gnome) theme)
+        pill-r (if (= :modern (:design p)) 6 10)
+        bar-style (merge {:background (:bg-subtle p)
+                          :border {:width 1 :color (:border-subtle p)}
+                          :radius (inc pill-r)
+                          :padding 3}
+                         style)]
+    [:ui/box (cond-> {:style bar-style}
+               test-id (assoc :test-id test-id))
+     (into [:ui/row {:gap 4 :align :center}]
+           (for [{:keys [id label] :as opt} options]
+             (let [active? (= id selected)
+                   seg-style (if active?
+                               {:background (:bg-surface p)
+                                :color (:accent p)
+                                :border {:width 1 :color (:accent-border p)}
+                                :radius pill-r
+                                :padding [5 14]
+                                :font-weight :semibold}
+                               {:background "transparent"
+                                :color (:text-secondary p)
+                                :border {:width 1 :color "transparent"}
+                                :radius pill-r
+                                :padding [5 14]})]
+               [:ui/toggle (cond-> {:key id
+                                    :label (str (if (some? label) label id))
+                                    :checked active?
+                                    :style seg-style}
+                             (or disabled? (:disabled? opt)) (assoc :disabled? true)
+                             on-select (assoc :on-toggle (conj on-select id))
+                             test-id (assoc :test-id (str test-id "/" (if (keyword? id) (name id) id))))])))]))
+
+(defn header-bar
+  "GNOME HIG / Adwaita-style top header bar with balanced leading controls, centered
+  title/subtitle (or custom `:center` widget such as `view-switcher`), and trailing
+  actions. Uses a 3-track `[{:fr 1} :auto {:fr 1}]` canonical `:ui/grid` so the center
+  slot stays genuinely centered regardless of leading/trailing button counts.
+
+  props: {:keys [title subtitle leading center trailing design theme test-id style]}"
+  [{:keys [title subtitle leading center trailing design theme test-id style]}]
+  (let [p (theme/resolve-spec (or design :gnome) theme)
+        tid (fn [suffix] (when test-id (str test-id "/" suffix)))
+        bar-style (merge {:background (:bg-subtle p)
+                          :border {:width 1 :color (:border-subtle p)}
+                          :padding (if (= :gnome (:design p)) [10 14] [8 12])}
+                         style)
+        lead-items (slot-nodes leading)
+        trail-items (slot-nodes trailing)
+        center-node (if (some? center)
+                      center
+                      [:ui/column {:gap 1 :align :center}
+                       (when (some? title)
+                         [:ui/text (cond-> {:key ::title
+                                            :text (str title)
+                                            :style (assoc (theme/text-style p :subheading)
+                                                          :font-weight :bold
+                                                          :text-align :center)}
+                                     test-id (assoc :test-id (tid "title")))])
+                       (when (some? subtitle)
+                         [:ui/text (cond-> {:key ::subtitle
+                                            :text (str subtitle)
+                                            :style (assoc (theme/text-style p :caption)
+                                                          :text-align :center)}
+                                     test-id (assoc :test-id (tid "subtitle")))])])]
+    [:ui/box (cond-> {:style bar-style}
+               test-id (assoc :test-id test-id))
+     [:ui/grid {:columns [{:fr 1} :auto {:fr 1}] :gap 12}
+      (into [:ui/row {:key ::leading :grid/row 0 :grid/col 0 :gap 8 :align :center}]
+            lead-items)
+      [:ui/align {:key ::center :grid/row 0 :grid/col 1 :align :center}
+       center-node]
+      (into [:ui/row {:key ::trailing :grid/row 0 :grid/col 2 :gap 8 :align :center :justify :end}]
+            trail-items)]]))
+
+(defn action-row
+  "Libadwaita `AdwActionRow`-style settings or detail row pairing title + optional
+  subtitle on the left with a value label and/or trailing control on the right.
+
+  props: {:keys [title subtitle leading value trailing design theme test-id style]}"
+  [{:keys [title subtitle leading value trailing design theme test-id style]}]
+  (let [p (theme/resolve-spec (or design :gnome) theme)
+        tid (fn [suffix] (when test-id (str test-id "/" suffix)))
+        pad (if (= :gnome (:design p)) [12 16] [10 14])]
+    [:ui/row (cond-> {:gap 12
+                      :align :center
+                      :style (merge {:padding pad} style)}
+               test-id (assoc :test-id test-id))
+     (when (some? leading) leading)
+     [:ui/column {:key ::titles :gap 2}
+      (when (some? title)
+        [:ui/text (cond-> {:key ::title
+                           :text (str title)
+                           :style (assoc (theme/text-style p :body) :font-weight :semibold)}
+                    test-id (assoc :test-id (tid "title")))])
+      (when (some? subtitle)
+        [:ui/text (cond-> {:key ::subtitle
+                           :text (str subtitle)
+                           :wrap? true
+                           :style (theme/text-style p :caption)}
+                    test-id (assoc :test-id (tid "subtitle")))])]
+     (when (some? value)
+       [:ui/text (cond-> {:key ::value
+                          :text (str value)
+                          :style (theme/text-style p :label)}
+                   test-id (assoc :test-id (tid "value")))])
+     (when (some? trailing) trailing)]))
+
+(defn- collect-rows [xs]
+  (persistent!
+   (reduce (fn add [acc x]
+             (cond
+               (or (nil? x) (false? x) (true? x)) acc
+               (or (t/node? x) (vector? x)) (conj! acc x)
+               (seq? x) (reduce add acc x)
+               :else (conj! acc x)))
+           (transient [])
+           xs)))
+
+(defn preference-group
+  "Libadwaita `AdwPreferencesGroup`-style boxed settings/detail list: optional group
+  title, description and header trailing control above a rounded, bordered surface card
+  of rows separated by portable 1px `:ui/box` hairlines.
+
+  props: {:keys [title description subtitle trailing rows design theme test-id style]}"
+  [{:keys [title description subtitle trailing rows design theme test-id style]}
+   & child-rows]
+  (let [p (theme/resolve-spec (or design :gnome) theme)
+        desc (or description subtitle)
+        header? (or (some? title) (some? desc) (some? trailing))
+        all-rows (collect-rows (if (seq child-rows) child-rows rows))
+        tid (fn [suffix] (when test-id (str test-id "/" suffix)))
+        list-style {:background (:bg-surface p)
+                    :border {:width 1 :color (:border-subtle p)}
+                    :radius (:md (:radii p theme/radii))}
+        interleaved (reduce (fn [acc [i r]]
+                              (cond-> acc
+                                (pos? i) (conj [:ui/box {:key (str "hairline-" i)
+                                                         :style {:height 1
+                                                                 :background (:border-subtle p)}}
+                                                [:ui/spacer]])
+                                true (conj r)))
+                            []
+                            (map-indexed vector all-rows))]
+    [:ui/column (cond-> {:gap 8}
+                  style (assoc :style style)
+                  test-id (assoc :test-id test-id))
+     (when header?
+       [:ui/row {:key ::header :gap 12 :align :center}
+        [:ui/column {:key ::titles :gap 2}
+         (when (some? title)
+           [:ui/text (cond-> {:key ::title
+                              :text (str title)
+                              :style (theme/text-style p :subheading)}
+                       test-id (assoc :test-id (tid "title")))])
+         (when (some? desc)
+           [:ui/text (cond-> {:key ::description
+                              :text (str desc)
+                              :wrap? true
+                              :style (theme/text-style p :caption)}
+                       test-id (assoc :test-id (tid "description")))])]
+        (when (some? trailing) trailing)])
+     (into [:ui/column (cond-> {:key ::list :gap 0 :style list-style}
+                         test-id (assoc :test-id (tid "list")))]
+           interleaved)]))
+
+;; ---------------------------------------------------------------------------
 ;; Keyword registration (optional)
 
 (defn register!
-  "Register :cloview/chip-group and :cloview/month-grid as composite tags."
+  "Register :cloview/* composite tags (:cloview/chip-group, :cloview/month-grid,
+  :cloview/card, :cloview/badge, :cloview/stat-card, :cloview/section-header,
+  :cloview/callout, :cloview/header-bar, :cloview/view-switcher,
+  :cloview/preference-group, :cloview/action-row)."
   []
   (t/reg-component! :cloview/chip-group (fn [props _children] (chip-group props)))
   (t/reg-component! :cloview/month-grid (fn [props _children] (month-grid props)))
+  (t/reg-component! :cloview/card (fn [props children] (apply card props children)))
+  (t/reg-component! :cloview/badge (fn [props _children] (badge props)))
+  (t/reg-component! :cloview/stat-card (fn [props _children] (stat-card props)))
+  (t/reg-component! :cloview/section-header (fn [props _children] (section-header props)))
+  (t/reg-component! :cloview/callout (fn [props children] (apply callout props children)))
+  (t/reg-component! :cloview/header-bar (fn [props _children] (header-bar props)))
+  (t/reg-component! :cloview/view-switcher (fn [props _children] (view-switcher props)))
+  (t/reg-component! :cloview/preference-group (fn [props children] (apply preference-group props children)))
+  (t/reg-component! :cloview/action-row (fn [props _children] (action-row props)))
   :registered)

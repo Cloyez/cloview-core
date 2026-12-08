@@ -16,11 +16,13 @@
     :font-weight  integer 100..900 (CSS / OpenType scale)
     :text-align   one of :start :center :end
     :italic?      boolean
+    :shadow       {:radius :offset-x :offset-y :color} (from preset :sm/:md/:lg or map; :none -> omitted)
+    :cursor       one of :default :pointer :crosshair :text :wait :ew-resize :ns-resize
 
-  Deliberately excluded in V1 (see `excluded-keys`): shadows, gradients, per-side
-  borders, per-corner radii, pseudo-states (hover/pressed/focus), transitions and
-  animations, letter-spacing, line-height, transforms. Reach them through :ui/native or
-  the per-host `:host-style` escape hatch, which is passed through untouched."
+  Deliberately excluded (see `excluded-keys`): gradients, per-side borders, per-corner
+  radii, pseudo-states (hover/pressed/focus), transitions and animations, letter-spacing,
+  line-height, transforms. Reach them through :ui/native or the per-host `:host-style`
+  escape hatch, which is passed through untouched."
   (:require [cloview.core.color :as color]))
 
 (def supported-keys
@@ -28,16 +30,17 @@
     :font-size :font-weight :font-family :italic? :text-align
     :padding :margin
     :border :border-width :border-color :radius
+    :shadow :cursor
     :opacity
     :width :height :min-width :max-width :min-height :max-height
     :host-style})
 
 (def excluded-keys
-  #{:shadow :box-shadow :text-shadow :gradient :background-image
+  #{:box-shadow :text-shadow :gradient :background-image
     :border-top :border-right :border-bottom :border-left
     :radius-top-left :radius-top-right :radius-bottom-left :radius-bottom-right
     :hover :pressed :focus :disabled-style :transition :animation
-    :letter-spacing :line-height :transform :filter :z-index :cursor})
+    :letter-spacing :line-height :transform :filter :z-index})
 
 (def font-weights
   {:thin 100 :extra-light 200 :light 300 :normal 400 :regular 400 :medium 500
@@ -91,6 +94,43 @@
       (:end :right) :end
       (throw (ex-info "Invalid :text-align (use :start :center :end)" {:value a})))))
 
+(def shadow-presets
+  {:sm {:radius 4.0 :offset-x 0.0 :offset-y 1.0 :color {:r 0 :g 0 :b 0 :a 20}}
+   :md {:radius 10.0 :offset-x 0.0 :offset-y 3.0 :color {:r 0 :g 0 :b 0 :a 31}}
+   :lg {:radius 20.0 :offset-x 0.0 :offset-y 8.0 :color {:r 0 :g 0 :b 0 :a 46}}})
+
+(defn shadow
+  "Normalize :shadow (:none, :sm, :md, :lg, or {:radius :offset-x :offset-y :color})
+  to {:radius double :offset-x double :offset-y double :color {:r :g :b :a}}, or nil for
+  nil/:none."
+  [x]
+  (cond
+    (or (nil? x) (= :none x)) nil
+    (keyword? x) (or (get shadow-presets x)
+                     (throw (ex-info "Unknown :shadow preset (use :none :sm :md :lg or a map)"
+                                     {:value x})))
+    (map? x) (let [r (num! :shadow/radius (:radius x 8.0))]
+               {:radius (if (< r 0.0) 0.0 r)
+                :offset-x (num! :shadow/offset-x (:offset-x x 0.0))
+                :offset-y (num! :shadow/offset-y (:offset-y x 2.0))
+                :color (color/parse! (:color x {:r 0 :g 0 :b 0 :a 31}))})
+    :else (throw (ex-info "Invalid :shadow (use :none :sm :md :lg or a map)" {:value x}))))
+
+(defn cursor
+  "Normalize :cursor (:hand aliases :pointer; nil returns nil)."
+  [c]
+  (when (some? c)
+    (case c
+      :default :default
+      (:pointer :hand) :pointer
+      :crosshair :crosshair
+      :text :text
+      :wait :wait
+      :ew-resize :ew-resize
+      :ns-resize :ns-resize
+      (throw (ex-info "Invalid :cursor (use :default :pointer :crosshair :text :wait :ew-resize :ns-resize)"
+                      {:value c})))))
+
 (defn unknown-keys
   "Style keys outside the supported subset (excluded ones included)."
   [style]
@@ -108,7 +148,9 @@
                     (map? border) [(:width border) (:color border)]
                     :else [nil nil])
           bw (or (:border-width style) bw)
-          bc (or (:border-color style) bc)]
+          bc (or (:border-color style) bc)
+          sh (when (contains? style :shadow) (shadow (:shadow style)))
+          cur (when (contains? style :cursor) (cursor (:cursor style)))]
       (cond-> {}
         (contains? style :color) (assoc :color (color/parse! (:color style)))
         (contains? style :background) (assoc :background (color/parse! (:background style)))
@@ -123,6 +165,8 @@
         (some? bc) (assoc :border-color (color/parse! bc))
         (and (some? bw) (nil? bc)) (assoc :border-color (color/parse! "#000000"))
         (contains? style :radius) (assoc :radius (num! :radius (:radius style)))
+        (some? sh) (assoc :shadow sh)
+        (some? cur) (assoc :cursor cur)
         (contains? style :opacity) (assoc :opacity (let [o (num! :opacity (:opacity style))]
                                                      (cond (< o 0.0) 0.0 (> o 1.0) 1.0 :else o)))
         (contains? style :width) (assoc :width (num! :width (:width style)))
@@ -142,5 +186,5 @@
   "Subset of a normalized style that concerns the box/decoration around a node."
   [nstyle]
   (select-keys nstyle [:background :padding :margin :border-width :border-color :radius
-                       :opacity :width :height :min-width :max-width :min-height
-                       :max-height]))
+                       :shadow :cursor :opacity :width :height :min-width :max-width
+                       :min-height :max-height]))

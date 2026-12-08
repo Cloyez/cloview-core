@@ -11,15 +11,21 @@
     clj -M:smoke-javafx [out.json]"
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
+            [cloview.core.components :as comp]
             [cloview.core.store :as st]
             [cloview.javafx.app :as app]
             [cloview.verify.report :as report]
             [greeter.core :as g]
             [greeter.kitchen-sink :as ks])
-  (:import [javafx.application Platform]
-           [javafx.scene Node Parent Scene]
-           [javafx.scene.control CheckBox ComboBox Label ScrollPane SplitPane Tab TabPane TextField
-            ToggleButton]
+  (:import [java.nio.file Files Path]
+           [java.util Base64]
+           [javafx.application Platform]
+           [javafx.geometry Orientation]
+           [javafx.scene Cursor Node Parent Scene]
+           [javafx.scene.control Button CheckBox ComboBox Label ProgressBar ScrollPane Separator
+            Slider SplitPane Tab TabPane TextArea TextField ToggleButton]
+           [javafx.scene.effect DropShadow]
+           [javafx.scene.image ImageView]
            [javafx.scene.paint Color]
            [javafx.scene.shape Rectangle]
            [javafx.stage Stage Window]))
@@ -45,30 +51,47 @@
   []
   (dotimes [_ 5] (on-fx (fn [] nil))))
 
+(defn- children-of [^Node n]
+  (cond-> []
+    (instance? ScrollPane n) (conj (.getContent ^ScrollPane n))
+    (instance? TabPane n) (into (keep #(.getContent ^Tab %)) (.getTabs ^TabPane n))
+    (instance? SplitPane n) (into (.getItems ^SplitPane n))
+    (instance? Parent n) (into (.getChildrenUnmodifiable ^Parent n))))
+
 (defn- lookup ^Node [^Stage stage id]
-  (some-> stage .getScene .getRoot (.lookup (str "#" id))))
+  (when-some [root (some-> stage .getScene .getRoot)]
+    (let [seen (java.util.IdentityHashMap.)]
+      (letfn [(walk [^Node n]
+                (when (and n (not (.containsKey seen n)))
+                  (.put seen n true)
+                  (if (= id (.getId n))
+                    n
+                    (some walk (children-of n)))))]
+        (walk root)))))
 
 (defn- mount!
   "Mount `view` for `store` in a hidden stage; returns the Stage."
-  [store view title errors]
-  (let [stage-p (promise)
-        {:keys [mounted]} (app/start! {:store store
-                                       :view view
-                                       :title title
-                                       :showing false
-                                       :install-effects? false
-                                       :error-handler (fn [^Throwable e]
-                                                        (swap! errors conj (str e))
-                                                        (.printStackTrace e))
-                                       :wrap-desc (fn [desc]
-                                                    {:fx/type fx/ext-on-instance-lifecycle
-                                                     :on-created #(deliver stage-p %)
-                                                     :desc desc})})]
-    (deref mounted timeout-ms nil)
-    (settle!)
-    (let [stage (deref stage-p timeout-ms nil)]
-      (when-not stage (throw (ex-info (str "stage for " title " was not created") {})))
-      stage)))
+  ([store view title errors] (mount! store view title errors {}))
+  ([store view title errors extra-opts]
+   (let [stage-p (promise)
+         {:keys [mounted]} (app/start! (merge {:store store
+                                               :view view
+                                               :title title
+                                               :showing false
+                                               :install-effects? false
+                                               :error-handler (fn [^Throwable e]
+                                                                (swap! errors conj (str e))
+                                                                (.printStackTrace e))
+                                               :wrap-desc (fn [desc]
+                                                            {:fx/type fx/ext-on-instance-lifecycle
+                                                             :on-created #(deliver stage-p %)
+                                                             :desc desc})}
+                                              extra-opts))]
+     (deref mounted timeout-ms nil)
+     (settle!)
+     (let [stage (deref stage-p timeout-ms nil)]
+       (when-not stage (throw (ex-info (str "stage for " title " was not created") {})))
+       stage))))
 
 (defn- greeter-checks! [rep]
   (let [events (atom [])
@@ -79,6 +102,9 @@
         ^TextField tf (on-fx #(lookup stage "name"))
         ^Label title (on-fx #(lookup stage "title"))]
     (report/check! rep "greeter/textfield-found" true (instance? TextField tf))
+    (report/check! rep "greeter/modena-native-default" 0
+                   (on-fx #(count (.getStylesheets (.getScene stage))))
+                   {:critical? false})
     (report/check! rep "greeter/title-text" "Greeter" (on-fx #(.getText title)))
     (on-fx #(.applyCss (.getRoot (.getScene stage))))
     (report/check! rep "greeter/title-font-size" 20.0 (on-fx #(.getSize (.getFont title))))
@@ -187,6 +213,186 @@
     (report/check! rep "kitchen-sink/render-errors" [] @errors {:critical? false})
     (on-fx #(.close stage))))
 
+(def ^:private png-1x1-b64
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+
+(defn- wait-until! [pred]
+  (loop [i 0]
+    (settle!)
+    (when (and (< i 120) (not (pred)))
+      (Thread/sleep 20)
+      (recur (inc i)))))
+
+(def ^:private desktop-handlers
+  {:events-db
+   {:ds/progress (fn [db [_ v indet?]] (assoc db :progress v :indet? (boolean indet?)))
+    :ds/slider (fn [db [_ v]] (assoc db :slider v))
+    :ds/notes (fn [db [_ s]] (assoc db :notes s))
+    :ds/view (fn [db [_ id]] (assoc db :view id))
+    :ds/img-src (fn [db [_ src]] (assoc db :img-src src))
+    :ds/img-err (fn [db [_ payload]] (update db :img-errors conj payload))}})
+
+(defn- desktop-view [db]
+  [:ui/column {:gap 8 :style {:padding 12} :test-id "ds-root"}
+   [:cloview/header-bar
+    {:leading [:ui/button {:test-id "ds-hb-back" :label "Back" :variant :subtle}]
+     :center [:cloview/view-switcher {:options [{:id :controls :label "Controls"}
+                                                {:id :prefs :label "Preferences"}]
+                                      :selected (:view db :controls)
+                                      :on-select [:ds/view]
+                                      :test-id "ds-vs"}]
+     :trailing [:cloview/badge {:text "Ready" :tone :success :test-id "ds-badge"}]
+     :test-id "ds-header-bar"}]
+   [:cloview/section-header {:title "Desktop Visual System"
+                             :subtitle "Universal design systems and HIG composites"
+                             :test-id "ds-header"}]
+   [:cloview/card {:title "Controls" :shadow :md :style {:cursor :pointer} :test-id "ds-card"}
+    [:ui/progress {:test-id "ds-progress" :value (:progress db) :indeterminate? (:indet? db)}]
+    [:ui/slider {:test-id "ds-slider" :value (:slider db) :min 0 :max 100 :step 5
+                 :on-change [:ds/slider]}]
+    [:ui/divider {:test-id "ds-divider"}]
+    [:ui/row {:gap 8}
+     [:ui/button {:test-id "ds-btn-primary" :label "Save" :variant :primary}]
+     [:ui/divider {:test-id "ds-divider-v" :orientation :vertical}]
+     [:ui/button {:test-id "ds-btn-danger" :label "Delete" :variant :danger}]]
+    [:ui/text-area {:test-id "ds-textarea" :value (:notes db) :placeholder "Multiline notes"
+                    :rows 5 :wrap? true :on-change [:ds/notes]}]]
+   [:cloview/preference-group {:title "Preferences" :description "HIG boxed rows" :test-id "ds-prefs"}
+    [:cloview/action-row {:title "Notifications" :subtitle "Desktop alerts" :value "On"
+                          :test-id "ds-action-1"}]
+    [:cloview/action-row {:title "Sync" :value "Idle" :test-id "ds-action-2"}]]
+   [:cloview/stat-card {:label "Throughput" :value "120 fps" :hint "Smooth" :tone :accent
+                        :test-id "ds-stat"}]
+   [:cloview/callout {:title "Notice" :text "Design systems active" :tone :accent :test-id "ds-callout"}]
+   [:ui/image {:test-id "ds-image" :src (:img-src db) :on-error [:ds/img-err]
+               :style {:width 32 :height 32}}]])
+
+(defn- desktop-system-checks! [rep]
+  (comp/register!)
+  (st/register-handlers! desktop-handlers)
+  (let [^Path tmp-dir (Files/createTempDirectory "cloview-jfx-smoke"
+                                                 (make-array java.nio.file.attribute.FileAttribute 0))
+        valid-file (.toFile (.resolve tmp-dir "valid.png"))
+        corrupt-file (.toFile (.resolve tmp-dir "corrupt.png"))
+        missing-path (str (.resolve tmp-dir "does-not-exist.png"))]
+    (try
+      (with-open [os (java.io.FileOutputStream. valid-file)]
+        (.write os (.decode (Base64/getDecoder) ^String png-1x1-b64)))
+      (spit corrupt-file "not-a-valid-png" :encoding "UTF-8")
+      (let [errors (atom [])
+            events (atom [])
+            valid-src {:file (.getAbsolutePath valid-file)}
+            missing-src {:file missing-path}
+            corrupt-src {:file (.getAbsolutePath corrupt-file)}
+            store (st/create-store {:db {:progress 0.4 :indet? false :slider 25.0
+                                         :notes "line 1\nline 2" :view :controls
+                                         :img-src valid-src :img-errors []}
+                                    :on-event (fn [e _] (swap! events conj e))})
+            ^Stage stage (mount! store desktop-view "desktop system" errors {:design :fluent})
+            ^Stage gnome-stage (mount! (st/create-store {:db g/initial-db})
+                                       g/root "gnome dark" errors {:design :gnome :theme :dark})
+            ^Stage modern-stage (mount! (st/create-store {:db g/initial-db})
+                                        g/root "modern custom" errors
+                                        {:design :modern
+                                         :stylesheets ["data:text/css;base64,LnJvb3QgeyAtZngtZm9udC1zaXplOiAxM3B4OyB9"]})]
+        (on-fx #(.applyCss (.getRoot (.getScene stage))))
+        (on-fx #(.applyCss (.getRoot (.getScene gnome-stage))))
+        (on-fx #(.applyCss (.getRoot (.getScene modern-stage))))
+        (report/check! rep "design/fluent-opt-in-stylesheet" 1
+                       (on-fx #(count (.getStylesheets (.getScene stage))))
+                       {:critical? false})
+        (report/check! rep "design/gnome-dark-stylesheet" 1
+                       (on-fx #(count (.getStylesheets (.getScene gnome-stage))))
+                       {:critical? false})
+        (report/check! rep "design/modern-plus-custom-stylesheets" 2
+                       (on-fx #(count (.getStylesheets (.getScene modern-stage))))
+                       {:critical? false})
+        (on-fx #(.close gnome-stage))
+        (on-fx #(.close modern-stage))
+        ;; HIG composites check
+        (let [^ToggleButton vs-prefs (on-fx #(lookup stage "ds-vs/prefs"))]
+          (report/check! rep "hig/composites-mounted" [true true]
+                         (on-fx #(vector (some? (lookup stage "ds-header-bar"))
+                                         (some? (lookup stage "ds-prefs"))))
+                         {:critical? false})
+          (on-fx #(.fire vs-prefs))
+          (settle!)
+          (report/check! rep "hig/view-switcher-dispatches" :prefs
+                         (:view (st/db store)) {:critical? false}))
+        ;; Desktop controls & styles
+        (let [^ProgressBar pb (on-fx #(lookup stage "ds-progress"))
+              ^Slider sl (on-fx #(lookup stage "ds-slider"))
+              ^Separator div-h (on-fx #(lookup stage "ds-divider"))
+              ^Separator div-v (on-fx #(lookup stage "ds-divider-v"))
+              ^TextArea ta (on-fx #(lookup stage "ds-textarea"))
+              ^Button btn-p (on-fx #(lookup stage "ds-btn-primary"))
+              ^Button btn-d (on-fx #(lookup stage "ds-btn-danger"))
+              ^Node card (on-fx #(lookup stage "ds-card"))
+              ^ImageView iv (on-fx #(lookup stage "ds-image"))]
+          (report/check! rep "desktop/progress-mounted" 0.4 (on-fx #(.getProgress pb)) {:critical? false})
+          (st/dispatch! store [:ds/progress 0.8 true])
+          (settle!)
+          (report/check! rep "desktop/progress-indeterminate" -1.0 (on-fx #(.getProgress pb)) {:critical? false})
+          (report/check! rep "desktop/divider-orientations"
+                         [Orientation/HORIZONTAL Orientation/VERTICAL]
+                         (on-fx #(vector (.getOrientation div-h) (.getOrientation div-v)))
+                         {:critical? false})
+          (report/check! rep "desktop/button-variants"
+                         [true true]
+                         (on-fx #(vector (boolean (some #{"cloview-btn-primary"} (.getStyleClass btn-p)))
+                                         (boolean (some #{"cloview-btn-danger"} (.getStyleClass btn-d)))))
+                         {:critical? false})
+          (report/check! rep "desktop/card-shadow-and-cursor"
+                         [true Cursor/HAND]
+                         (on-fx #(vector (instance? DropShadow (.getEffect card))
+                                         (.getCursor card)))
+                         {:critical? false})
+          ;; Controlled Slider: user edit -> store; external dispatch -> no echo
+          (on-fx #(.setValue sl 55.0))
+          (settle!)
+          (report/check! rep "desktop/slider-follows-user" 55.0 (:slider (st/db store)) {:critical? false})
+          (st/dispatch! store [:ds/slider 75.0])
+          (settle!)
+          (report/check! rep "desktop/slider-external-patch" 75.0 (on-fx #(.getValue sl)) {:critical? false})
+          ;; Controlled TextArea: multiline + caret preservation + no echo
+          (report/check! rep "desktop/textarea-rows-and-wrap" [5 true]
+                         (on-fx #(vector (.getPrefRowCount ta) (.isWrapText ta))) {:critical? false})
+          (on-fx #(do (.setText ta "alpha\nbeta") (.positionCaret ta 4)))
+          (settle!)
+          (report/check! rep "desktop/textarea-follows-user" "alpha\nbeta" (:notes (st/db store)) {:critical? false})
+          (st/dispatch! store [:ds/notes "abc"])
+          (settle!)
+          (report/check! rep "desktop/textarea-caret-clamped" ["abc" 3]
+                         (on-fx #(vector (.getText ta) (.getCaretPosition ta))) {:critical? false})
+          ;; :ui/image valid load -> missing file -> corrupt file (:on-error once each, clears image)
+          (wait-until! (fn [] (some? (on-fx #(.getImage iv)))))
+          (report/check! rep "desktop/image-valid-loaded" true
+                         (on-fx #(some? (.getImage iv))) {:critical? false})
+          (report/check! rep "desktop/image-no-error-on-valid" [] (:img-errors (st/db store)) {:critical? false})
+          (st/dispatch! store [:ds/img-src missing-src])
+          (wait-until! #(= 1 (count (:img-errors (st/db store)))))
+          (report/check! rep "desktop/image-cleared-on-missing" nil
+                         (on-fx #(.getImage iv)) {:critical? false})
+          (report/check! rep "desktop/image-missing-error-src" missing-src
+                         (:src (first (:img-errors (st/db store)))) {:critical? false})
+          (st/dispatch! store [:ds/img-src corrupt-src])
+          (wait-until! #(= 2 (count (:img-errors (st/db store)))))
+          (report/check! rep "desktop/image-cleared-on-corrupt" nil
+                         (on-fx #(.getImage iv)) {:critical? false})
+          (report/check! rep "desktop/image-corrupt-error-src" corrupt-src
+                         (:src (second (:img-errors (st/db store)))) {:critical? false})
+          (report/check! rep "desktop/slider-textarea-no-echo"
+                         [[:ds/slider 55.0] [:ds/slider 75.0]
+                          [:ds/notes "alpha\nbeta"] [:ds/notes "abc"]]
+                         (vec (filter #(contains? #{:ds/slider :ds/notes} (first %)) @events))
+                         {:critical? false})
+          (report/check! rep "desktop/render-errors" [] @errors {:critical? false}))
+        (on-fx #(.close stage)))
+      (finally
+        (.delete valid-file)
+        (.delete corrupt-file)
+        (.delete (.toFile tmp-dir))))))
+
 (defn run-smoke! [out]
   (g/register!)
   (ks/register!)
@@ -200,6 +406,11 @@
       (kitchen-sink! rep)
       (catch Throwable e
         (swap! rep update :checks conj {:id "kitchen-sink/run" :ok false :critical false :actual (str e)})
+        (.printStackTrace e)))
+    (try
+      (desktop-system-checks! rep)
+      (catch Throwable e
+        (swap! rep update :checks conj {:id "desktop-system/run" :ok false :critical false :actual (str e)})
         (.printStackTrace e)))
     (let [final (report/finish rep started (report/now-ms))]
       (report/write-json! out final)

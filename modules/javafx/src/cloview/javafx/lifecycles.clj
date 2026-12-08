@@ -4,6 +4,11 @@
 
     :cloview/text-field  TextField whose :text writes preserve the caret (clamped) and never
                          echo through :cloview/on-text-edited
+    :cloview/text-area   TextArea with identical caret preservation and echo suppression
+    :cloview/slider      Slider whose programmatic :value writes never echo through
+                         :cloview/on-value-edited, with :min/:max applied before :value
+    :cloview/image-view  ImageView loading :cloview/image-src safely and dispatching
+                         :cloview/on-image-error {:src :error} once per failed :src
     :cloview/split-pane  SplitPane + :cloview/on-divider-moved (first divider position)
     :cloview/tab-pane    TabPane + :cloview/selected-index / :cloview/on-selected-index-changed
     :cloview/native      escape hatch: user-created JavaFX node with :create/:update/:dispose
@@ -14,51 +19,61 @@
   (:require [cljfx.api :as fx]
             [cljfx.component :as component]
             [cljfx.composite :as composite]
+            [cljfx.fx.image-view :as fx.image-view]
+            [cljfx.fx.slider :as fx.slider]
             [cljfx.fx.split-pane :as fx.split-pane]
             [cljfx.fx.tab-pane :as fx.tab-pane]
+            [cljfx.fx.text-area :as fx.text-area]
             [cljfx.fx.text-field :as fx.text-field]
             [cljfx.lifecycle :as lifecycle]
             [cljfx.mutator :as mutator]
             [cljfx.prop :as prop]
+            [clojure.java.io :as io]
             [cloview.core.reconcile :as reconcile])
-  (:import [javafx.beans.value ChangeListener]
+  (:import [javafx.application Platform]
+           [javafx.beans.value ChangeListener]
            [javafx.scene Node]
-           [javafx.scene.control SplitPane SplitPane$Divider TabPane TextField]))
+           [javafx.scene.control Slider SplitPane SplitPane$Divider TabPane TextArea TextField
+            TextInputControl]
+           [javafx.scene.image Image ImageView]))
 
 (set! *warn-on-reflection* true)
 
+;; ---------------------------------------------------------------------------
+;; Controlled text inputs (TextField + TextArea)
+
 (defn- set-text-preserving-caret!
-  "Controlled :text write: skipped when the field already shows `text` (user typing),
+  "Controlled :text write: skipped when the control already shows `text` (user typing),
   otherwise written with the caret clamped to the new length. While writing, the
   ::writing flag makes the guarded listeners below swallow the programmatic change, so
   an external value never echoes back as an :on-change event (same contract as the
   WPF reconciler's re-entrancy guard)."
-  [^TextField tf text]
+  [^TextInputControl tic text]
   (let [text (str text)]
-    (when-not (= text (.getText tf))
-      (let [caret (.getCaretPosition tf)
-            props (.getProperties tf)]
+    (when-not (= text (.getText tic))
+      (let [caret (.getCaretPosition tic)
+            props (.getProperties tic)]
         (.put props ::writing true)
         (try
-          (.setText tf text)
-          (.positionCaret tf (int (reconcile/preserve-caret caret text)))
+          (.setText tic text)
+          (.positionCaret tic (int (reconcile/preserve-caret caret text)))
           (finally (.remove props ::writing)))))))
 
 (def ^:private guarded-text-listener
   "Mutator for :cloview/on-text-edited: a text ChangeListener that ignores changes made
   by `set-text-preserving-caret!`."
   (mutator/adder-remover
-   (fn [^TextField tf ^ChangeListener l]
-     (let [props (.getProperties tf)
+   (fn [^TextInputControl tic ^ChangeListener l]
+     (let [props (.getProperties tic)
            wrapped (reify ChangeListener
                      (changed [_ obs old new]
                        (when-not (.get props ::writing)
                          (.changed l obs old new))))]
        (.put props [::listener l] wrapped)
-       (.addListener (.textProperty tf) wrapped)))
-   (fn [^TextField tf ^ChangeListener l]
-     (when-some [wrapped (.remove (.getProperties tf) [::listener l])]
-       (.removeListener (.textProperty tf) ^ChangeListener wrapped)))))
+       (.addListener (.textProperty tic) wrapped)))
+   (fn [^TextInputControl tic ^ChangeListener l]
+     (when-some [wrapped (.remove (.getProperties tic) [::listener l])]
+       (.removeListener (.textProperty tic) ^ChangeListener wrapped)))))
 
 (def text-field
   (lifecycle/annotate
@@ -70,6 +85,171 @@
                     :cloview/on-text-edited (prop/make guarded-text-listener
                                                        lifecycle/change-listener)}))
    :cloview/text-field))
+
+(def text-area
+  (lifecycle/annotate
+   (composite/describe TextArea
+     :ctor []
+     :props (merge fx.text-area/props
+                   {:text (prop/make (mutator/setter set-text-preserving-caret!) lifecycle/scalar
+                                     :default "")
+                    :cloview/on-text-edited (prop/make guarded-text-listener
+                                                       lifecycle/change-listener)}))
+   :cloview/text-area))
+
+;; ---------------------------------------------------------------------------
+;; Controlled Slider
+
+(defn- set-slider-value! [^Slider s v]
+  (let [v (double (or v 0.0))]
+    (when-not (== v (.getValue s))
+      (let [props (.getProperties s)]
+        (.put props ::writing true)
+        (try
+          (.setValue s v)
+          (finally (.remove props ::writing)))))))
+
+(def ^:private guarded-slider-listener
+  (mutator/adder-remover
+   (fn [^Slider s ^ChangeListener l]
+     (let [props (.getProperties s)
+           wrapped (reify ChangeListener
+                     (changed [_ obs old new]
+                       (when-not (.get props ::writing)
+                         (.changed l obs old (double new)))))]
+       (.put props [::slider-listener l] wrapped)
+       (.addListener (.valueProperty s) wrapped)))
+   (fn [^Slider s ^ChangeListener l]
+     (when-some [wrapped (.remove (.getProperties s) [::slider-listener l])]
+       (.removeListener (.valueProperty s) ^ChangeListener wrapped)))))
+
+(def slider
+  (lifecycle/annotate
+   (composite/describe Slider
+     :ctor []
+     :prop-order {:min 0
+                  :max 1
+                  :block-increment 2
+                  :major-tick-unit 2
+                  :minor-tick-count 2
+                  :snap-to-ticks 2
+                  :value 3
+                  :cloview/on-value-edited 4}
+     :props (merge fx.slider/props
+                   {:value (prop/make (mutator/setter set-slider-value!) lifecycle/scalar
+                                      :default 0.0)
+                    :cloview/on-value-edited (prop/make guarded-slider-listener
+                                                        lifecycle/change-listener)}))
+   :cloview/slider))
+
+;; ---------------------------------------------------------------------------
+;; ImageView with resilient :src loading and :on-error reporting
+
+(defn- resolve-image-src
+  "Return [url-string nil] or [nil error-message] for a non-nil canonical :src."
+  [src]
+  (cond
+    (string? src)
+    (if (seq src) [src nil] [nil "Empty image URL"])
+
+    (map? src)
+    (cond
+      (:file src)
+      (let [f (io/file (str (:file src)))]
+        (if (.isFile f)
+          [(str (.toURI f)) nil]
+          [nil (str "Image file not found: " (:file src))]))
+
+      (:asset src)
+      (if-some [res (io/resource (str (:asset src)))]
+        [(str res) nil]
+        [nil (str "Image asset not found: " (:asset src))])
+
+      (:url src)
+      (let [u (str (:url src))]
+        (if (seq u) [u nil] [nil "Empty image :url"]))
+
+      :else
+      [nil (str "Unsupported image :src " (pr-str src))])
+
+    :else
+    [nil (str "Unsupported image :src " (pr-str src))]))
+
+(defn- post-image-error! [^ImageView iv token src msg]
+  (let [props (.getProperties iv)]
+    (when (and (= token (.get props ::image-token))
+               (not= token (.get props ::image-err-token)))
+      (.put props ::image-err-token token)
+      (.setImage iv nil)
+      (Platform/runLater
+       (fn []
+         (when (= token (.get props ::image-token))
+           (when-some [^ChangeListener l (.get props ::image-error-listener)]
+             (.changed l nil nil {:src src :error (str msg)}))))))))
+
+(defn- set-image-src! [^ImageView iv src]
+  (let [props (.getProperties iv)
+        token (long (inc (long (or (.get props ::image-token) 0))))]
+    (.put props ::image-token token)
+    (.setImage iv nil)
+    (when (some? src)
+      (let [[url err] (resolve-image-src src)]
+        (if err
+          (post-image-error! iv token src err)
+          (try
+            (let [img (Image. ^String url true)
+                  err-msg (fn [^Image im]
+                            (or (some-> (.getException im) .getMessage)
+                                (some-> (.getException im) str)
+                                (str "Failed to load image: " url)))]
+              (.addListener (.errorProperty img)
+                            (reify ChangeListener
+                              (changed [_ _ _ is-err]
+                                (when (true? is-err)
+                                  (post-image-error! iv token src (err-msg img))))))
+              (.addListener (.progressProperty img)
+                            (reify ChangeListener
+                              (changed [_ _ _ prog]
+                                (when (and (= token (.get props ::image-token))
+                                           (>= (double prog) 1.0))
+                                  (if (and (not (.isError img)) (pos? (.getWidth img)))
+                                    (.setImage iv img)
+                                    (post-image-error! iv token src (err-msg img)))))))
+              (cond
+                (.isError img)
+                (post-image-error! iv token src (err-msg img))
+
+                (>= (.getProgress img) 1.0)
+                (if (pos? (.getWidth img))
+                  (.setImage iv img)
+                  (post-image-error! iv token src (err-msg img)))))
+            (catch Throwable e
+              (post-image-error! iv token src (or (.getMessage e) (str e))))))))))
+
+(def ^:private image-error-listener-mutator
+  (mutator/adder-remover
+   (fn [^ImageView iv ^ChangeListener l]
+     (.put (.getProperties iv) ::image-error-listener l))
+   (fn [^ImageView iv ^ChangeListener l]
+     (let [props (.getProperties iv)]
+       (when (identical? l (.get props ::image-error-listener))
+         (.remove props ::image-error-listener))))))
+
+(def image-view
+  (lifecycle/annotate
+   (composite/describe ImageView
+     :ctor []
+     :prop-order {:cloview/on-image-error 0 :cloview/image-src 1}
+     :props (merge fx.image-view/props
+                   {:cloview/on-image-error (prop/make image-error-listener-mutator
+                                                       lifecycle/change-listener)
+                    :cloview/image-src (prop/make (mutator/setter set-image-src!)
+                                                  lifecycle/scalar
+                                                  :default nil)}))
+   :cloview/image-view))
+
+;; ---------------------------------------------------------------------------
+;; SplitPane, TabPane, Native
 
 (defn- first-divider-position [^SplitPane sp]
   (let [^SplitPane$Divider d (first (.getDividers sp))]
@@ -132,6 +312,9 @@
 
 (def cloview-types
   {:cloview/text-field text-field
+   :cloview/text-area text-area
+   :cloview/slider slider
+   :cloview/image-view image-view
    :cloview/split-pane split-pane
    :cloview/tab-pane tab-pane
    :cloview/native native

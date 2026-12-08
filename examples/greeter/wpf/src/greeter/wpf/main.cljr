@@ -8,6 +8,7 @@
   (:require [cloview.wpf.app :as app]
             [cloview.wpf.dispatch :as dispatch]
             [cloview.wpf.interop :as wpf]
+            [cloview.core.components :as comp]
             [cloview.core.reconcile :as r]
             [cloview.core.store :as st]
             [cloview.verify.report :as report]
@@ -16,8 +17,11 @@
             [greeter.kitchen-sink :as ks]))
 
 (import '[System.Windows Window UIElement]
-        '[System.Windows.Controls TextBox TextBlock CheckBox ComboBox TabControl Grid]
+        '[System.Windows.Controls Border Button CheckBox ComboBox Grid Image ProgressBar
+          Slider TabControl TextBlock TextBox]
         '[System.Windows.Controls.Primitives ToggleButton]
+        '[System.Windows.Input Cursors]
+        '[System.Windows.Media.Effects DropShadowEffect]
         '[System.Windows.Shapes Rectangle])
 
 ;; ---------------------------------------------------------------------------
@@ -61,6 +65,8 @@
         ^TextBox tb (by-id rctx "name")
         ^TextBlock title (by-id rctx "title")]
     (report/check! rep "greeter/window-shown-offscreen" true shown? {:critical? false})
+    (report/check! rep "greeter/fluent-theme-mode-default" "Light"
+                   (app/theme-mode-value window) {:critical? false})
     (report/check! rep "greeter/textbox-found" true (instance? TextBox tb))
     (report/check! rep "greeter/title-text" "Greeter" (some-> title .Text))
     (report/check! rep "greeter/title-font-size" 20.0 (some-> title .FontSize))
@@ -171,6 +177,188 @@
     (unmount!)
     (.Close ^Window window)))
 
+(def ^:private png-1x1-b64
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+
+(def ^:private desktop-handlers
+  {:events-db
+   {:ds/progress (fn [db [_ v indet?]] (assoc db :progress v :indet? (boolean indet?)))
+    :ds/slider (fn [db [_ v]] (assoc db :slider v))
+    :ds/notes (fn [db [_ s]] (assoc db :notes s))
+    :ds/view (fn [db [_ id]] (assoc db :view id))
+    :ds/img-src (fn [db [_ src]] (assoc db :img-src src))
+    :ds/img-err (fn [db [_ payload]] (update db :img-errors conj payload))}})
+
+(defn- desktop-view [db]
+  [:ui/column {:gap 8 :style {:padding 12} :test-id "ds-root"}
+   [:cloview/header-bar
+    {:leading [:ui/button {:test-id "ds-hb-back" :label "Back" :variant :subtle}]
+     :center [:cloview/view-switcher {:options [{:id :controls :label "Controls"}
+                                                {:id :prefs :label "Preferences"}]
+                                      :selected (:view db :controls)
+                                      :on-select [:ds/view]
+                                      :test-id "ds-vs"}]
+     :trailing [:cloview/badge {:text "Ready" :tone :success :test-id "ds-badge"}]
+     :test-id "ds-header-bar"}]
+   [:cloview/section-header {:title "Desktop Visual System"
+                             :subtitle "Universal design systems and HIG composites"
+                             :test-id "ds-header"}]
+   [:cloview/card {:title "Controls" :shadow :md :style {:cursor :pointer} :test-id "ds-card"}
+    [:ui/progress {:test-id "ds-progress" :value (:progress db) :indeterminate? (:indet? db)}]
+    [:ui/slider {:test-id "ds-slider" :value (:slider db) :min 0 :max 100 :step 5
+                 :on-change [:ds/slider]}]
+    [:ui/divider {:test-id "ds-divider"}]
+    [:ui/row {:gap 8}
+     [:ui/button {:test-id "ds-btn-primary" :label "Save" :variant :primary}]
+     [:ui/divider {:test-id "ds-divider-v" :orientation :vertical}]
+     [:ui/button {:test-id "ds-btn-danger" :label "Delete" :variant :danger}]]
+    [:ui/text-area {:test-id "ds-textarea" :value (:notes db) :placeholder "Multiline notes"
+                    :rows 5 :wrap? true :on-change [:ds/notes]}]]
+   [:cloview/preference-group {:title "Preferences" :description "HIG boxed rows" :test-id "ds-prefs"}
+    [:cloview/action-row {:title "Notifications" :subtitle "Desktop alerts" :value "On"
+                          :test-id "ds-action-1"}]
+    [:cloview/action-row {:title "Sync" :value "Idle" :test-id "ds-action-2"}]]
+   [:cloview/stat-card {:label "Throughput" :value "120 fps" :hint "Smooth" :tone :accent
+                        :test-id "ds-stat"}]
+   [:cloview/callout {:title "Notice" :text "Design systems active" :tone :accent :test-id "ds-callout"}]
+   [:ui/image {:test-id "ds-image" :src (:img-src db) :on-error [:ds/img-err]
+               :style {:width 32 :height 32}}]])
+
+(defn- desktop-system-checks! [rep]
+  (comp/register!)
+  (st/register-handlers! desktop-handlers)
+  (let [tmp-dir (System.IO.Path/Combine (System.IO.Path/GetTempPath)
+                                        (str "cloview-wpf-smoke-" (System.Guid/NewGuid)))
+        _ (System.IO.Directory/CreateDirectory tmp-dir)
+        valid-path (System.IO.Path/Combine tmp-dir "valid.png")
+        corrupt-path (System.IO.Path/Combine tmp-dir "corrupt.png")
+        missing-path (System.IO.Path/Combine tmp-dir "does-not-exist.png")]
+    (try
+      (System.IO.File/WriteAllBytes valid-path (System.Convert/FromBase64String png-1x1-b64))
+      (System.IO.File/WriteAllText corrupt-path "not-a-valid-png" System.Text.Encoding/UTF8)
+      ;; Verify built-in WPF Fluent ThemeMode opt-out, :dark, and opt-in :gnome / :modern design presets
+      (let [w-optout (app/make-window {:title "opt-out" :offscreen? true :fluent? false})
+            w-dark (app/make-window {:title "dark" :offscreen? true :theme :dark})
+            m-gnome (app/mount! {:store (st/create-store {:db {}})
+                                 :view (fn [_] [:ui/button {:test-id "b" :label "G" :variant :primary}])
+                                 :design :gnome :offscreen? true})
+            m-modern (app/mount! {:store (st/create-store {:db {}})
+                                  :view (fn [_] [:ui/button {:test-id "b" :label "M" :variant :primary}])
+                                  :design :modern :theme :dark :offscreen? true})]
+        (report/check! rep "fluent/opt-out-theme-mode-none" "None"
+                       (app/theme-mode-value w-optout) {:critical? false})
+        (report/check! rep "fluent/dark-theme-mode" "Dark"
+                       (app/theme-mode-value w-dark) {:critical? false})
+        (report/check! rep "design/gnome-canvas-and-primary"
+                       ["#FFFAFAFA" "#FF3584E4"]
+                       [(some-> ^Window (:window m-gnome) .Background str)
+                        (some-> ^Button (by-id (:rctx m-gnome) "b") .Background str)]
+                       {:critical? false})
+        (report/check! rep "design/modern-dark-canvas-and-primary"
+                       ["#FF0D1117" "#FF238636"]
+                       [(some-> ^Window (:window m-modern) .Background str)
+                        (some-> ^Button (by-id (:rctx m-modern) "b") .Background str)]
+                       {:critical? false})
+        ((:unmount! m-gnome))
+        ((:unmount! m-modern))
+        (.Close ^Window (:window m-gnome))
+        (.Close ^Window (:window m-modern))
+        (.Close ^Window w-optout)
+        (.Close ^Window w-dark))
+      (let [events (atom [])
+            valid-src {:file valid-path}
+            missing-src {:file missing-path}
+            corrupt-src {:file corrupt-path}
+            store (st/create-store {:db {:progress 0.4 :indet? false :slider 25.0
+                                         :notes "line 1\nline 2" :view :controls
+                                         :img-src valid-src :img-errors []}
+                                    :on-event (fn [e _] (swap! events conj e))})
+            {:keys [window rctx unmount!]} (app/mount! {:store store
+                                                        :view desktop-view
+                                                        :title "desktop system"
+                                                        :width 640 :height 720
+                                                        :offscreen? true})]
+        (show! rep window "desktop-system")
+        (let [^ToggleButton vs-prefs (by-id rctx "ds-vs/prefs")]
+          (report/check! rep "hig/composites-mounted" [true true]
+                         [(some? (by-id rctx "ds-header-bar"))
+                          (some? (by-id rctx "ds-prefs"))]
+                         {:critical? false})
+          (when vs-prefs (.set_IsChecked vs-prefs true) (dispatch/pump!))
+          (report/check! rep "hig/view-switcher-dispatches" :prefs
+                         (:view (st/db store)) {:critical? false}))
+        (let [^ProgressBar pb (by-id rctx "ds-progress")
+              ^Slider sl (by-id rctx "ds-slider")
+              ^Border div-h (by-id rctx "ds-divider")
+              ^Border div-v (by-id rctx "ds-divider-v")
+              ^TextBox ta (by-id rctx "ds-textarea")
+              ^Button btn-p (by-id rctx "ds-btn-primary")
+              ^Button btn-d (by-id rctx "ds-btn-danger")
+              ^Border card (by-id rctx "ds-card")
+              ^Image img (by-id rctx "ds-image")]
+          (report/check! rep "desktop/progress-mounted" [0.4 false]
+                         [(some-> pb .Value) (some-> pb .IsIndeterminate boolean)] {:critical? false})
+          (st/dispatch! store [:ds/progress 0.8 true])
+          (dispatch/pump!)
+          (report/check! rep "desktop/progress-patched" [0.8 true]
+                         [(some-> pb .Value) (some-> pb .IsIndeterminate boolean)] {:critical? false})
+          (report/check! rep "desktop/divider-dimensions" [1.0 1.0]
+                         [(some-> div-h .Height) (some-> div-v .Width)] {:critical? false})
+          (report/check! rep "desktop/button-variants" ["#FF0F6CBD" "#FFC42B1C"]
+                         [(some-> btn-p .Background str) (some-> btn-d .Background str)]
+                         {:critical? false})
+          (report/check! rep "desktop/card-shadow-and-cursor" [true true]
+                         [(instance? DropShadowEffect (.Effect card))
+                          (identical? Cursors/Hand (.Cursor card))]
+                         {:critical? false})
+          ;; Controlled Slider: user edit -> store; external dispatch -> no echo
+          (.set_Value sl 55.0)
+          (dispatch/pump!)
+          (report/check! rep "desktop/slider-follows-user" 55.0 (:slider (st/db store)) {:critical? false})
+          (st/dispatch! store [:ds/slider 75.0])
+          (dispatch/pump!)
+          (report/check! rep "desktop/slider-external-patch" 75.0 (.Value sl) {:critical? false})
+          ;; Controlled TextArea: multiline + caret preservation + no echo
+          (report/check! rep "desktop/textarea-multiline-props" [true 5]
+                         [(.AcceptsReturn ta) (.MinLines ta)] {:critical? false})
+          (.set_Text ta "alpha\nbeta")
+          (.set_CaretIndex ta 4)
+          (dispatch/pump!)
+          (report/check! rep "desktop/textarea-follows-user" "alpha\nbeta"
+                         (:notes (st/db store)) {:critical? false})
+          (st/dispatch! store [:ds/notes "abc"])
+          (dispatch/pump!)
+          (report/check! rep "desktop/textarea-caret-clamped" ["abc" 3]
+                         [(.Text ta) (.CaretIndex ta)] {:critical? false})
+          ;; :ui/image valid load -> missing file -> corrupt file (:on-error once each, clears image)
+          (report/check! rep "desktop/image-valid-loaded" true
+                         (some? (.Source img)) {:critical? false})
+          (report/check! rep "desktop/image-no-error-on-valid" []
+                         (:img-errors (st/db store)) {:critical? false})
+          (st/dispatch! store [:ds/img-src missing-src])
+          (dispatch/pump!)
+          (dispatch/pump!)
+          (report/check! rep "desktop/image-cleared-on-missing" nil
+                         (.Source img) {:critical? false})
+          (report/check! rep "desktop/image-missing-error-src" missing-src
+                         (:src (first (:img-errors (st/db store)))) {:critical? false})
+          (st/dispatch! store [:ds/img-src corrupt-src])
+          (dispatch/pump!)
+          (dispatch/pump!)
+          (report/check! rep "desktop/image-cleared-on-corrupt" nil
+                         (.Source img) {:critical? false})
+          (report/check! rep "desktop/image-corrupt-error-src" corrupt-src
+                         (:src (second (:img-errors (st/db store)))) {:critical? false})
+          (report/check! rep "desktop/slider-textarea-no-echo"
+                         [[:ds/slider 55.0] [:ds/slider 75.0]
+                          [:ds/notes "alpha\nbeta"] [:ds/notes "abc"]]
+                         (vec (filter #(contains? #{:ds/slider :ds/notes} (first %)) @events))
+                         {:critical? false}))
+        (unmount!)
+        (.Close ^Window window))
+      (finally
+        (try (System.IO.Directory/Delete tmp-dir true) (catch System.Exception _ nil))))))
+
 (defn run-headless-smoke!
   "Off-screen WPF smoke. Writes JSON to `out-path`; returns 0 when every critical
   Greeter check passed, 1 otherwise."
@@ -189,6 +377,11 @@
       (kitchen-sink! rep)
       (catch System.Exception e
         (swap! rep update :checks conj {:id "kitchen-sink/run" :ok false :critical false :actual (str e)})
+        (println (str e))))
+    (try
+      (desktop-system-checks! rep)
+      (catch System.Exception e
+        (swap! rep update :checks conj {:id "desktop-system/run" :ok false :critical false :actual (str e)})
         (println (str e))))
     (let [final (report/finish rep started (report/now-ms))]
       (report/write-json! out-path final)

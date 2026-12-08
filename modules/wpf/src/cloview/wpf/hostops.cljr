@@ -31,20 +31,23 @@
   stable `emit`; programmatic writes during a render pass are swallowed by the
   reconciler's re-entrancy guard."
   (:require [cloview.core.reconcile :as r]
+            [cloview.core.theme :as core-theme]
             [cloview.core.tree :as t]
+            [cloview.wpf.dispatch :as dispatch]
             [cloview.wpf.gif :as gif]
             [cloview.wpf.interop :as wpf]))
 
-(import '[System.Windows FrameworkElement UIElement Visibility HorizontalAlignment
+(import '[System.ComponentModel DependencyPropertyDescriptor]
+        '[System.Windows FrameworkElement UIElement Visibility HorizontalAlignment
           VerticalAlignment TextWrapping RoutedEventHandler]
         '[System.Windows.Controls Border Grid RowDefinition ColumnDefinition ScrollViewer
           ScrollBarVisibility TextBlock Button TextBox PasswordBox CheckBox ComboBox Image
           GridSplitter TabControl TabItem StackPanel Panel UIElementCollection WrapPanel
-          TextChangedEventHandler SelectionChangedEventHandler]
-        '[System.Windows.Controls.Primitives DragCompletedEventHandler ToggleButton]
+          ProgressBar Slider TextChangedEventHandler SelectionChangedEventHandler]
+        '[System.Windows.Controls.Primitives DragCompletedEventHandler RangeBase ToggleButton]
         '[System.Windows.Input KeyEventHandler MouseButtonEventHandler Key]
         '[System.Windows.Media Stretch]
-        '[System.Windows.Media.Imaging BitmapImage])
+        '[System.Windows.Media.Imaging BitmapCacheOption BitmapImage])
 
 ;; ---------------------------------------------------------------------------
 ;; Shared helpers
@@ -223,33 +226,109 @@
     (when-not (= idx (.SelectedIndex cb))
       (.set_SelectedIndex cb (int idx)))))
 
-(defn- image-uri [src]
-  (cond
-    (:url src) (System.Uri. (str (:url src)) System.UriKind/Absolute)
-    (:file src) (System.Uri. (System.IO.Path/GetFullPath (str (:file src))) System.UriKind/Absolute)
-    (:asset src) (System.Uri. (System.IO.Path/Combine System.AppContext/BaseDirectory "assets" (str (:asset src)))
-                              System.UriKind/Absolute)
-    :else nil))
+(def ^:private image-http-client
+  (delay (System.Net.Http.HttpClient.)))
 
-(defn- image-source [src]
-  (try
-    (when-some [uri (image-uri src)] (BitmapImage. uri))
-    (catch System.Exception _ nil)))
+(defn- decode-bitmap-bytes [^bytes data]
+  (let [ms (System.IO.MemoryStream. data false)]
+    (try
+      (let [bi (BitmapImage.)]
+        (.BeginInit bi)
+        (.set_CacheOption bi BitmapCacheOption/OnLoad)
+        (.set_StreamSource bi ms)
+        (.EndInit bi)
+        (.Freeze bi)
+        bi)
+      (finally
+        (.Dispose ms)))))
 
-(defn- local-gif
-  "Decoded animation for a local (:file / :asset) .gif source, else nil. Remote GIFs stay
-  still: decoding them here would block the UI thread on the download."
-  [src]
-  (when (and (or (:file src) (:asset src)) (gif/gif-path? (or (:file src) (:asset src))))
-    (try (gif/decode (image-uri src))
-         (catch System.Exception _ nil))))
+(defn- post-image-error! [^Image img token src msg]
+  (let [{:keys [disp emit]} (st img)]
+    (when (and disp emit (= token (:load-token (st img))) (not= token (:err-token (st img))))
+      (st-swap! img assoc :err-token token)
+      (.set_Source img nil)
+      (dispatch/post! disp
+                      (fn []
+                        (when (= token (:load-token (st img)))
+                          (emit :on-error {:src src :error (str msg)})))))))
+
+(defn- load-local-image! [^Image img token src ^String path]
+  (let [full (System.IO.Path/GetFullPath path)]
+    (if-not (System.IO.File/Exists full)
+      (post-image-error! img token src (str "Image file not found: " path))
+      (try
+        (if (gif/gif-path? full)
+          (let [uri (System.Uri. full System.UriKind/Absolute)
+                anim (gif/decode uri)]
+            (if anim
+              (st-swap! img assoc :gif (gif/start! img anim))
+              (post-image-error! img token src (str "Failed to decode GIF: " path))))
+          (let [bytes (System.IO.File/ReadAllBytes full)
+                bi (decode-bitmap-bytes bytes)]
+            (.set_Source img bi)))
+        (catch System.Exception ex
+          (post-image-error! img token src (or (.Message ex) (str ex))))))))
 
 (defn- set-image-src! [^Image img src]
   (gif/stop! (:gif (st img)))
-  (st-swap! img dissoc :gif)
-  (if-some [anim (local-gif src)]
-    (st-swap! img assoc :gif (gif/start! img anim))
-    (.set_Source img (image-source src))))
+  (let [token (long (inc (long (or (:load-token (st img)) 0))))]
+    (st-swap! img (fn [s] (-> s (dissoc :gif) (assoc :load-token token))))
+    (.set_Source img nil)
+    (when (some? src)
+      (cond
+        (and (map? src) (:file src))
+        (load-local-image! img token src (str (:file src)))
+
+        (and (map? src) (:asset src))
+        (load-local-image! img token src
+                           (System.IO.Path/Combine System.AppContext/BaseDirectory
+                                                   "assets"
+                                                   (str (:asset src))))
+
+        (or (string? src) (and (map? src) (:url src)))
+        (let [raw-url (str (if (string? src) src (:url src)))]
+          (try
+            (let [uri (System.Uri. raw-url System.UriKind/Absolute)
+                  scheme (.ToLowerInvariant (.Scheme uri))]
+              (cond
+                (= scheme "file")
+                (load-local-image! img token src (.LocalPath uri))
+
+                (or (= scheme "http") (= scheme "https"))
+                (let [disp (:disp (st img))]
+                  (future
+                    (let [res (try
+                                (let [cts (System.Threading.CancellationTokenSource. 15000)
+                                      resp (.Result (.GetAsync ^System.Net.Http.HttpClient @image-http-client
+                                                               uri
+                                                               (.Token cts)))]
+                                  (if (.IsSuccessStatusCode resp)
+                                    {:bytes (.Result (.ReadAsByteArrayAsync (.Content resp)))}
+                                    {:error (str "HTTP " (System.Convert/ToInt32 (.StatusCode resp))
+                                                 " loading " raw-url)}))
+                                (catch System.Exception ex
+                                  {:error (str (or (some-> (.InnerException ex) .Message)
+                                                   (.Message ex)
+                                                   ex))}))]
+                      (when disp
+                        (dispatch/post! disp
+                                        (fn []
+                                          (when (= token (:load-token (st img)))
+                                            (if-some [err (:error res)]
+                                              (post-image-error! img token src err)
+                                              (try
+                                                (.set_Source img (decode-bitmap-bytes (:bytes res)))
+                                                (catch System.Exception dex
+                                                  (post-image-error! img token src
+                                                                     (or (.Message dex) (str dex)))))))))))))
+
+                :else
+                (post-image-error! img token src (str "Unsupported image URI scheme: " scheme))))
+            (catch System.Exception ex
+              (post-image-error! img token src (or (.Message ex) (str ex))))))
+
+        :else
+        (post-image-error! img token src (str "Unsupported image :src " (pr-str src)))))))
 
 (defn- stretch [fit]
   (case fit :cover Stretch/UniformToFill :fill Stretch/Fill Stretch/Uniform))
@@ -257,8 +336,11 @@
 ;; ---------------------------------------------------------------------------
 ;; Modal overlay
 
-(defn- make-overlay [placeholder emit]
-  (let [overlay (Grid.)
+(defn- make-overlay [ops-state placeholder emit]
+  (let [{:keys [design theme]} @ops-state
+        p (core-theme/palette (or design :fluent) (or theme :light))
+        card-r (double (:md (:radii p core-theme/radii)))
+        overlay (Grid.)
         card (Border.)
         stack (StackPanel.)
         title (TextBlock.)
@@ -266,12 +348,17 @@
     (doto overlay
       (.set_Background (wpf/brush "#0000008a"))
       (.set_Visibility Visibility/Collapsed))
-    (doto title (.set_FontSize 18.0) (.set_Margin (wpf/thickness {:top 0 :right 0 :bottom 12 :left 0} :map)))
+    (doto title
+      (.set_FontSize 18.0)
+      (.set_Foreground (wpf/brush (:text-primary p)))
+      (.set_Margin (wpf/thickness {:top 0 :right 0 :bottom 12 :left 0} :map)))
     (.Add (.Children stack) title)
     (.Add (.Children stack) content)
     (doto card
-      (.set_Background (wpf/brush "#ffffff"))
-      (.set_CornerRadius (System.Windows.CornerRadius. 8.0))
+      (.set_Background (wpf/brush (:bg-elevated p)))
+      (.set_BorderBrush (wpf/brush (:border-subtle p)))
+      (.set_BorderThickness (wpf/thickness 1))
+      (.set_CornerRadius (System.Windows.CornerRadius. card-r))
       (.set_Padding (wpf/thickness 16))
       (.set_MinWidth 240.0)
       (.set_HorizontalAlignment HorizontalAlignment/Center)
@@ -288,6 +375,21 @@
 
 ;; ---------------------------------------------------------------------------
 ;; Element creation
+
+(defn- apply-button-style! [ops-state btn]
+  (let [{:keys [variant button-design raw-style]} (st btn)
+        {:keys [design theme]} @ops-state
+        spec {:design (or button-design design :fluent)
+              :mode (or theme :light)}
+        vstyle (core-theme/button-variant-style spec variant)]
+    (wpf/apply-style! btn (if vstyle (merge vstyle raw-style) raw-style) true)))
+
+(defn- apply-divider-style! [div]
+  (let [{:keys [orientation raw-style]} (st div)
+        base (if (= :vertical orientation)
+               {:width 1 :min-height 16 :background "#7A82913D"}
+               {:height 1 :background "#7A82913D"})]
+    (wpf/apply-style! div (merge base raw-style) false)))
 
 (defn- container [tag inner-el]
   (let [b (Border.)]
@@ -324,6 +426,12 @@
 
     (:ui/box :ui/align :ui/spacer) (container tag nil)
 
+    :ui/divider
+    (let [b (container tag nil)]
+      (st-swap! b assoc :orientation :horizontal :raw-style nil)
+      (apply-divider-style! b)
+      b)
+
     :ui/text (TextBlock.)
 
     :ui/button
@@ -343,6 +451,32 @@
                            (when (= (.Key e) Key/Enter) (emit :on-submit (.Text tb)))))
         tb))
 
+    :ui/text-area
+    (let [tb (doto (TextBox.)
+               (.set_AcceptsReturn true)
+               (.set_TextWrapping TextWrapping/Wrap)
+               (.set_VerticalScrollBarVisibility ScrollBarVisibility/Auto)
+               (.set_VerticalContentAlignment VerticalAlignment/Top)
+               (.set_MinLines 4))]
+      (.add_TextChanged tb (gen-delegate TextChangedEventHandler [_ _] (emit :on-change (.Text tb))))
+      tb)
+
+    :ui/progress
+    (doto (ProgressBar.)
+      (.set_Minimum 0.0)
+      (.set_Maximum 1.0))
+
+    :ui/slider
+    (let [sl (doto (Slider.)
+               (.set_Minimum 0.0)
+               (.set_Maximum 100.0))
+          dpd (DependencyPropertyDescriptor/FromProperty RangeBase/ValueProperty Slider)
+          handler (gen-delegate System.EventHandler [_ _]
+                    (emit :on-change (double (.Value sl))))]
+      (when dpd (.AddValueChanged dpd sl handler))
+      (st-swap! sl assoc :value-dpd dpd :value-handler handler)
+      sl)
+
     (:ui/checkbox :ui/switch :ui/toggle)
     (let [^ToggleButton tb (if (= tag :ui/toggle) (ToggleButton.) (CheckBox.))]
       (.add_Checked tb (gen-delegate RoutedEventHandler [_ _] (emit :on-toggle true)))
@@ -359,7 +493,10 @@
                                    (emit :on-select (nth values i))))))
       cb)
 
-    :ui/image (Image.)
+    :ui/image
+    (let [img (Image.)]
+      (st-swap! img assoc :emit emit :disp (dispatch/current-dispatcher))
+      img)
 
     :ui/tabs
     (let [tc (TabControl.)]
@@ -378,7 +515,7 @@
           layer (:overlay-layer @ops-state)]
       (.set_Visibility placeholder Visibility/Collapsed)
       (if layer
-        (.Add (.Children ^Panel layer) (make-overlay placeholder emit))
+        (.Add (.Children ^Panel layer) (make-overlay ops-state placeholder emit))
         (println "cloview: :ui/modal without an overlay layer (mount through cloview.wpf.app)"))
       placeholder)
 
@@ -396,14 +533,14 @@
 ;; ---------------------------------------------------------------------------
 ;; Prop patching
 
-(def ^:private text-bearing #{:ui/text :ui/button :ui/text-input :ui/checkbox :ui/switch
-                              :ui/toggle :ui/select :ui/tab})
+(def ^:private text-bearing #{:ui/text :ui/button :ui/text-input :ui/text-area :ui/checkbox
+                              :ui/switch :ui/toggle :ui/select :ui/tab})
 
 (defn- patch! [ops-state el tag changed]
   (when (contains? changed :test-id) (wpf/set-test-id! el (:test-id changed)))
   (when (contains? changed :disabled?) (wpf/set-dp! el "IsEnabled" (when (:disabled? changed) false)))
   (when (contains? changed :style)
-    (when-not (contains? #{:ui/modal :ui/native} tag)
+    (when-not (contains? #{:ui/modal :ui/native :ui/button :ui/divider} tag)
       (wpf/apply-style! el (:style changed) (contains? text-bearing tag))))
   (case tag
     (:ui/column :ui/row)
@@ -444,7 +581,26 @@
         (.set_TextWrapping tb (if (:wrap? changed) TextWrapping/Wrap TextWrapping/NoWrap))))
 
     :ui/button
-    (when (contains? changed :label) (.set_Content ^Button el (str (:label changed))))
+    (do (when (contains? changed :label) (.set_Content ^Button el (str (:label changed))))
+        (when (or (contains? changed :variant)
+                  (contains? changed :design)
+                  (contains? changed :style))
+          (st-swap! el (fn [s]
+                         (cond-> s
+                           (contains? changed :variant) (assoc :variant (:variant changed))
+                           (contains? changed :design) (assoc :button-design (:design changed))
+                           (contains? changed :style) (assoc :raw-style (:style changed)))))
+          (apply-button-style! ops-state el)))
+
+    :ui/divider
+    (when (or (contains? changed :orientation) (contains? changed :style))
+      (st-swap! el (fn [s]
+                     (cond-> s
+                       (contains? changed :orientation)
+                       (assoc :orientation (if (= :vertical (:orientation changed)) :vertical :horizontal))
+                       (contains? changed :style)
+                       (assoc :raw-style (:style changed)))))
+      (apply-divider-style! el))
 
     :ui/text-input
     (when (contains? changed :value)
@@ -456,6 +612,53 @@
               (let [caret (.CaretIndex tb)]
                 (.set_Text tb v)
                 (.set_CaretIndex tb (int (r/preserve-caret caret v)))))))))
+
+    :ui/text-area
+    (let [^TextBox tb el]
+      (when (contains? changed :rows)
+        (.set_MinLines tb (int (max 1 (long (or (:rows changed) 4))))))
+      (when (contains? changed :wrap?)
+        (let [w? (if (nil? (:wrap? changed)) true (boolean (:wrap? changed)))]
+          (.set_TextWrapping tb (if w? TextWrapping/Wrap TextWrapping/NoWrap))
+          (.set_HorizontalScrollBarVisibility tb
+            (if w? ScrollBarVisibility/Disabled ScrollBarVisibility/Auto))))
+      (when (contains? changed :read-only?)
+        (.set_IsReadOnly tb (boolean (:read-only? changed))))
+      (when (contains? changed :value)
+        (let [v (str (or (:value changed) ""))]
+          (when-not (= v (.Text tb))
+            (let [caret (.CaretIndex tb)]
+              (.set_Text tb v)
+              (.set_CaretIndex tb (int (r/preserve-caret caret v))))))))
+
+    :ui/progress
+    (let [^ProgressBar pb el]
+      (when (contains? changed :indeterminate?)
+        (.set_IsIndeterminate pb (boolean (:indeterminate? changed))))
+      (when (contains? changed :value)
+        (let [v (double (or (:value changed) 0.0))]
+          (.set_Value pb (max 0.0 (min 1.0 v))))))
+
+    :ui/slider
+    (let [^Slider sl el]
+      (when (contains? changed :min)
+        (.set_Minimum sl (double (if (some? (:min changed)) (:min changed) 0.0))))
+      (when (contains? changed :max)
+        (.set_Maximum sl (double (if (some? (:max changed)) (:max changed) 100.0))))
+      (when (contains? changed :step)
+        (let [step (:step changed)]
+          (if (and (number? step) (pos? (double step)))
+            (doto sl
+              (.set_TickFrequency (double step))
+              (.set_SmallChange (double step))
+              (.set_IsSnapToTickEnabled true))
+            (doto sl
+              (.set_TickFrequency 1.0)
+              (.set_IsSnapToTickEnabled false)))))
+      (when (contains? changed :value)
+        (let [v (double (or (:value changed) 0.0))]
+          (when-not (== v (.Value sl))
+            (.set_Value sl v)))))
 
     (:ui/checkbox :ui/switch :ui/toggle)
     (let [^ToggleButton tb el]
@@ -575,7 +778,13 @@
 
     :ui/image
     (do (gif/stop! (:gif (st el)))
-        (st-swap! el dissoc :gif))
+        (st-swap! el (fn [s] (-> s (dissoc :gif) (update :load-token (fnil inc 0))))))
+
+    :ui/slider
+    (let [{:keys [value-dpd value-handler]} (st el)]
+      (when (and value-dpd value-handler)
+        (.RemoveValueChanged ^DependencyPropertyDescriptor value-dpd el value-handler))
+      (st-swap! el dissoc :value-dpd :value-handler))
 
     nil))
 
@@ -584,9 +793,14 @@
 
 (defn wpf-host-ops
   "HostOps for WPF. `overlay-layer` is the Panel (a Grid spanning the window) that hosts
-  :ui/modal overlays; cloview.wpf.app creates it."
-  [{:keys [overlay-layer]}]
-  (let [ops-state (atom {:overlay-layer overlay-layer :natives {}})]
+  :ui/modal overlays; cloview.wpf.app creates it. `:design` (`:fluent` default, `:gnome`,
+  `:modern`) and `:theme` (`:light` default, `:dark`) configure preset styling."
+  [{:keys [overlay-layer design theme]
+    :or {design :fluent theme :light}}]
+  (let [ops-state (atom {:overlay-layer overlay-layer
+                         :design design
+                         :theme theme
+                         :natives {}})]
     (reify r/HostOps
       (create-element [_ node emit] (create ops-state (:tag node) node emit))
       (patch-props! [_ el tag changed _prev] (patch! ops-state el tag changed))

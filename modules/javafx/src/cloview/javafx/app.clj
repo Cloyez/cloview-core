@@ -19,7 +19,8 @@
             [cloview.fx.storage :as storage]
             [cloview.fx.timer :as timer]
             [cloview.javafx.cljfx :as cv]
-            [cloview.javafx.lifecycles :as lc])
+            [cloview.javafx.lifecycles :as lc]
+            [cloview.javafx.theme :as jfx-theme])
   (:import [javafx.application Platform]
            [javafx.event Event]
            [javafx.scene.control TextInputControl]
@@ -77,34 +78,75 @@
   (st/reg-fx :file/pick pick-files!)
   :installed)
 
+(defn- attach-modal-stylesheets [desc sheets]
+  (if (and (seq sheets) (map? desc))
+    (cond
+      (and (= :scene (:fx/type desc)) (not (contains? desc :stylesheets)))
+      (assoc desc :stylesheets sheets)
+
+      (:refs desc)
+      (update desc :refs (fn [refs]
+                           (into {} (map (fn [[k v]] [k (attach-modal-stylesheets v sheets)])) refs)))
+
+      (:scene desc)
+      (update desc :scene #(attach-modal-stylesheets % sheets))
+
+      (:children desc)
+      (update desc :children (fn [cs] (mapv #(attach-modal-stylesheets % sheets) cs)))
+
+      (:items desc)
+      (update desc :items (fn [cs] (mapv #(attach-modal-stylesheets % sheets) cs)))
+
+      (:content desc)
+      (update desc :content #(attach-modal-stylesheets % sheets))
+
+      (:tabs desc)
+      (update desc :tabs (fn [ts] (mapv #(attach-modal-stylesheets % sheets) ts)))
+
+      :else desc)
+    desc))
+
 (defn stage-desc
-  "Wrap a root description into a stage."
+  "Wrap a root description into a stage. Uses JavaFX's native `Modena` stylesheet by
+  default; pass `:design :fluent | :gnome | :modern` (with optional `:theme :light | :dark`),
+  `:fluent? true`, or custom `:stylesheets` URIs to opt into a design system or custom CSS."
   [{:keys [title width height showing on-close x y]
-    :or {title "cloview" width 480 height 360 showing true}}
+    :or {title "cloview" width 480 height 360 showing true}
+    :as opts}
    root-desc]
-  (cond-> {:fx/type :stage
-           :showing showing
-           :title title
-           :width (double width)
-           :height (double height)
-           :scene {:fx/type :scene
-                   :root (or root-desc {:fx/type :region})}}
-    on-close (assoc :on-close-request (fn [_] (on-close)))
-    x (assoc :x (double x))
-    y (assoc :y (double y))))
+  (let [sheets (jfx-theme/stylesheets opts)
+        styled-root (if (seq sheets)
+                      (attach-modal-stylesheets (or root-desc {:fx/type :region}) sheets)
+                      (or root-desc {:fx/type :region}))
+        scene (cond-> {:fx/type :scene
+                       :root styled-root}
+                (seq sheets) (assoc :stylesheets sheets))]
+    (cond-> {:fx/type :stage
+             :showing showing
+             :title title
+             :width (double width)
+             :height (double height)
+             :scene scene}
+      on-close (assoc :on-close-request (fn [_] (on-close)))
+      x (assoc :x (double x))
+      y (assoc :y (double y)))))
 
 (defn create-renderer
   "cljfx renderer for `view` (db -> hiccup). `wrap-desc` (optional) post-processes the
   stage description (smoke tests use it to observe instances)."
   [{:keys [store view wrap-desc error-handler] :as opts}]
-  (fx/create-renderer
-   :middleware (fx/wrap-map-desc
-                (fn [db]
-                  (let [desc (stage-desc opts (cv/translate (view db)))]
-                    (if wrap-desc (wrap-desc desc) desc))))
-   :opts {:fx.opt/map-event-handler (map-event-handler #(st/dispatch! store %))
-          :fx.opt/type->lifecycle lc/type->lifecycle}
-   :error-handler (or error-handler (fn [^Throwable e] (.printStackTrace e)))))
+  (let [design-spec {:design (or (jfx-theme/resolve-design opts) :fluent)
+                     :mode (jfx-theme/normalize-mode (:theme opts :light))}]
+    (fx/create-renderer
+     :middleware (fx/wrap-map-desc
+                  (fn [db]
+                    (let [root-desc (binding [cv/*design-spec* design-spec]
+                                      (cv/translate (view db)))
+                          desc (stage-desc opts root-desc)]
+                      (if wrap-desc (wrap-desc desc) desc))))
+     :opts {:fx.opt/map-event-handler (map-event-handler #(st/dispatch! store %))
+            :fx.opt/type->lifecycle lc/type->lifecycle}
+     :error-handler (or error-handler (fn [^Throwable e] (.printStackTrace e))))))
 
 (defn start!
   "Mount `view` for `store` in a JavaFX stage. Options: :store :view :title :width

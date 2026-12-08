@@ -327,7 +327,7 @@
                  (when-some [{:keys [prop event]} (t/controlled tag)]
                    (when (contains? changed prop)
                      (let [v (get changed prop)]
-                       (when (= tag :ui/text-input)
+                       (when (contains? #{:ui/text-input :ui/text-area} tag)
                          (swap! elements update id
                                 (fn [e] (assoc e :text v :caret (preserve-caret (:caret e) v)))))
                        (when echo-controlled?
