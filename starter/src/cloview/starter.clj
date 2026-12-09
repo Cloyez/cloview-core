@@ -52,6 +52,14 @@
                  :git/tag "1.10.363"
                  :git/sha "6bee510722fbb12d4f7ac447d413a77894bd7e33"}})
 
+(def cljfx-liberica-full
+  '{cljfx/cljfx {:mvn/version "1.10.363"
+                 :exclusions [org.openjfx/javafx-base
+                              org.openjfx/javafx-controls
+                              org.openjfx/javafx-graphics
+                              org.openjfx/javafx-media
+                              org.openjfx/javafx-web]}})
+
 ;; ---------------------------------------------------------------------------
 ;; paths
 
@@ -246,6 +254,7 @@
 
 (defn javafx-deps [{:keys [name title logic] :as cfg}]
   (edn-block (cond-> [(str title " on JavaFX: bb run:javafx (bb dev when javafx is the primary target).")
+                      "On BellSoft Liberica Full JDK, add :liberica-full (-M:run:liberica-full) to use bundled LTS OpenJFX without Maven EA jars."
                       "If Clojars cannot serve cljfx, add the :cljfx-git alias (same release from GitHub)."]
                (= logic :backend)
                (conj ":run passes -Dcloview.app.dir=.. (bb runs it from javafx/): the folder that holds backend/."))
@@ -257,6 +266,7 @@
               :aliases {:run {:jvm-opts (cond-> ["-Djavafx.animation.pulse=120"]
                                           (= logic :backend) (conj "-Dcloview.app.dir=.."))
                               :main-opts ["-m" (str name ".javafx.main")]}
+                        :liberica-full {:override-deps cljfx-liberica-full}
                         :cljfx-git {:override-deps cljfx-git}})))
 
 (defn wpf-deps-clr [{:keys [title] :as cfg}]

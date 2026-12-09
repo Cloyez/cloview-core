@@ -8,6 +8,7 @@
 ;;   clj -M:run-javafx                 ; Greeter window (JavaFX)
 ;;   clj -M:init ../my-app             ; new app (same as bb init; see README "Start a project")
 ;;   clj -M:license keygen --kid 2026-1 ; seller's licence key tool (docs/LICENSING.md)
+;;   add :liberica-full (e.g. -M:run-javafx:liberica-full) on BellSoft Liberica Full / Zulu FX to exclude Maven OpenJFX EA jars
 ;;   add :cljfx-git (e.g. -M:smoke-javafx:cljfx-git) if Clojars cannot serve cljfx 1.10.363
 ;;
 ;; The unit-test alias puts module sources on the path directly (no cljfx/JavaFX): the
@@ -47,6 +48,14 @@
   ;; seller's side of modules/licensing: keygen / issue / inspect / device-code
   :license {:extra-paths ["modules/core/src" "modules/fx/src" "modules/licensing/src" "modules/licensing/tool"]
             :main-opts ["-m" "cloview.licensing.issue"]}
+
+  :liberica-full {:override-deps
+                  {cljfx/cljfx {:mvn/version "1.10.363"
+                                :exclusions [org.openjfx/javafx-base
+                                             org.openjfx/javafx-controls
+                                             org.openjfx/javafx-graphics
+                                             org.openjfx/javafx-media
+                                             org.openjfx/javafx-web]}}}
 
   :cljfx-git {:override-deps
               {cljfx/cljfx {:git/url "https://github.com/cljfx/cljfx"

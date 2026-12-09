@@ -116,7 +116,14 @@
                    (set (filter #(str/starts-with? % (str (name target) "/")) (keys fs))))
                 "only the primary target's folder")
             (case target
-              :javafx (is (contains? fs "javafx/src/notes_app/javafx/main.clj"))
+              :javafx (let [jfx-edn (edn/read-string (get fs "javafx/deps.edn"))]
+                        (is (contains? fs "javafx/src/notes_app/javafx/main.clj"))
+                        (is (= ['org.openjfx/javafx-base
+                                'org.openjfx/javafx-controls
+                                'org.openjfx/javafx-graphics
+                                'org.openjfx/javafx-media
+                                'org.openjfx/javafx-web]
+                               (get-in jfx-edn [:aliases :liberica-full :override-deps 'cljfx/cljfx :exclusions]))))
               :wpf (do (is (contains? fs "wpf/host/NotesApp.csproj"))
                        (is (str/includes? (get fs "wpf/host/NotesApp.csproj") "<AssemblyName>NotesApp</AssemblyName>"))
                        (is (str/includes? (get fs "wpf/host/Program.cs") "\"notes-app.wpf.main\""))

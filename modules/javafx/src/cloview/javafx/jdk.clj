@@ -205,6 +205,31 @@
         {:action :forbid :policy p :jdk jdk-info :message (audit-message p jdk-info)}
         {:action :allow :policy p :jdk jdk-info :message nil}))))
 
+(def openjfx-maven-exclusions
+  "Maven coordinates pulled transitively by `cljfx` that can be excluded when running on
+  a JDK with built-in OpenJFX modules (such as BellSoft Liberica Full or Azul Zulu FX)."
+  '[org.openjfx/javafx-base
+    org.openjfx/javafx-controls
+    org.openjfx/javafx-graphics
+    org.openjfx/javafx-media
+    org.openjfx/javafx-web])
+
+(defn assert-bundled-javafx!
+  "Verify that `jdk-info` (defaults to `(runtime-info)`) carries built-in OpenJFX modules
+  in `ModuleLayer/boot` (`javafx.controls`, `javafx.graphics`, `javafx.web`). Useful when
+  running under the `:liberica-full` alias that excludes Maven `org.openjfx` EA jars."
+  ([] (assert-bundled-javafx! (runtime-info)))
+  ([{:keys [javafx-in-jdk? vendor runtime-name version boot-modules] :as jdk-info}]
+   (if javafx-in-jdk?
+     jdk-info
+     (throw (ex-info (str "[cloview.javafx] Built-in OpenJFX modules were not found in the active JDK ("
+                          runtime-name ", vendor=\"" vendor "\", version=\"" version "\"). "
+                          "Either run with BellSoft Liberica Full JDK (21+ LTS recommended) "
+                          "or omit the :liberica-full alias so Maven OpenJFX jars are included.")
+                     {:type :cloview.javafx/missing-bundled-javafx
+                      :boot-modules boot-modules
+                      :jdk jdk-info})))))
+
 (defn enforce-policy!
   "Enforce `:oracle-jdk` policy for `opts` (optional `:jdk-info` overrides `runtime-info`
   for deterministic tests). Prints to `*err*` on `:warn` and throws `ex-info` on `:forbid`."

@@ -51,9 +51,16 @@
 ;; ---------------------------------------------------------------------------
 ;; JavaFX
 
+(defn- truthy-env? [v]
+  (contains? #{"1" "true" "yes" "on"} (some-> v str/trim str/lower-case)))
+
 (defn run-javafx! [args]
   (require-target! :javafx)
-  (apply clojure {:dir "javafx"} "-M:run" args))
+  (let [liberica? (or (some #{"--liberica-full"} args)
+                      (truthy-env? (System/getenv "CLOVIEW_JAVAFX_LIBERICA_FULL")))
+        clean-args (remove #{"--liberica-full"} args)
+        alias-flag (if liberica? "-M:run:liberica-full" "-M:run")]
+    (apply clojure {:dir "javafx"} alias-flag clean-args)))
 
 ;; ---------------------------------------------------------------------------
 ;; WPF: stage the sources, build the host, run it

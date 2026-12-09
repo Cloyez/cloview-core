@@ -136,6 +136,17 @@
       (is (thrown? clojure.lang.ExceptionInfo
                    (jdk/enforce-policy! {:oracle-jdk :forbid :jdk-info comm}))))))
 
+(deftest bundled-javafx-assertion
+  (let [liberica (jdk/classify-jdk liberica-full-sample)
+        temurin (jdk/classify-jdk temurin-sample)]
+    (is (= liberica (jdk/assert-bundled-javafx! liberica)))
+    (is (= 5 (count jdk/openjfx-maven-exclusions)))
+    (try
+      (jdk/assert-bundled-javafx! temurin)
+      (is false "expected missing bundled JavaFX to throw")
+      (catch clojure.lang.ExceptionInfo ex
+        (is (= :cloview.javafx/missing-bundled-javafx (:type (ex-data ex))))))))
+
 (deftest live-runtime-inspection
   (let [live (jdk/runtime-info)]
     (is (string? (:vendor live)))
