@@ -4,7 +4,7 @@
             [cloview.javafx.app :as app]
             [cloview-app.core :as core]))
 
-(defn -main [& _args]
+(defn -main [& args]
   (core/register!)
   (app/start! {:store core/store
                :view core/root
@@ -12,5 +12,6 @@
                :width 480
                :height 420
                :app-id "cloview-app"          ; storage file name
+               :args args                     ; supports optional --forbid-oracle-jdk / --warn-oracle-jdk
                :exit-on-close? true})
   (st/dispatch! core/store [:notes/load]))

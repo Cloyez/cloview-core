@@ -21,6 +21,7 @@
             [cloview.fx.storage :as storage]
             [cloview.fx.timer :as timer]
             [cloview.javafx.cljfx :as cv]
+            [cloview.javafx.jdk :as jdk]
             [cloview.javafx.lifecycles :as lc]
             [cloview.javafx.theme :as jfx-theme])
   (:import [javafx.application Platform]
@@ -185,6 +186,7 @@
   into at most one queued FX turn. `wrap-desc` (optional) post-processes the stage
   description (smoke tests use it to observe instances)."
   [{:keys [store view wrap-desc error-handler] :as opts}]
+  (when-not (::jdk-checked? opts) (jdk/enforce-policy! opts))
   (let [fx-opts (defaults/fill-opts
                  {:fx.opt/map-event-handler (map-event-handler #(st/dispatch! store %))
                   :fx.opt/type->lifecycle lc/type->lifecycle})
@@ -312,17 +314,18 @@
 
 (defn start!
   "Mount `view` for `store` in a JavaFX stage. Options: :store :view :title :width
-  :height :app-id :exit-on-close? :install-effects? (default true). Returns
-  {:renderer r :store s :stop! (fn []) :mounted p}; deref (:mounted result) to wait for
-  the first render."
+  :height :app-id :exit-on-close? :install-effects? (default true) :oracle-jdk (:ignore
+  default, or :warn | :forbid-commercial | :forbid). Returns {:renderer r :store s :stop!
+  (fn []) :mounted p}; deref (:mounted result) to wait for the first render."
   [{:keys [store exit-on-close? install-effects? app-id]
     :or {install-effects? true}
     :as opts}]
+  (jdk/enforce-policy! opts)
   (when install-effects? (install-effects! {:app-id (or app-id "cloview")}))
   (st/set-executor! store fx-executor)
   (let [stop! (atom nil)
         renderer (create-renderer
-                  (cond-> opts
+                  (cond-> (assoc opts ::jdk-checked? true)
                     exit-on-close? (assoc :on-close (fn [] (@stop!) (Platform/exit) (shutdown-agents)))))
         app-db (st/app-db store)
         watch-key [::mount renderer]

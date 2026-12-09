@@ -33,7 +33,8 @@
    ;; JVM only: the seller's key tool (modules/licensing/tool), the project initializer, cljfx and static_check
    :licensing-tool '[cloview.licensing.issue-test]
    :starter '[cloview.starter-test]
-   :javafx '[cloview.javafx.cljfx-test]
+   :javafx '[cloview.javafx.cljfx-test
+             cloview.javafx.jdk-test]
    :verify '[cloview.verify.static-check-test]})
 
 (def portable-suites

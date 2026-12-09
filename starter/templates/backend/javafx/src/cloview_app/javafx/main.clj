@@ -21,7 +21,7 @@
               :else cwd)]
     (.getCanonicalPath (java.io.File. (str dir)))))
 
-(defn -main [& _args]
+(defn -main [& args]
   (core/register!)
   (let [app-dir (app-dir (System/getProperty "cloview.app.dir") (System/getProperty "user.dir"))]
     (app/start! {:store core/store
@@ -30,6 +30,7 @@
                  :width 480
                  :height 300
                  :app-id "cloview-app"
+                 :args args                   ; supports optional --forbid-oracle-jdk / --warn-oracle-jdk
                  :exit-on-close? true})
     (bridge/install! {:manifests [(manifest/parse (slurp (str app-dir "/backend/backend-manifest.json") :encoding "UTF-8"))]
                       :vars {:appDir app-dir
