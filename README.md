@@ -2,7 +2,7 @@
 
 **Write the app once, in Clojure, as data. Run it as a real native desktop app.**
 
-**English** | [简体中文](README.zh-Hans.md) | [繁體中文](README.zh-Hant.md)
+**English** | [繁體中文](README.zh-Hant.md) | [简体中文](README.zh-Hans.md)
 
 cloview is a declarative UI and application layer written in `.cljc`, rendered natively on
 desktop without bundling a browser for ordinary controls. This repository, **cloview-core**,
