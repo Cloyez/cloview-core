@@ -266,6 +266,11 @@
               :aliases {:run {:jvm-opts (cond-> ["-Djavafx.animation.pulse=120"]
                                           (= logic :backend) (conj "-Dcloview.app.dir=.."))
                               :main-opts ["-m" (str name ".javafx.main")]}
+                        :package {:main-opts ["-m" "cloview.javafx.package"
+                                              "--name" (pascal name)
+                                              "--main-ns" (str name ".javafx.main")
+                                              "--app-dir" ".."
+                                              "--dest" "../target/dist"]}
                         :liberica-full {:override-deps cljfx-liberica-full}
                         :cljfx-git {:override-deps cljfx-git}})))
 
@@ -379,7 +384,9 @@
        "  targets {:doc \"Show the primary and the enabled targets\" :task (t/targets!)}\n"
        "  target:add {:doc \"Add a release target: bb target:add javafx|wpf|flutter\"\n"
        "              :task (t/target-add! *command-line-args*)}\n\n"
-       "  run:javafx {:doc \"Run on JavaFX\" :task (t/run-javafx! *command-line-args*)}\n\n"
+       "  run:javafx {:doc \"Run on JavaFX\" :task (t/run-javafx! *command-line-args*)}\n"
+       "  package:javafx {:doc \"Bundle a self-contained JavaFX private-runtime image via JDK 17+ jpackage (target/dist)\"\n"
+       "                  :task (t/package-javafx! *command-line-args*)}\n\n"
        "  wpf:sync {:doc \"Stage the sources for the WPF host (target/clr-src)\" :task (t/wpf-sync!)}\n"
        "  wpf:build {:doc \"Stage and build the WPF host (target/clr-host)\" :task (t/wpf-build!)}\n"
        "  run:wpf {:doc \"Run on WPF; args go to the host (e.g. --repl 5555)\"\n"
@@ -395,7 +402,7 @@
        "                :task (t/test-flutter!)}\n\n"
        (when (= logic :backend)
          "  backend:build {:doc \"Build the backend when its language needs it (C#)\" :task (t/backend-build!)}\n\n")
-       "  clean {:doc \"Remove target/\" :task (babashka.fs/delete-tree \"target\")}}}\n"))
+       "  clean {:doc \"Remove target/\" :task (babashka.fs/delete-tree \"target\" {:force true})}}}\n"))
 
 (def gitignore
   (str "target/\n.cpcache/\n.clj-kondo/.cache/\n.lsp/.cache/\n.nrepl-port\n"

@@ -27,6 +27,10 @@
   {:doc "Greeter on JavaFX (interactive)"
    :task (clojure "-M:run-javafx")}
 
+  package:javafx
+  {:doc "Bundle Greeter on JavaFX into a self-contained private-runtime image via JDK 17+ jpackage (target/dist/Greeter)"
+   :task (apply clojure "-M:package-javafx" *command-line-args*)}
+
   wpf:sync
   {:doc "Stage .clj/.cljc/.cljr sources into target/clr-src (CLOJURE_LOAD_PATH of CloViewHost)"
    :task (t/wpf-sync!)}
@@ -82,7 +86,7 @@
 
   clean
   {:doc "Remove target/ and verify/out/"
-   :task (do (babashka.fs/delete-tree "target")
-             (babashka.fs/delete-tree "verify/out")
+   :task (do (babashka.fs/delete-tree "target" {:force true})
+             (babashka.fs/delete-tree "verify/out" {:force true})
              (babashka.fs/create-dirs "verify/out")
              (spit "verify/out/.gitkeep" ""))}}}

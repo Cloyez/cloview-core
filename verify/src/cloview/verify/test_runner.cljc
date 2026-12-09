@@ -34,7 +34,8 @@
    :licensing-tool '[cloview.licensing.issue-test]
    :starter '[cloview.starter-test]
    :javafx '[cloview.javafx.cljfx-test
-             cloview.javafx.jdk-test]
+             cloview.javafx.jdk-test
+             cloview.javafx.package-test]
    :verify '[cloview.verify.static-check-test]})
 
 (def portable-suites

@@ -126,7 +126,9 @@ Choosing a non-Chromium host accepts bounded UI chrome compared to full Web CSS 
    Posture:** pair JavaFX with **BellSoft Liberica Full JDK (21+ LTS recommended)** — an
    open-source `GPLv2+CE` OpenJDK distribution that bundles matching LTS OpenJFX
    (`javafx.controls`, `javafx.web`, `jdk.jsobject`) out of the box — and ship a self-contained
-   `jpackage` runtime image so zero system-wide JVM installation or Oracle commercial Java license
+   `jpackage` runtime image (`bb package:javafx`, paired with the `:liberica-full` zero-EA OpenJFX
+   alias and optional `:oracle-jdk` `:ignore` / `:warn` / `:forbid-commercial` / `:forbid` runtime
+   guard) so zero system-wide JVM installation or Oracle commercial Java license
    exposure ever touches user machines.
 3. **The Vibe-Coding & Turnkey Polyglot Multiplier (Shared by Both):** both hosts share runnable
    production-grade reference apps (`Fitness`, `Quant`, `Analytics`, `Fund`), maintained composite

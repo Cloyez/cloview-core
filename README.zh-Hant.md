@@ -76,7 +76,7 @@ Electron、WPF 與 JavaFX 並非「優劣之分」，它們本質上是在用不
 > [!TIP]
 > **取捨結論 2 — `JavaFX` 與 `WPF` 最終點揀？（切忌前期過度糾結）**
 >
-> - **強烈追求跨平台交付（`Windows + Linux + macOS`）** -> 選擇 **`Clojure/JVM · JavaFX`**（推薦搭配 **BellSoft Liberica Full JDK 21+ LTS** 並以 `jpackage` 自包含方式封裝）。
+> - **強烈追求跨平台交付（`Windows + Linux + macOS`）** -> 選擇 **`Clojure/JVM · JavaFX`**（推薦搭配 **BellSoft Liberica Full JDK 21+ LTS**，配合內置 `:liberica-full` 零 EA 依賴別名、`bb package:javafx` 自包含私有運行環境封裝，以及按需選用的 `:oracle-jdk` `:ignore` / `:warn` / `:forbid-commercial` / `:forbid` 運行期合規守衛）。
 > - **跨平台不重要、只要 Windows 高質素跑起來即可（尤其是企業內聯網、金融/交易台等禁裝獨立 JVM 的 Windows 環境）** -> 優先選擇 **`ClojureCLR · WPF`**。
 > - **不特別講究操作系統範圍與視覺細節** -> 直接選用你最熟悉的宿主生態（**Java / JVM** 或 **C# / .NET CLR**）。
 > - **最重要是不必在起步時糾結：** Cloview 應用約 85-90% 的程式碼均為純 `.cljc` 數據與純函數，先選任一宿主將業務邏輯搭出可互動 Demo 睇實機效果；後續切換或增補另一宿主（`bb target:add wpf` 或 `bb target:add javafx`）只需數分鐘，切換代價極低。

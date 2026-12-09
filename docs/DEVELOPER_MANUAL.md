@@ -508,7 +508,7 @@ Enforced automatically across every file by `clojure -M:static-check`:
 
 | Host / Tool | Requirement |
 |---|---|
-| **JVM (JavaFX)** | JDK 11+ and Clojure CLI (`1.12`). **JDK 21+ LTS recommended.** Cloview pins no JavaFX version — `modules/javafx` uses the OpenJFX artifacts pulled by `cljfx 1.10.363` for the running JDK. |
+| **JVM (JavaFX)** | JDK 11+ and Clojure CLI (`1.12`). **BellSoft Liberica Full JDK 21+ LTS recommended.** Cloview pins no JavaFX version — `modules/javafx` uses `cljfx 1.10.363` (add `:liberica-full` on Liberica Full / Zulu FX to exclude Maven `org.openjfx` EA jars), includes an optional `:oracle-jdk` runtime audit guard (`:ignore` default, or `:warn` / `:forbid-commercial` / `:forbid` via `-Dcloview.javafx.oracle-jdk=...` / `CLOVIEW_JAVAFX_ORACLE_JDK`), and ships `bb package:javafx` (`cloview.javafx.package`) wrapping JDK 17+ `jpackage` to produce self-contained private-runtime bundles requiring zero endpoint JVM installation. |
 | **WPF (ClojureCLR)** | Windows 10 / 11 with **.NET 10 SDK** (`.NET 9` or `.NET 8` fallback supported); NuGet restores `Clojure 1.12.6` and `Microsoft.Web.WebView2 1.0.2903.40` automatically. |
 | **Babashka (`bb`)** | Recommended task runner (`bb init`, `bb dev`, `bb test`, `bb test:clr`, `bb smoke:wpf`, `bb target:add`). Without `bb`, `clojure -M:init` and `clojure -M:test` work directly on the JVM. |
 | **Mode B R / Python / Scicloj** *(optional)* | **R 4.3+ / 4.6+** (`jsonlite`, `ggplot2`, `ragg`, `svglite`, `htmlwidgets`, `plotly`, `ggiraph`); **Python 3.8+** (`stdlib` only for reference backends); **Clojure CLI** for Scicloj Kindly workers. |

@@ -62,6 +62,13 @@
         alias-flag (if liberica? "-M:run:liberica-full" "-M:run")]
     (apply clojure {:dir "javafx"} alias-flag clean-args)))
 
+(defn package-javafx! [args]
+  (require-target! :javafx)
+  (when (and (= :backend (get-in (config) [:logic :mode]))
+             (= :csharp (get-in (config) [:logic :backend :lang])))
+    ((resolve 'backend-build!)))
+  (apply clojure {:dir "javafx"} "-M:package" args))
+
 ;; ---------------------------------------------------------------------------
 ;; WPF: stage the sources, build the host, run it
 

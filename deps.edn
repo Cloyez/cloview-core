@@ -6,6 +6,7 @@
 ;;   clj -M:static-check              ; read every .clj/.cljc/.cljd/.cljr + check cross-ns calls
 ;;   clj -M:smoke-javafx [out.json]    ; off-screen JavaFX smoke of the Greeter + kitchen sink
 ;;   clj -M:run-javafx                 ; Greeter window (JavaFX)
+;;   clj -M:package-javafx             ; self-contained Greeter app-image via JDK 17+ jpackage (target/dist/Greeter)
 ;;   clj -M:init ../my-app             ; new app (same as bb init; see README "Start a project")
 ;;   clj -M:license keygen --kid 2026-1 ; seller's licence key tool (docs/LICENSING.md)
 ;;   add :liberica-full (e.g. -M:run-javafx:liberica-full) on BellSoft Liberica Full / Zulu FX to exclude Maven OpenJFX EA jars
@@ -40,6 +41,13 @@
                             greeter/shared {:local/root "examples/greeter/shared"}}
                :jvm-opts ["-Djavafx.animation.pulse=120"]
                :main-opts ["-m" "greeter.javafx.main"]}
+
+  :package-javafx {:extra-paths ["examples/greeter/javafx/src"]
+                   :extra-deps {cloview/javafx {:local/root "modules/javafx"}
+                                greeter/shared {:local/root "examples/greeter/shared"}}
+                   :main-opts ["-m" "cloview.javafx.package"
+                               "--name" "Greeter"
+                               "--main-ns" "greeter.javafx.main"]}
 
   ;; the project initializer without babashka: clojure -M:init ../my-app --target javafx
   :init {:extra-paths ["starter/src"]

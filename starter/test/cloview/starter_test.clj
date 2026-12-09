@@ -118,6 +118,8 @@
             (case target
               :javafx (let [jfx-edn (edn/read-string (get fs "javafx/deps.edn"))]
                         (is (contains? fs "javafx/src/notes_app/javafx/main.clj"))
+                        (is (str/includes? (get fs "bb.edn") "package:javafx"))
+                        (is (= "-m" (first (get-in jfx-edn [:aliases :package :main-opts]))))
                         (is (= ['org.openjfx/javafx-base
                                 'org.openjfx/javafx-controls
                                 'org.openjfx/javafx-graphics
