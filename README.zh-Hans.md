@@ -2,7 +2,7 @@
 
 **用 Clojure 以纯数据编写一次应用，作为真正的原生桌面软件运行。**
 
-[English](README.md) | **简体中文** | [繁體中文](README.zh-Hant.md)
+[English](README.md) | [繁體中文](README.zh-Hant.md) | **简体中文**
 
 cloview 是一套使用 `.cljc` 编写的声明式桌面 UI 与应用架构层：常规界面直接渲染为操作系统底层工具包原生控件，无需捆绑庞大的浏览器内核。本仓库 **cloview-core** 是框架核心，包含各宿主适配器、通用设计系统、跨语言后台进程桥接（Mode B）、离线加密授权以及 `bb init` 项目脚手架。可直接运行的完整参考应用与社区作品展位于配套的 MIT 协议仓库 [cloview-examples]。
 
