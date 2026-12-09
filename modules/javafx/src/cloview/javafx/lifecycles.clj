@@ -37,7 +37,8 @@
             [cloview.core.reconcile :as reconcile]
             [cloview.javafx.plot-canvas :as plot-canvas]
             [cloview.javafx.webview :as webview])
-  (:import [javafx.application Platform]
+  (:import [java.util.concurrent ConcurrentHashMap]
+           [javafx.application Platform]
            [javafx.beans.value ChangeListener]
            [javafx.event EventHandler]
            [javafx.geometry Bounds]
@@ -480,9 +481,38 @@
    :cloview/native native
    :cloview/let-refs fx/ext-let-refs})
 
+(deftype IdenticalDescComponent [desc opts child]
+  component/Component
+  (instance [_] (component/instance child)))
+
+(defn- wrap-identical-desc
+  "Short-circuit `lifecycle/advance` in O(1) whenever `desc` and `opts` are pointer-identical
+  to the previous frame (produced by `cloview.javafx.cljfx/translate-cached` for memoized
+  subtrees)."
+  [inner]
+  (reify lifecycle/Lifecycle
+    (create [_ desc opts]
+      (->IdenticalDescComponent desc opts (lifecycle/create inner desc opts)))
+    (advance [_ comp desc opts]
+      (let [^IdenticalDescComponent c comp]
+        (if (and (identical? desc (.-desc c))
+                 (identical? opts (.-opts c)))
+          c
+          (->IdenticalDescComponent desc opts (lifecycle/advance inner (.-child c) desc opts)))))
+    (delete [_ comp opts]
+      (lifecycle/delete inner (.-child ^IdenticalDescComponent comp) opts))))
+
+(def ^:private ^ConcurrentHashMap lifecycle-cache
+  (ConcurrentHashMap.))
+
 (defn type->lifecycle
   "Value for the renderer's :fx.opt/type->lifecycle option."
   [fx-type]
-  (or (get cloview-types fx-type)
-      (fx/keyword->lifecycle fx-type)
-      (fx/fn->lifecycle fx-type)))
+  (if (keyword? fx-type)
+    (or (.get lifecycle-cache fx-type)
+        (when-some [lc (or (get cloview-types fx-type)
+                           (fx/keyword->lifecycle fx-type))]
+          (let [wrapped (wrap-identical-desc lc)
+                prev (.putIfAbsent lifecycle-cache fx-type wrapped)]
+            (or prev wrapped))))
+    (fx/fn->lifecycle fx-type)))

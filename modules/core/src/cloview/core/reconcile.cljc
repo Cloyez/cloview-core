@@ -75,6 +75,7 @@
    :ops ops
    :dispatch! (or dispatch! (fn [_] nil))
    :applying? (atom false)
+   :dirty-cells (atom #{})
    :next-id (atom 0)
    :root (atom nil)
    :passes (atom 0)})
@@ -87,18 +88,14 @@
       (let [c @cell]
         (when-not (:dead? c)
           (when (and ctl (= event-key (:event ctl)))
-            (swap! cell assoc :host-value payload))
+            (swap! cell assoc :host-value payload)
+            (when-not @(:applying? rctx)
+              (swap! (:dirty-cells rctx) conj cell)))
           (when-not @(:applying? rctx)
             (t/emit! (:dispatch! rctx)
                      (get-in c [:handlers event-key])
                      (t/payload-kind tag event-key)
                      payload)))))))
-
-(defn- slot-of [parent-tag parent-props i node]
-  {:index i
-   :grow (t/effective-grow parent-tag node)
-   :layout (select-keys (:props node) t/layout-keys)
-   :parent (select-keys parent-props parent-layout-keys)})
 
 (defn- child-identity [node i]
   (if (some? (:key node)) [::key (:key node)] [::index i]))
@@ -113,38 +110,64 @@
   (swap! (:cell inst) assoc :dead? true)
   (destroy-element! (:ops rctx) (:handle inst) (:tag inst)))
 
-(defn- reconcile-children [rctx parent-tag parent-props parent-handle old-kids new-nodes]
-  (let [ops (:ops rctx)
-        old-by-id (reduce (fn [m [i inst]]
-                            (let [id (:identity inst)]
-                              (if (contains? m id) m (assoc m id inst))))
-                          {}
-                          (map-indexed vector old-kids))
-        used (atom #{})
-        new-kids (vec (map-indexed
-                       (fn [i node]
-                         (let [id (child-identity node i)
-                               old (get old-by-id id)]
-                           (if (and old
-                                    (= (:tag old) (:tag node))
-                                    (not (contains? @used id)))
-                             (do (swap! used conj id)
-                                 (assoc (update-instance rctx old node) :identity id))
-                             (assoc (mount rctx node) :identity id))))
-                       new-nodes))
-        kept (into #{} (map :id) new-kids)
-        stale (remove #(contains? kept (:id %)) old-kids)]
-    (when (not= (mapv :id old-kids) (mapv :id new-kids))
-      (replace-children! ops parent-handle parent-tag (mapv :handle new-kids)))
-    (doseq [s stale] (unmount rctx s))
-    (vec (map-indexed
-          (fn [i [kid node]]
-            (let [slot (slot-of parent-tag parent-props i node)]
-              (if (= slot (:slot kid))
-                kid
-                (do (attach-child-slot! ops parent-handle parent-tag (:handle kid) slot)
-                    (assoc kid :slot slot)))))
-          (map vector new-kids new-nodes)))))
+(defn- reconcile-children
+  ([rctx parent-tag parent-props parent-handle old-kids new-nodes]
+   (reconcile-children rctx parent-tag parent-props parent-handle old-kids new-nodes false))
+  ([rctx parent-tag parent-props parent-handle old-kids new-nodes force-dirty?]
+   (let [ops (:ops rctx)
+         old-by-id (reduce (fn [m [_ inst]]
+                             (let [id (:identity inst)]
+                               (if (contains? m id) m (assoc m id inst))))
+                           {}
+                           (map-indexed vector old-kids))
+         used (atom #{})
+         new-kids (vec (map-indexed
+                        (fn [i node]
+                          (let [id (child-identity node i)
+                                old (get old-by-id id)]
+                            (if (and old
+                                     (= (:tag old) (:tag node))
+                                     (not (contains? @used id)))
+                              (do (swap! used conj id)
+                                  (let [upd (update-instance rctx old node force-dirty?)]
+                                    (if (and (identical? old upd) (= id (:identity upd)))
+                                      upd
+                                      (assoc upd :identity id))))
+                              (assoc (mount rctx node) :identity id))))
+                        new-nodes))
+         old-n (count old-kids)
+         new-n (count new-kids)
+         same-order? (and (= old-n new-n)
+                          (loop [i 0]
+                            (if (< i old-n)
+                              (if (= (:id (nth old-kids i)) (:id (nth new-kids i)))
+                                (recur (inc i))
+                                false)
+                              true)))]
+     (when-not same-order?
+       (let [kept (into #{} (map :id) new-kids)
+             stale (remove #(contains? kept (:id %)) old-kids)]
+         (replace-children! ops parent-handle parent-tag (mapv :handle new-kids))
+         (doseq [s stale] (unmount rctx s))))
+     (let [parent-layout (select-keys parent-props parent-layout-keys)]
+       (vec (map-indexed
+             (fn [i kid]
+               (let [old-kid (when same-order? (nth old-kids i))]
+                 (if (and (some? old-kid)
+                          (identical? old-kid kid)
+                          (= parent-layout (get-in kid [:slot :parent]))
+                          (= i (get-in kid [:slot :index])))
+                   kid
+                   (let [node (nth new-nodes i)
+                         slot {:index i
+                               :grow (t/effective-grow parent-tag node)
+                               :layout (select-keys (:props node) t/layout-keys)
+                               :parent parent-layout}]
+                     (if (= slot (:slot kid))
+                       kid
+                       (do (attach-child-slot! ops parent-handle parent-tag (:handle kid) slot)
+                           (assoc kid :slot slot)))))))
+             new-kids))))))
 
 (defn- mount [rctx node]
   (let [{:keys [tag props children]} node
@@ -161,6 +184,7 @@
       (patch-props! ops handle tag initial {}))
     (let [kids (reconcile-children rctx tag props handle [] children)]
       {:id (next-id! rctx)
+       :node node
        :tag tag
        :key (:key node)
        :props dprops
@@ -188,25 +212,33 @@
       (assoc changed cprop (get new cprop))
       changed)))
 
-(defn- update-instance [rctx inst node]
-  (let [{:keys [tag props children]} node
-        ops (:ops rctx)
-        cell (:cell inst)
-        dprops (t/diffable-props tag props)
-        changed (diff-props tag (:props inst) dprops cell)
-        cprop (:prop (t/controlled tag))]
-    ;; trampolines: new handler vectors cost no host operation
-    (swap! cell assoc :handlers (t/event-props props))
-    (when (seq changed)
-      (patch-props! ops (:handle inst) tag
-                    (if (= tag :ui/native) (assoc changed :host (:host props)) changed)
-                    (:props inst))
-      (when (and cprop (contains? changed cprop))
-        (swap! cell assoc :host-value (get changed cprop))))
-    (assoc inst
-           :key (:key node)
-           :props dprops
-           :children (reconcile-children rctx tag props (:handle inst) (:children inst) children))))
+(defn- update-instance
+  ([rctx inst node]
+   (update-instance rctx inst node false))
+  ([rctx inst node force-dirty?]
+   (if (and (not force-dirty?) (identical? (:node inst) node))
+     inst
+     (let [{:keys [tag props children]} node
+           ops (:ops rctx)
+           cell (:cell inst)
+           _ (when (pos? (count @(:dirty-cells rctx)))
+               (swap! (:dirty-cells rctx) disj cell))
+           dprops (t/diffable-props tag props)
+           changed (diff-props tag (:props inst) dprops cell)
+           cprop (:prop (t/controlled tag))]
+       ;; trampolines: new handler vectors cost no host operation
+       (swap! cell assoc :handlers (t/event-props props))
+       (when (seq changed)
+         (patch-props! ops (:handle inst) tag
+                       (if (= tag :ui/native) (assoc changed :host (:host props)) changed)
+                       (:props inst))
+         (when (and cprop (contains? changed cprop))
+           (swap! cell assoc :host-value (get changed cprop))))
+       (assoc inst
+              :node node
+              :key (:key node)
+              :props dprops
+              :children (reconcile-children rctx tag props (:handle inst) (:children inst) children force-dirty?))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Public API
@@ -218,17 +250,27 @@
   [rctx view]
   (let [node (t/normalize view)
         old @(:root rctx)
-        applying? (:applying? rctx)]
+        applying? (:applying? rctx)
+        dirty-cells (:dirty-cells rctx)]
     (reset! applying? true)
     (try
-      (let [new (cond
-                  (nil? node) (do (when old (unmount rctx old)) nil)
-                  (nil? old) (mount rctx node)
-                  (and (= (:tag old) (:tag node)) (= (:key old) (:key node)))
-                  (update-instance rctx old node)
-                  :else (let [m (mount rctx node)]
-                          (unmount rctx old)
-                          m))]
+      (let [new0 (cond
+                   (nil? node) (do (reset! dirty-cells #{}) (when old (unmount rctx old)) nil)
+                   (nil? old) (do (reset! dirty-cells #{}) (mount rctx node))
+                   (and (= (:tag old) (:tag node)) (= (:key old) (:key node)))
+                   (update-instance rctx old node false)
+                   :else (let [m (mount rctx node)]
+                           (reset! dirty-cells #{})
+                           (unmount rctx old)
+                           m))
+            ;; If a controlled widget inside a memoized identical? subtree was edited by
+            ;; the user and rejected by the handler, reconcile once without skipping so
+            ;; the host widget snaps back to the controlled prop value.
+            new (if (and (some? new0) (pos? (count @dirty-cells)))
+                  (let [res (update-instance rctx new0 node true)]
+                    (reset! dirty-cells #{})
+                    res)
+                  new0)]
         (reset! (:root rctx) new)
         (swap! (:passes rctx) inc)
         (:handle new))

@@ -37,6 +37,7 @@
   :run-javafx {:extra-paths ["examples/greeter/javafx/src"]
                :extra-deps {cloview/javafx {:local/root "modules/javafx"}
                             greeter/shared {:local/root "examples/greeter/shared"}}
+               :jvm-opts ["-Djavafx.animation.pulse=120"]
                :main-opts ["-m" "greeter.javafx.main"]}
 
   ;; the project initializer without babashka: clojure -M:init ../my-app --target javafx

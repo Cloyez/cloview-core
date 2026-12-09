@@ -254,8 +254,9 @@
               :deps (array-map 'org.clojure/clojure {:mvn/version "1.12.6"}
                                'cloview/javafx {:local/root (str (cloview-rel cfg "javafx") "/modules/javafx")}
                                (app-dep cfg "shared") {:local/root "../shared"})
-              :aliases {:run (cond-> {:main-opts ["-m" (str name ".javafx.main")]}
-                               (= logic :backend) (assoc :jvm-opts ["-Dcloview.app.dir=.."]))
+              :aliases {:run {:jvm-opts (cond-> ["-Djavafx.animation.pulse=120"]
+                                          (= logic :backend) (conj "-Dcloview.app.dir=.."))
+                              :main-opts ["-m" (str name ".javafx.main")]}
                         :cljfx-git {:override-deps cljfx-git}})))
 
 (defn wpf-deps-clr [{:keys [title] :as cfg}]

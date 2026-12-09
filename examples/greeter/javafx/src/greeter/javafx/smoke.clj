@@ -15,6 +15,7 @@
             [cloview.core.store :as st]
             [cloview.javafx.app :as app]
             [cloview.javafx.plot-canvas :as plot-canvas]
+            [cloview.javafx.theme :as jfx-theme]
             [cloview.javafx.webview :as webview]
             [cloview.verify.report :as report]
             [greeter.core :as g]
@@ -108,8 +109,9 @@
         ^TextField tf (on-fx #(lookup stage "name"))
         ^Label title (on-fx #(lookup stage "title"))]
     (report/check! rep "greeter/textfield-found" true (instance? TextField tf))
-    (report/check! rep "greeter/modena-native-default" 0
-                   (on-fx #(count (.getStylesheets (.getScene stage))))
+    (report/check! rep "greeter/modena-native-default"
+                   [(jfx-theme/modena-variant-uri)]
+                   (on-fx #(vec (.getStylesheets (.getScene stage))))
                    {:critical? false})
     (report/check! rep "greeter/title-text" "Greeter" (on-fx #(.getText title)))
     (on-fx #(.applyCss (.getRoot (.getScene stage))))

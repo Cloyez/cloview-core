@@ -3,6 +3,7 @@
   "cljfx description snapshots — pure data, no JavaFX toolkit required."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [cloview.core.memo :as memo]
             [cloview.core.tree :as t]
             [cloview.javafx.cljfx :as cv]
             [cloview.javafx.theme :as jfx-theme]))
@@ -38,6 +39,7 @@
                       :id "greet"
                       :text "Greet"
                       :on-action {::cv/event [:app/greet] ::cv/kind :none}
+                      :min-width Double/NEGATIVE_INFINITY
                       :max-width Double/MAX_VALUE}
                      {:fx/type :label
                       :fx/key :greeting
@@ -94,6 +96,8 @@
     (is (= [:toggle-button :toggle-button] [(:fx/type a) (:fx/type b)]))
     (is (= ["a" "b"] [(:fx/key a) (:fx/key b)]) "chips keep their identity in the flow")
     (is (= [true false] [(:selected a) (:selected b)]))
+    (is (= [Double/NEGATIVE_INFINITY Double/NEGATIVE_INFINITY] [(:min-width a) (:min-width b)])
+        "toggle chips default to USE_PREF_SIZE so labels never crush into ellipsis")
     (is (= "Biceps" (:text a)))
     (is (= [:t "a"] (get-in a [:on-selected-changed ::cv/event])))
     (is (= :boolean (get-in a [:on-selected-changed ::cv/kind])))
@@ -124,11 +128,18 @@
 (deftest grid-tracks-and-cells
   (let [d (cv/translate [:ui/grid {:columns [120 {:fr 1}] :gap 6}
                          [:ui/text {:grid/row 0 :grid/col 0 :text "a"}]
-                         [:ui/text-input {:grid/row 0 :grid/col 1 :grid/col-span 2 :value ""}]])]
+                         [:ui/text-input {:grid/row 0 :grid/col 1 :grid/col-span 2 :value ""}]])
+        prop-grid (cv/translate [:ui/grid {:columns [{:fr 1} {:fr 1} {:fr 2}] :gap 10}
+                                 [:ui/text {:grid/row 0 :grid/col 0 :text "k1"}]])]
     (is (= :grid-pane (:fx/type d)))
     (is (= [{:fx/type :column-constraints :pref-width 120.0 :min-width 120.0}
-            {:fx/type :column-constraints :hgrow :always}]
+            {:fx/type :column-constraints :hgrow :always :fill-width true}]
            (:column-constraints d)))
+    (is (= [{:fx/type :column-constraints :percent-width 25.0 :fill-width true}
+            {:fx/type :column-constraints :percent-width 25.0 :fill-width true}
+            {:fx/type :column-constraints :percent-width 50.0 :fill-width true}]
+           (:column-constraints prop-grid))
+        "pure {:fr N} columns emit proportional :percent-width matching WPF Star tracks")
     (is (= [0 1 2] ((juxt :grid-pane/row :grid-pane/column :grid-pane/column-span) (second (:children d)))))))
 
 (deftest box-style-css
@@ -270,19 +281,20 @@
           "absent webview event handlers emit no listener keys")))
   (testing "button :variant across designs and explicit :style override"
     (let [p (cv/translate [:ui/button {:label "Save" :variant :primary}])
-          g (binding [cv/*design-spec* {:design :gnome :mode :light}]
-              (cv/translate [:ui/button {:label "Open" :variant :primary}]))
+          cross (cv/translate [:ui/button {:label "Open" :variant :primary :design :gnome}])
           m (binding [cv/*design-spec* {:design :modern :mode :light}]
               (cv/translate [:ui/button {:label "Commit" :variant :primary}]))
-          d (cv/translate [:ui/button {:label "Delete" :variant :danger :style {:radius 12}}])]
+          d (cv/translate [:ui/button {:label "Delete" :variant :danger :style {:radius 12}}])
+          w (cv/translate [:ui/button {:label "Fixed" :style {:min-width 96}}])]
       (is (= ["button" "cloview-btn-primary"] (:style-class p)))
-      (is (str/includes? (:style p) "-fx-background-color: #0f6cbd;"))
-      (is (str/includes? (:style p) "-fx-text-fill: #ffffff;"))
-      (is (str/includes? (:style g) "-fx-background-color: #3584e4;") "GNOME Adwaita primary accent")
-      (is (str/includes? (:style m) "-fx-background-color: #1f883d;") "Modern GitHub Primer green primary")
+      (is (nil? (:style p)) "same-design variant uses pure Scene CSS so :hover/:pressed work in 0ms")
+      (is (= Double/NEGATIVE_INFINITY (:min-width p)) "buttons default to USE_PREF_SIZE to prevent ellipsis")
+      (is (= 96.0 (:min-width w)) "explicit :min-width overrides default USE_PREF_SIZE")
+      (is (str/includes? (:style cross) "-fx-background-color: #3584e4;") "cross-design override emits inline Adwaita tokens")
+      (is (nil? (:style m)) "Modern primary uses Scene CSS when *design-spec* matches")
       (is (= ["button" "cloview-btn-danger"] (:style-class d)))
-      (is (str/includes? (:style d) "-fx-background-color: #c42b1c;"))
-      (is (str/includes? (:style d) "-fx-background-radius: 12px;"))))
+      (is (= "-fx-background-radius: 12px; -fx-border-radius: 12px;" (:style d))
+          "radius-only override emits radius CSS without clobbering hover background")))
   (testing ":shadow and :cursor style translation"
     (let [b (cv/translate [:ui/box {:style {:background "#fff" :shadow :md :cursor :hand}}
                            [:ui/text "card"]])]
@@ -290,6 +302,9 @@
       (is (str/includes? (:style b) "-fx-effect: dropshadow(gaussian,"))))
   (testing "JavaFX Modena default, opt-in universal design systems and custom :stylesheets"
     (is (= [] (jfx-theme/stylesheets {})) "JavaFX defaults to native Modena (no custom stylesheet)")
+    (is (= [(jfx-theme/modena-variant-uri)] (jfx-theme/effective-stylesheets {}))
+        "runtime Modena scene attaches lightweight button-variant classes")
+    (is (= [(jfx-theme/stylesheet-uri :fluent :light)] (jfx-theme/effective-stylesheets {:design :fluent})))
     (is (nil? (jfx-theme/resolve-design {})))
     (is (= [(jfx-theme/stylesheet-uri :fluent :light)]
            (jfx-theme/stylesheets {:design :fluent})))
@@ -347,3 +362,18 @@
 (deftest unknown-tags-fail-loudly
   (is (thrown-with-msg? Exception #"No cljfx adapter for :app/unknown"
                         (cv/translate [:app/unknown {}]))))
+
+(deftest translate-cached-reuses-identical-subtrees-and-invalidates-on-theme-change
+  (let [tcache (cv/make-translation-cache)
+        left* (memo/memo-view (fn [label] [:ui/column {:key :left} [:ui/text {:text label}]]))
+        right* (memo/memo-view (fn [n] [:ui/column {:key :right} [:ui/text {:text (str n)}]]))
+        view (fn [label n] [:ui/row (left* label) (right* n)])
+        d1 (cv/translate-cached tcache (view "Desk" 1))
+        d2 (cv/translate-cached tcache (view "Desk" 2))]
+    (is (identical? (first (:children d1)) (first (:children d2)))
+        "unchanged memo-view subtree yields pointer-identical cljfx description map")
+    (is (not (identical? (second (:children d1)) (second (:children d2)))))
+    (let [d3 (binding [cv/*design-spec* {:design :fluent :mode :dark}]
+               (cv/translate-cached tcache (view "Desk" 2)))]
+      (is (not (identical? (first (:children d2)) (first (:children d3))))
+          "changing *design-spec* invalidates cached descriptions"))))

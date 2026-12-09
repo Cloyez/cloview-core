@@ -162,3 +162,49 @@
   (is (st/registered? :event :t/set-name))
   (is (contains? (st/handler-ids :fx) :t/record))
   (is (not (st/registered? :event :t/never))))
+
+(st/reg-event-fx :t/coalesce-root
+                 (fn [{:keys [db]} _]
+                   {:db (assoc db :step 0 :seen [(:step db)])
+                    :dispatch-n [[:t/coalesce-sub 1]
+                                 [:t/coalesce-sub 2]
+                                 [:t/coalesce-sub 3]]}))
+(st/reg-event-db :t/coalesce-sub
+                 (fn [db [_ n]]
+                   (-> db
+                       (assoc :step n)
+                       (update :seen conj (:step db)))))
+(st/reg-event-fx :t/partial-then-boom
+                 (fn [{:keys [db]} _]
+                   {:db (assoc db :partial :applied)
+                    :dispatch [:t/boom]}))
+
+(deftest synchronous-drain-coalesces-app-db-flush-to-once
+  (let [s (st/create-store {:db {:step :init}})
+        notifications (atom [])]
+    (add-watch (st/app-db s) ::coalesce
+               (fn [_ _ _ new-db]
+                 (swap! notifications conj new-db)))
+    (st/dispatch! s [:t/coalesce-root])
+    (is (= 1 (count @notifications))
+        "4 synchronous :db mutations inside one drain! notify :app-db watchers exactly once")
+    (is (= {:step 3 :seen [:init 0 1 2]} (st/db s)))
+    (is (= (st/db s) @(st/app-db s)))
+    (is (= [(st/db s)] @notifications)))
+  (testing "watcher re-entrant dispatch! drains and flushes normally"
+    (let [s (st/create-store {:db {}})
+          flushes (atom [])]
+      (add-watch (st/app-db s) ::reentrant
+                 (fn [_ _ _ new-db]
+                   (swap! flushes conj new-db)
+                   (when (and (= "Ada" (:name new-db)) (nil? (:greeting new-db)))
+                     (st/dispatch! s [:t/greet]))))
+      (st/dispatch! s [:t/set-name "Ada"])
+      (is (= [{:name "Ada"} {:name "Ada" :greeting "Hello, Ada!"}] @flushes))
+      (is (= "Hello, Ada!" (:greeting @(st/app-db s))))))
+  (testing "uncaught exception after partial queue update still syncs :app-db in finally"
+    (let [s (st/create-store {:db {:partial :none}})]
+      (is (thrown? #?(:cljd dynamic :clj Exception :cljr System.Exception)
+                   (st/dispatch! s [:t/partial-then-boom])))
+      (is (= :applied (:partial (st/db s))))
+      (is (= (st/db s) @(st/app-db s))))))

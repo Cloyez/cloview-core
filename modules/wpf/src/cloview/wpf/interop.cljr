@@ -21,7 +21,7 @@
           Thickness GridLength GridUnitType HorizontalAlignment VerticalAlignment Visibility
           FontWeight FontStyles TextAlignment TextWrapping CornerRadius]
         '[System.Windows.Input Cursors]
-        '[System.Windows.Media BrushConverter Color FontFamily]
+        '[System.Windows.Media Brush BrushConverter Color FontFamily]
         '[System.Windows.Media.Effects DropShadowEffect]
         '[System.Windows.Automation AutomationProperties])
 
@@ -63,12 +63,22 @@
 ;; Values
 
 (def ^:private brush-converter (BrushConverter.))
+(def ^:private brush-cache (atom {}))
 
 (defn brush
-  "SolidColorBrush for any canonical color (via #AARRGGBB, WPF's alpha-first order)."
+  "Cached frozen SolidColorBrush for any canonical color (via #AARRGGBB, WPF's alpha-first order)."
   [c]
   (when (some? c)
-    (.ConvertFromString ^BrushConverter brush-converter ^String (color/argb-hex c))))
+    (if-some [cached (get @brush-cache c)]
+      cached
+      (let [hex (color/argb-hex c)]
+        (if-some [by-hex (get @brush-cache hex)]
+          (do (swap! brush-cache assoc c by-hex) by-hex)
+          (let [^Brush b (.ConvertFromString ^BrushConverter brush-converter ^String hex)]
+            (when (and b (.CanFreeze b) (not (.IsFrozen b)))
+              (.Freeze b))
+            (swap! brush-cache assoc hex b c b)
+            b))))))
 
 (defn thickness
   ([n] (Thickness. (double n)))

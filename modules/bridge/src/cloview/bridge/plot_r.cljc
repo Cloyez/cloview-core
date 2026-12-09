@@ -115,6 +115,7 @@
 
 (defn widget-view
   "Tier 2 htmlwidget WebView island view of R widget `id` (delegates to
-  `cloview.bridge.plot/widget-view`)."
+  `cloview.bridge.plot/widget-view`; supports `:fill-width?`, `:style`, `:bridge-data`,
+  `:on-message`, `:on-load`, `:on-error`)."
   ([db id] (plot/widget-view db id {}))
   ([db id opts] (plot/widget-view db id opts)))

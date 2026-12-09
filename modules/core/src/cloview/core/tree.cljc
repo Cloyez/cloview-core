@@ -148,6 +148,7 @@
 ;; Composite components
 
 (defonce ^:private components (atom {}))
+(defonce ^:private components-gen (atom 0))
 
 (defn reg-component!
   "Register a composite component under keyword `tag`: (f props children) -> hiccup.
@@ -155,7 +156,14 @@
   given at the use site is carried over to the expansion's root node."
   [tag f]
   (swap! components assoc tag f)
+  (swap! components-gen inc)
   tag)
+
+(defn components-version
+  "Monotonic generation counter bumped whenever `reg-component!` registers or updates a
+  composite component tag."
+  []
+  @components-gen)
 
 (defn component
   "Registered composite component fn for `tag`, or nil."

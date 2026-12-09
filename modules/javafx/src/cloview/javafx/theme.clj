@@ -16,7 +16,10 @@
       opt into a universal design system or custom theme."
   (:require [clojure.string :as str]
             [cloview.core.theme :as core-theme])
-  (:import [java.nio.charset StandardCharsets]
+  (:import [java.io File FileOutputStream]
+           [java.nio.charset StandardCharsets]
+           [java.nio.file CopyOption Files StandardCopyOption]
+           [java.security MessageDigest]
            [java.util Base64]))
 
 (set! *warn-on-reflection* true)
@@ -40,6 +43,156 @@
                            {:design design :status :planned}))
     (throw (ex-info "Unknown JavaFX :design (use :fluent, :gnome, :modern, or nil/:modena for stock Modena)"
                     {:design design}))))
+
+(defn- variant-tokens [d mode]
+  (let [dark? (= mode :dark)
+        p (core-theme/palette d mode)
+        surface (:bg-surface p)
+        subtle (:bg-subtle p)
+        border-subtle (:border-subtle p)
+        border-strong (:border-strong p)
+        text-primary (:text-primary p)
+        accent (:accent p)
+        primary-action (:primary-action p)
+        variant-radius (case d :gnome "10px" :modern "6px" "6px")
+        btn-bg (case d
+                 :modern (if dark? "#21262D" "#F6F8FA")
+                 :gnome subtle
+                 surface)
+        btn-border (if (= d :modern) border-subtle border-strong)
+        btn-hover (case d
+                    :modern (if dark? "#30363D" "#F3F4F6")
+                    :gnome (if dark? "#444444" "#E6E6EA")
+                    (if dark? "#2E323A" "#F5F7FA"))
+        btn-pressed (case d
+                      :modern (if dark? "#282E36" "#E7ECF0")
+                      :gnome (if dark? "#4E4E4E" "#DADAE0")
+                      (if dark? "#363B44" "#E9ECF2"))
+        primary-hover (case d
+                        :modern (if dark? "#2EA043" "#1A7F37")
+                        :gnome (if dark? "#62A0EA" "#1C71D8")
+                        (if dark? "#62AEF7" "#115EA3"))
+        primary-pressed (case d
+                          :modern (if dark? "#238636" "#116329")
+                          :gnome (if dark? "#3584E4" "#1A5FB4")
+                          (if dark? "#3289E0" "#0C4B82"))
+        danger-vstyle (core-theme/button-variant-style p :danger)
+        danger-btn-bg (:background danger-vstyle)
+        danger-btn-border (get-in danger-vstyle [:border :color])
+        danger-hover (case d
+                       :modern (if dark? "#F85149" "#A40E26")
+                       :gnome (if dark? "#FF9380" "#C01C28")
+                       (if dark? "#F7877F" "#A82417"))
+        danger-pressed (case d
+                         :modern (if dark? "#B62324" "#82071E")
+                         :gnome (if dark? "#E01B24" "#A51D2D")
+                         (if dark? "#D13438" "#8E1F14"))]
+    {:p p
+     :variant-radius variant-radius
+     :text-primary text-primary
+     :subtle subtle
+     :accent accent
+     :primary-action primary-action
+     :primary-border (:primary-action-border p)
+     :primary-hover primary-hover
+     :primary-pressed primary-pressed
+     :btn-bg btn-bg
+     :btn-border btn-border
+     :btn-hover btn-hover
+     :btn-pressed btn-pressed
+     :danger (:danger p)
+     :danger-btn-bg danger-btn-bg
+     :danger-btn-border danger-btn-border
+     :danger-hover danger-hover
+     :danger-pressed danger-pressed}))
+
+(defn variant-css
+  "JavaFX CSS rules for `.button.cloview-btn-{primary,secondary,subtle,danger}` (including
+  0ms native `:hover`, `:pressed`, and `:focused` pseudo-class transitions)."
+  ([] (variant-css :fluent :light))
+  ([design theme]
+   (let [d (or (normalize-design design) :fluent)
+         mode (normalize-mode theme)
+         {:keys [variant-radius text-primary subtle accent
+                 primary-action primary-border primary-hover primary-pressed
+                 btn-bg btn-border btn-hover btn-pressed
+                 danger danger-btn-bg danger-btn-border danger-hover danger-pressed]}
+         (variant-tokens d mode)]
+     (str
+      ".button.cloview-btn-primary {\n"
+      "  -fx-background-color: " primary-action ";\n"
+      "  -fx-text-fill: #FFFFFF;\n"
+      "  -fx-border-color: " primary-border ";\n"
+      "  -fx-border-width: 1px;\n"
+      "  -fx-background-radius: " variant-radius ";\n"
+      "  -fx-border-radius: " variant-radius ";\n"
+      "  -fx-background-insets: 0;\n"
+      "  -fx-font-weight: 600;\n"
+      "}\n"
+      ".button.cloview-btn-primary:hover {\n"
+      "  -fx-background-color: " primary-hover ";\n"
+      "}\n"
+      ".button.cloview-btn-primary:pressed {\n"
+      "  -fx-background-color: " primary-pressed ";\n"
+      "}\n"
+      ".button.cloview-btn-primary:focused {\n"
+      "  -fx-border-color: " accent ";\n"
+      "}\n"
+      ".button.cloview-btn-secondary {\n"
+      "  -fx-background-color: " btn-bg ";\n"
+      "  -fx-text-fill: " text-primary ";\n"
+      "  -fx-border-color: " btn-border ";\n"
+      "  -fx-border-width: 1px;\n"
+      "  -fx-background-radius: " variant-radius ";\n"
+      "  -fx-border-radius: " variant-radius ";\n"
+      "  -fx-background-insets: 0;\n"
+      "}\n"
+      ".button.cloview-btn-secondary:hover {\n"
+      "  -fx-background-color: " btn-hover ";\n"
+      "}\n"
+      ".button.cloview-btn-secondary:pressed {\n"
+      "  -fx-background-color: " btn-pressed ";\n"
+      "}\n"
+      ".button.cloview-btn-secondary:focused {\n"
+      "  -fx-border-color: " accent ";\n"
+      "}\n"
+      ".button.cloview-btn-subtle {\n"
+      "  -fx-background-color: transparent;\n"
+      "  -fx-text-fill: " text-primary ";\n"
+      "  -fx-border-color: transparent;\n"
+      "  -fx-border-width: 1px;\n"
+      "  -fx-background-radius: " variant-radius ";\n"
+      "  -fx-border-radius: " variant-radius ";\n"
+      "  -fx-background-insets: 0;\n"
+      "}\n"
+      ".button.cloview-btn-subtle:hover {\n"
+      "  -fx-background-color: " subtle ";\n"
+      "}\n"
+      ".button.cloview-btn-subtle:pressed {\n"
+      "  -fx-background-color: " btn-pressed ";\n"
+      "}\n"
+      ".button.cloview-btn-subtle:focused {\n"
+      "  -fx-border-color: " accent ";\n"
+      "}\n"
+      ".button.cloview-btn-danger {\n"
+      "  -fx-background-color: " danger-btn-bg ";\n"
+      "  -fx-text-fill: #FFFFFF;\n"
+      "  -fx-border-color: " danger-btn-border ";\n"
+      "  -fx-border-width: 1px;\n"
+      "  -fx-background-radius: " variant-radius ";\n"
+      "  -fx-border-radius: " variant-radius ";\n"
+      "  -fx-background-insets: 0;\n"
+      "  -fx-font-weight: 600;\n"
+      "}\n"
+      ".button.cloview-btn-danger:hover {\n"
+      "  -fx-background-color: " danger-hover ";\n"
+      "}\n"
+      ".button.cloview-btn-danger:pressed {\n"
+      "  -fx-background-color: " danger-pressed ";\n"
+      "}\n"
+      ".button.cloview-btn-danger:focused {\n"
+      "  -fx-border-color: " danger ";\n"
+      "}\n"))))
 
 (defn css
   "Generated JavaFX CSS text for a design system and colour mode:
@@ -158,26 +311,7 @@
       "  -fx-text-fill: " accent ";\n"
       "  -fx-border-color: " accent ";\n"
       "}\n"
-      ".button.cloview-btn-primary {\n"
-      "  -fx-background-color: " primary-action ";\n"
-      "  -fx-text-fill: #FFFFFF;\n"
-      "  -fx-border-color: " (:primary-action-border p) ";\n"
-      "}\n"
-      ".button.cloview-btn-primary:hover {\n"
-      "  -fx-background-color: " primary-hover ";\n"
-      "}\n"
-      ".button.cloview-btn-primary:pressed {\n"
-      "  -fx-background-color: " primary-pressed ";\n"
-      "}\n"
-      ".button.cloview-btn-subtle:hover {\n"
-      "  -fx-background-color: " subtle ";\n"
-      "}\n"
-      ".button.cloview-btn-danger:hover {\n"
-      "  -fx-background-color: " danger-hover ";\n"
-      "}\n"
-      ".button.cloview-btn-danger {\n"
-      "  -fx-border-color: " danger ";\n"
-      "}\n"
+      (variant-css d mode)
       ".text-field, .text-area {\n"
       "  -fx-background-color: " surface ";\n"
       "  -fx-text-fill: " text-primary ";\n"
@@ -341,19 +475,46 @@
       "  -fx-border-width: 0 0 0 1px;\n"
       "}\n"))))
 
-(defn- encode-data-uri [^String css-text]
-  (let [b64 (.encodeToString (Base64/getEncoder) (.getBytes css-text StandardCharsets/UTF_8))]
-    (str "data:text/css;base64," b64)))
+(defn- sha256-hex12 [^bytes bs]
+  (let [digest (.digest (MessageDigest/getInstance "SHA-256") bs)]
+    (apply str (map #(format "%02x" (bit-and (int %) 0xff)) (take 6 digest)))))
+
+(defn- encode-stylesheet-uri
+  "Materialize `css-text` as a content-addressed `file:/...` URI under
+  `${java.io.tmpdir}/cloview-jfx-css/` so OpenJFX 11, 17, and 21+ all load Scene
+  stylesheets without `data:` URI protocol failures (falling back to `data:text/css;base64`
+  only if the temporary directory is not writable)."
+  [^String slug ^String css-text]
+  (let [bs (.getBytes css-text StandardCharsets/UTF_8)]
+    (try
+      (let [dir (File. (System/getProperty "java.io.tmpdir") "cloview-jfx-css")
+            _ (.mkdirs dir)
+            f (File. dir (str slug "-" (sha256-hex12 bs) ".css"))]
+        (when-not (and (.isFile f) (= (long (alength bs)) (.length f)))
+          (let [tmp (File/createTempFile (str slug "-") ".tmp" dir)]
+            (with-open [out (FileOutputStream. tmp)]
+              (.write out bs))
+            (try
+              (Files/move (.toPath tmp) (.toPath f)
+                          (into-array CopyOption [StandardCopyOption/REPLACE_EXISTING]))
+              (catch Exception _
+                (when-not (.isFile f)
+                  (with-open [out (FileOutputStream. f)]
+                    (.write out bs)))
+                (.delete tmp)))))
+        (str (.toURI f)))
+      (catch Exception _
+        (str "data:text/css;base64," (.encodeToString (Base64/getEncoder) bs))))))
 
 (def ^:private cached-uris
   (delay
     (into {}
           (for [d [:fluent :gnome :modern]
                 m [:light :dark]]
-            [[d m] (encode-data-uri (css d m))]))))
+            [[d m] (encode-stylesheet-uri (str (name d) "-" (name m)) (css d m))]))))
 
 (defn stylesheet-uri
-  "`data:text/css;base64,...` stylesheet URI for a design system and colour mode:
+  "Cached stylesheet URI for a design system and colour mode (compatible with JavaFX 11+):
     (stylesheet-uri)               -> :fluent :light
     (stylesheet-uri :dark)         -> :fluent :dark
     (stylesheet-uri :gnome)        -> :gnome  :light
@@ -392,6 +553,21 @@
     (true? (:fluent? opts)) :fluent
     :else (env-design-default)))
 
+(def ^:private cached-modena-variant-uri
+  (delay
+    (encode-stylesheet-uri
+     "modena-variants"
+     (str "/* Cloview JavaFX button variant classes on stock Modena */\n"
+          (variant-css :fluent :light)))))
+
+(defn modena-variant-uri
+  "Cached stylesheet URI containing ONLY the four
+  `.button.cloview-btn-{primary,secondary,subtle,danger}` rules (using `:fluent :light`
+  variant tokens) so stock JavaFX Modena scenes preserve native Modena controls while
+  still getting 0ms CSS `:hover` and `:pressed` variant buttons across JavaFX 11+."
+  []
+  @cached-modena-variant-uri)
+
 (defn stylesheets
   "Scene `:stylesheets` vector for `opts` (`{:design :theme :fluent? :stylesheets}`).
   Defaults to `[]` (JavaFX native `Modena`) when `:design` is omitted and `:fluent?` is
@@ -404,3 +580,16 @@
          preset (when design [(stylesheet-uri design mode)])
          custom (when-some [xs (seq (:stylesheets opts))] (mapv str xs))]
      (vec (concat preset custom)))))
+
+(defn effective-stylesheets
+  "Runtime Scene `:stylesheets` vector used by `cloview.javafx.app`: identical to
+  `stylesheets` when an opt-in `:design` is active, and prepends `modena-variant-uri`
+  on stock Modena so `:ui/button` `:variant`s render solely via `StyleClass` without
+  inline `:style` overrides."
+  ([] (effective-stylesheets {}))
+  ([opts]
+   (let [design (resolve-design opts)
+         sheets (stylesheets opts)]
+     (if design
+       sheets
+       (into [(modena-variant-uri)] sheets)))))

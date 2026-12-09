@@ -278,9 +278,9 @@
       (let [text (slurp (io/file dir "javafx/src/engine_app/javafx/main.clj"))
             app-dir (eval-fn (form-named text 'app-dir))
             canonical #(.getCanonicalPath (io/file %))]
-        (is (= ["-Dcloview.app.dir=.."]
+        (is (= ["-Djavafx.animation.pulse=120" "-Dcloview.app.dir=.."]
                (get-in (edn/read-string (slurp (io/file dir "javafx/deps.edn"))) [:aliases :run :jvm-opts]))
-            "bb run:javafx works in javafx/ and passes the project folder")
+            "bb run:javafx works in javafx/ and passes 120 Hz pulse + the project folder")
         (is (= (canonical dir) (app-dir nil (str dir "/javafx"))) "started from javafx/ without the option")
         (is (= (canonical dir) (app-dir nil dir)) "started from the project folder")
         (is (= (canonical dir) (app-dir (str dir "/javafx/..") (str base))) "the option wins")

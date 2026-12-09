@@ -220,7 +220,25 @@
              (is (= [:sales/msg] (get-in wnode-msg [:props :on-message]))
                  "explicit :on-message takes precedence over :on-select")
              (is (= [:sales/loaded] (get-in wnode-sel [:props :on-load])))
-             (is (= [:sales/err] (get-in wnode-sel [:props :on-error])))))))
+             (is (= [:sales/err] (get-in wnode-sel [:props :on-error])))))
+      (let [tree-fill (wview :sales/plotly {:fill-width? true
+                                            :style {:height 560 :background "#161b22"}})
+            wnode-fill (t/find-by-test-id tree-fill "widget-sales-plotly")
+            tree-fill-w (wview :sales/plotly {:fill-width? true
+                                              :style {:width 900}})]
+        (is (empty? (t/problems tree-fill)))
+        (is (empty? (t/problems tree-fill-w)))
+        #?(:cljd
+           (is (= :ui/text (:tag wnode-fill)))
+           :default
+           (do
+             (is (not (contains? (:props wnode-fill) :width))
+                 ":fill-width? omits fixed :width prop so :ui/webview stretches edge-to-edge")
+             (is (= {:height 560 :background "#161b22"}
+                    (get-in wnode-fill [:props :style])))
+             (is (= {:width 900 :height 380}
+                    (get-in (t/find-by-test-id tree-fill-w "widget-sales-plotly") [:props :style]))
+                 "explicit :width in :style is still preserved"))))))
     (testing "single-in-flight coalescing on [:cloview/widgets id] keeps previous widget mounted"
       (reset! hold? true)
       (st/dispatch! store [:app/widget 720])

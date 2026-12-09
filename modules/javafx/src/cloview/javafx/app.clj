@@ -10,7 +10,8 @@
     what changed);
   - host effects are installed: :http :dispatch-later :timer/* :storage/* :file/*
     :lan/* and the JavaFX-specific :file/pick."
-  (:require [cljfx.api :as fx]
+  (:require [cljfx.defaults :as defaults]
+            [cljfx.lifecycle :as lifecycle]
             [cloview.core.store :as st]
             [cloview.core.theme :as core-theme]
             [cloview.core.tree :as t]
@@ -129,57 +130,36 @@
           (assoc :design eff-design
                  :theme eff-mode)))))
 
-(defn- attach-modal-scene-theme [desc sheets scene-fill]
-  (if (and (or (seq sheets) (some? scene-fill)) (map? desc))
-    (cond
-      (= :scene (:fx/type desc))
-      (cond-> desc
-        (and (seq sheets) (not (contains? desc :stylesheets)))
-        (assoc :stylesheets sheets)
-        (and (some? scene-fill) (not (contains? desc :fill)))
-        (assoc :fill scene-fill))
+(def ^:private cached-scene-fills
+  (delay
+    (into {}
+          (for [d [:fluent :gnome :modern]
+                m [:light :dark]]
+            [[d m] (Color/web ^String (:bg-canvas (core-theme/palette d m)))]))))
 
-      (:refs desc)
-      (update desc :refs (fn [refs]
-                           (into {} (map (fn [[k v]] [k (attach-modal-scene-theme v sheets scene-fill)])) refs)))
-
-      (:scene desc)
-      (update desc :scene #(attach-modal-scene-theme % sheets scene-fill))
-
-      (:children desc)
-      (update desc :children (fn [cs] (mapv #(attach-modal-scene-theme % sheets scene-fill) cs)))
-
-      (:items desc)
-      (update desc :items (fn [cs] (mapv #(attach-modal-scene-theme % sheets scene-fill) cs)))
-
-      (:content desc)
-      (update desc :content #(attach-modal-scene-theme % sheets scene-fill))
-
-      (:tabs desc)
-      (update desc :tabs (fn [ts] (mapv #(attach-modal-scene-theme % sheets scene-fill) ts)))
-
-      :else desc)
-    desc))
+(defn- resolve-scene-theme [opts]
+  (let [design (jfx-theme/resolve-design opts)
+        mode (jfx-theme/normalize-mode (:theme opts :light))
+        scene-fill (when design (get @cached-scene-fills [design mode]))
+        sheets (jfx-theme/effective-stylesheets opts)]
+    {:design (or design :fluent)
+     :mode mode
+     :stylesheets sheets
+     :scene-fill scene-fill}))
 
 (defn stage-desc
-  "Wrap a root description into a stage. Uses JavaFX's native `Modena` stylesheet by
-  default; pass `:design :fluent | :gnome | :modern` (with optional `:theme :light | :dark`),
-  `:fluent? true`, or custom `:stylesheets` URIs to opt into a design system or custom CSS."
+  "Wrap a root description into a stage. Uses JavaFX's native `Modena` stylesheet (plus
+  lightweight button-variant classes) by default; pass `:design :fluent | :gnome | :modern`
+  (with optional `:theme :light | :dark`), `:fluent? true`, or custom `:stylesheets` URIs
+  to opt into a design system or custom CSS."
   [{:keys [title width height showing on-close x y]
     :or {title "cloview" width 480 height 360 showing true}
     :as opts}
    root-desc]
-  (let [design (jfx-theme/resolve-design opts)
-        mode (jfx-theme/normalize-mode (:theme opts :light))
-        scene-fill (when design
-                     (Color/web ^String (:bg-canvas (core-theme/palette design mode))))
-        sheets (jfx-theme/stylesheets opts)
-        styled-root (if (or (seq sheets) (some? scene-fill))
-                      (attach-modal-scene-theme (or root-desc {:fx/type :region}) sheets scene-fill)
-                      (or root-desc {:fx/type :region}))
+  (let [{:keys [stylesheets scene-fill]} (resolve-scene-theme opts)
         scene (cond-> {:fx/type :scene
-                       :root styled-root}
-                (seq sheets) (assoc :stylesheets sheets)
+                       :root (or root-desc {:fx/type :region})}
+                (seq stylesheets) (assoc :stylesheets stylesheets)
                 (some? scene-fill) (assoc :fill scene-fill))]
     (cond-> {:fx/type :stage
              :showing showing
@@ -191,30 +171,151 @@
       x (assoc :x (double x))
       y (assoc :y (double y)))))
 
+(defn- advance-root [component desc fx-opts]
+  (cond
+    (and (nil? component) (nil? desc)) nil
+    (nil? component) (lifecycle/create lifecycle/root desc fx-opts)
+    (nil? desc) (do (lifecycle/delete lifecycle/root component fx-opts) nil)
+    :else (lifecycle/advance lifecycle/root component desc fx-opts)))
+
 (defn create-renderer
-  "cljfx renderer for `view` (db -> hiccup). `wrap-desc` (optional) post-processes the
-  stage description (smoke tests use it to observe instances)."
+  "Coalescing JavaFX renderer for `view` (db -> hiccup). Updates triggered on the JavaFX
+  Application Thread advance `lifecycle/root` synchronously on the current pulse (0 extra
+  frame of `Platform/runLater` deferral), while off-thread or re-entrant updates coalesce
+  into at most one queued FX turn. `wrap-desc` (optional) post-processes the stage
+  description (smoke tests use it to observe instances)."
   [{:keys [store view wrap-desc error-handler] :as opts}]
-  (fx/create-renderer
-   :middleware (fx/wrap-map-desc
-                (fn [db]
-                  (let [eff-opts (effective-theme-opts opts db)
-                        design-spec {:design (or (jfx-theme/resolve-design eff-opts) :fluent)
-                                     :mode (jfx-theme/normalize-mode (:theme eff-opts :light))}
-                        root-desc (binding [cv/*design-spec* design-spec]
-                                    (cv/translate (view db)))
-                        desc (stage-desc eff-opts root-desc)]
-                    (if wrap-desc (wrap-desc desc) desc))))
-   :opts {:fx.opt/map-event-handler (map-event-handler #(st/dispatch! store %))
-          :fx.opt/type->lifecycle lc/type->lifecycle}
-   :error-handler (or error-handler (fn [^Throwable e] (.printStackTrace e)))))
+  (let [fx-opts (defaults/fill-opts
+                 {:fx.opt/map-event-handler (map-event-handler #(st/dispatch! store %))
+                  :fx.opt/type->lifecycle lc/type->lifecycle})
+        err-fn (or error-handler (fn [^Throwable e] (.printStackTrace e)))
+        tcache (cv/make-translation-cache)
+        db->desc (fn [db]
+                   (let [eff-opts (effective-theme-opts opts db)
+                         design-spec (resolve-scene-theme eff-opts)
+                         root-desc (binding [cv/*design-spec* design-spec]
+                                     (cv/translate-cached tcache (view db)))
+                         desc (stage-desc eff-opts root-desc)]
+                     (if wrap-desc (wrap-desc desc) desc)))
+        *state (atom {:component nil
+                      :advancing? false
+                      :scheduled? false
+                      :has-pending? false
+                      :latest-db nil
+                      :waiters []
+                      :unmounted? false})
+        drain-on-fx!
+        (fn []
+          (loop []
+            (let [[old new]
+                  (swap-vals!
+                   *state
+                   (fn [s]
+                     (cond
+                       (:unmounted? s)
+                       (assoc s
+                              :component nil
+                              :has-pending? false
+                              :waiters []
+                              :advancing? false)
+
+                       (:has-pending? s)
+                       (assoc s
+                              :has-pending? false
+                              :waiters [])
+
+                       :else
+                       (assoc s :advancing? false))))]
+              (cond
+                (:unmounted? old)
+                (do (when-some [comp (:component old)]
+                      (try
+                        (lifecycle/delete lifecycle/root comp fx-opts)
+                        (catch Throwable e
+                          (err-fn e))))
+                    (doseq [w (:waiters old)]
+                      (deliver w nil)))
+
+                (:advancing? new)
+                (let [comp (:component old)
+                      new-comp (try
+                                 (advance-root comp (db->desc (:latest-db old)) fx-opts)
+                                 (catch Throwable e
+                                   (err-fn e)
+                                   comp))]
+                  (swap! *state
+                         (fn [s]
+                           (if (:unmounted? s)
+                             (assoc s :component new-comp)
+                             (assoc s :component new-comp))))
+                  (doseq [w (:waiters old)]
+                    (deliver w new-comp))
+                  (recur))
+
+                :else nil))))
+        run-scheduled!
+        (fn []
+          (let [[old new]
+                (swap-vals!
+                 *state
+                 (fn [s]
+                   (let [s' (assoc s :scheduled? false)]
+                     (if (and (not (:advancing? s'))
+                              (or (:unmounted? s') (:has-pending? s')))
+                       (assoc s' :advancing? true)
+                       s'))))]
+            (when (and (not (:advancing? old)) (:advancing? new))
+              (drain-on-fx!))))]
+    (fn render
+      ([] (render (:latest-db @*state)))
+      ([db]
+       (let [waiter (promise)
+             on-fx? (Platform/isFxApplicationThread)
+             unmount? (identical? ::unmount db)
+             [old new]
+             (swap-vals!
+              *state
+              (fn [s]
+                (cond
+                  (and (:unmounted? s) (not unmount?))
+                  s
+
+                  unmount?
+                  (let [s' (-> s
+                               (assoc :unmounted? true :has-pending? false)
+                               (update :waiters conj waiter))]
+                    (cond
+                      (:advancing? s') s'
+                      on-fx? (assoc s' :advancing? true)
+                      (:scheduled? s') s'
+                      :else (assoc s' :scheduled? true)))
+
+                  :else
+                  (let [s' (-> s
+                               (assoc :latest-db db :has-pending? true)
+                               (update :waiters conj waiter))]
+                    (cond
+                      (:advancing? s') s'
+                      on-fx? (assoc s' :advancing? true)
+                      (:scheduled? s') s'
+                      :else (assoc s' :scheduled? true))))))]
+         (cond
+           (and (:unmounted? old) (not unmount?))
+           (deliver waiter nil)
+
+           (and (not (:advancing? old)) (:advancing? new))
+           (drain-on-fx!)
+
+           (and (not (:scheduled? old)) (:scheduled? new))
+           (Platform/runLater ^Runnable run-scheduled!))
+         waiter)))))
 
 (defn start!
   "Mount `view` for `store` in a JavaFX stage. Options: :store :view :title :width
   :height :app-id :exit-on-close? :install-effects? (default true). Returns
-  {:renderer r :store s :stop! (fn [])}; deref (:mounted result) to wait for the first
-  render."
-  [{:keys [store view exit-on-close? install-effects? app-id]
+  {:renderer r :store s :stop! (fn []) :mounted p}; deref (:mounted result) to wait for
+  the first render."
+  [{:keys [store exit-on-close? install-effects? app-id]
     :or {install-effects? true}
     :as opts}]
   (when install-effects? (install-effects! {:app-id (or app-id "cloview")}))
@@ -223,6 +324,12 @@
         renderer (create-renderer
                   (cond-> opts
                     exit-on-close? (assoc :on-close (fn [] (@stop!) (Platform/exit) (shutdown-agents)))))
-        mounted (fx/mount-renderer (st/app-db store) renderer)]
-    (reset! stop! (fn [] (fx/unmount-renderer (st/app-db store) renderer)))
+        app-db (st/app-db store)
+        watch-key [::mount renderer]
+        _ (add-watch app-db watch-key (fn [_ _ _ new-db] (renderer new-db)))
+        mounted (renderer @app-db)]
+    (reset! stop! (fn []
+                    (remove-watch app-db watch-key)
+                    (renderer ::unmount)
+                    nil))
     {:renderer renderer :store store :stop! @stop! :mounted mounted}))

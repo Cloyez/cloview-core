@@ -3,6 +3,7 @@
   "Headless verification of the keyed reconciler against the deterministic MockHostOps.
   Runs identically on Clojure/JVM and ClojureCLR."
   (:require [clojure.test :refer [deftest is testing]]
+            [cloview.core.memo :as memo]
             [cloview.core.reconcile :as r]
             [cloview.core.store :as st]))
 
@@ -226,3 +227,75 @@
   (is (= 3 (r/preserve-caret 9 "Ada")))
   (is (= 0 (r/preserve-caret nil "")))
   (is (= 0 (r/preserve-caret 4 nil))))
+
+(deftest memo-view-skips-unchanged-subtrees-in-o1-and-updates-on-slice-change
+  (st/reg-event-db :rt/set-tab (fn [db [_ t]] (assoc db :tab t)))
+  (st/reg-event-db :rt/set-ledger (fn [db [_ rows]] (assoc db :rows rows)))
+  (st/reg-event-db :rt/reject-code (fn [db [_ _s]] (update db :rejects (fnil inc 0))))
+  (let [header-calls (atom 0)
+        ledger-calls (atom 0)
+        input-calls (atom 0)
+        header* (memo/memo-view
+                 (memo/counting header-calls
+                                (fn [title]
+                                  [:ui/row {:test-id "hdr"}
+                                   [:ui/text {:test-id "hdr-title" :text title}]])))
+        input-card* (memo/memo-view
+                     (memo/counting input-calls
+                                    (fn [code]
+                                      [:ui/column {:test-id "input-card"}
+                                       [:ui/text-input {:test-id "code-in"
+                                                        :value code
+                                                        :on-change [:rt/reject-code]}]])))
+        ledger* (memo/memo-view
+                 (memo/counting ledger-calls
+                                (fn [rows]
+                                  (into [:ui/column {:test-id "ledger"}]
+                                        (map-indexed
+                                         (fn [i v]
+                                           [:ui/text {:key i :test-id (str "row-" i) :text (str v)}])
+                                         rows)))))
+        app-view (fn [db]
+                   [:ui/column {:test-id "app"}
+                    (header* (:title db))
+                    (input-card* (:code db))
+                    [:ui/tabs {:test-id "tabs" :selected (:tab db) :on-select [:rt/set-tab]}
+                     [:ui/tab {:id :one :label "One"} [:ui/text {:text "Tab 1"}]]
+                     [:ui/tab {:id :two :label "Two"} (ledger* (:rows db))]]])
+        store (st/create-store {:db {:title "Desk" :code "110011" :tab :one :rows ["A" "B" "C"]}})
+        mock (r/mock-host)
+        rctx (r/create-reconciler (:ops mock) {:dispatch! #(st/dispatch! store %)})]
+    (r/render! rctx (app-view (st/db store)))
+    (is (= [1 1 1] [@header-calls @input-calls @ledger-calls]))
+    ;; 1. Tab switch touches ONLY :ui/tabs :selected (1 patch op; 0 header/input/ledger calls)
+    (r/clear-log! mock)
+    (st/dispatch! store [:rt/set-tab :two])
+    (r/render! rctx (app-view (st/db store)))
+    (let [tabs-id (r/handle-by-test-id rctx "tabs")]
+      (is (= [[:patch tabs-id {:selected :two}]] (r/op-log mock)))
+      (is (= [1 1 1] [@header-calls @input-calls @ledger-calls])))
+    ;; 2. Hidden-tab data slice update while :one is selected updates warm immediately!
+    (st/dispatch! store [:rt/set-tab :one])
+    (r/render! rctx (app-view (st/db store)))
+    (r/clear-log! mock)
+    (st/dispatch! store [:rt/set-ledger ["A" "B" "Z"]])
+    (r/render! rctx (app-view (st/db store)))
+    (let [row2-id (r/handle-by-test-id rctx "row-2")]
+      (is (= [[:patch row2-id {:text "Z"}]] (r/op-log mock)))
+      (is (= [1 1 2] [@header-calls @input-calls @ledger-calls])))
+    ;; 3. Switching back to :two now costs ONLY 1 :selected patch (0 catch-up lag!)
+    (r/clear-log! mock)
+    (st/dispatch! store [:rt/set-tab :two])
+    (r/render! rctx (app-view (st/db store)))
+    (let [tabs-id (r/handle-by-test-id rctx "tabs")]
+      (is (= [[:patch tabs-id {:selected :two}]] (r/op-log mock)))
+      (is (= [1 1 2] [@header-calls @input-calls @ledger-calls])))
+    ;; 4. Rejected controlled edit inside an identical? memo-view still snaps host back!
+    (r/clear-log! mock)
+    (let [in-id (r/handle-by-test-id rctx "code-in")]
+      (r/mock-type! mock in-id "1100119" 7)
+      (r/render! rctx (app-view (st/db store)))
+      (is (= 1 (:rejects (st/db store))))
+      (is (= 1 @input-calls) "input-card* remained memoized on unchanged :code")
+      (is (= [[:patch in-id {:value "110011"}]] (r/op-log mock)))
+      (is (= "110011" (:text (r/element mock in-id)))))))

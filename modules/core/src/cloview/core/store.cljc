@@ -222,13 +222,15 @@
     :on-event  (fn [event effects]) — trace hook, called after each handler"
   ([] (create-store {}))
   ([{:keys [db executor on-error on-event]}]
-   {::store true
-    :app-db (atom (if (nil? db) {} db))
-    :queue (atom [])
-    :draining? (atom false)
-    :executor (atom (or executor default-executor))
-    :on-error (atom (or on-error default-on-error))
-    :on-event (atom on-event)}))
+   (let [init-db (if (nil? db) {} db)]
+     {::store true
+      :current-db (atom init-db)
+      :app-db (atom init-db)
+      :queue (atom [])
+      :draining? (atom false)
+      :executor (atom (or executor default-executor))
+      :on-error (atom (or on-error default-on-error))
+      :on-event (atom on-event)})))
 
 (defn store? [x] (and (map? x) (true? (::store x))))
 
@@ -240,7 +242,7 @@
 (defn db
   "Current db value."
   [store]
-  @(:app-db store))
+  @(:current-db store))
 
 (defn set-executor! [store executor] (reset! (:executor store) executor) store)
 (defn set-on-error! [store f] (reset! (:on-error store) f) store)
@@ -257,10 +259,18 @@
     (throw (ex-info "Events must be vectors like [:app/event arg]" {:event event})))
   (swap! (:queue store) conj event))
 
+(defn- flush-app-db! [store]
+  (let [cur @(:current-db store)
+        app-a (:app-db store)]
+    (when-not (identical? cur @app-a)
+      (reset! app-a cur))))
+
 (defn- apply-db! [store new-db]
-  (let [a (:app-db store)]
-    (when-not (identical? new-db @a)
-      (reset! a new-db))))
+  (let [cur-a (:current-db store)]
+    (when-not (identical? new-db @cur-a)
+      (reset! cur-a new-db)
+      (when-not @(:draining? store)
+        (flush-app-db! store)))))
 
 (defn- run-effect! [store id value]
   (case id
@@ -314,17 +324,23 @@
 (defn- drain!
   "Process queued events until the queue is empty. Only one thread drains at a time
   (test-and-set on :draining?); the re-check after releasing the flag closes the
-  lost-wakeup window when another thread enqueued just before the flag was released."
+  lost-wakeup window when another thread enqueued just before the flag was released.
+  Synchronous event chains update :current-db immediately for subsequent handlers and
+  flush :app-db once when the queue reaches empty."
   [store]
   (loop []
     (when (try-acquire! (:draining? store))
-      (try
-        (loop []
-          (when-some [e (pop-event! store)]
-            (process-event! store e)
-            (recur)))
-        (finally
-          (reset! (:draining? store) false)))
+      (let [completed? (volatile! false)]
+        (try
+          (loop []
+            (when-some [e (pop-event! store)]
+              (process-event! store e)
+              (recur)))
+          (vreset! completed? true)
+          (finally
+            (reset! (:draining? store) false)
+            (when (or (not @completed?) (zero? (count @(:queue store))))
+              (flush-app-db! store)))))
       (when (pos? (count @(:queue store)))
         (recur)))))
 

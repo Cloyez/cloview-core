@@ -346,7 +346,8 @@
     :init-script optional JS string evaluated on page load
     :on-load     optional event vector dispatched with `{:src ...}` on load
     :on-error    optional event vector dispatched with `{:src :error}` on failure
-    :style       style map merged onto the widget's `{:width :height}`
+    :fill-width? when true, omits fixed `:width` so `:ui/webview` stretches 100% full-width
+    :style       style map merged onto the widget's `{:width :height}` (or `{:height}` when `:fill-width?`)
     :empty-text  placeholder text before the first render
     :test-id     override test-id (defaults to `\"widget-<id>\"`)"
   ([db id] (widget-view db id {}))
@@ -354,7 +355,8 @@
    (let [{:keys [status widget error]} (widget-state db id)
          test-id (or (:test-id opts)
                      (str "widget-" (str/replace (codec/json-key id) "/" "-")))
-         on-msg (or (:on-message opts) (:on-select opts))]
+         on-msg (or (:on-message opts) (:on-select opts))
+         fill-w? (boolean (:fill-width? opts))]
      (cond
        widget
        [:ui/column {:key [:cloview/widget id] :gap 4}
@@ -365,16 +367,19 @@
                       :text (str "Interactive widget (" (:widget widget) ") is available on desktop targets.")}]
            :default
            [:ui/webview
-            (cond-> {:test-id test-id
-                     :src {:file (:path widget)}
-                     :width (:width widget)
-                     :height (:height widget)
-                     :style (merge {:width (:width widget) :height (:height widget)} style)}
-              (contains? opts :bridge-data) (assoc :bridge-data (:bridge-data opts))
-              (some? (:init-script opts)) (assoc :init-script (:init-script opts))
-              (some? on-msg) (assoc :on-message on-msg)
-              (some? (:on-load opts)) (assoc :on-load (:on-load opts))
-              (some? (:on-error opts)) (assoc :on-error (:on-error opts)))])
+            (let [base-style (if fill-w?
+                               {:height (:height widget)}
+                               {:width (:width widget) :height (:height widget)})]
+              (cond-> {:test-id test-id
+                       :src {:file (:path widget)}
+                       :height (:height widget)
+                       :style (merge base-style style)}
+                (not fill-w?) (assoc :width (:width widget))
+                (contains? opts :bridge-data) (assoc :bridge-data (:bridge-data opts))
+                (some? (:init-script opts)) (assoc :init-script (:init-script opts))
+                (some? on-msg) (assoc :on-message on-msg)
+                (some? (:on-load opts)) (assoc :on-load (:on-load opts))
+                (some? (:on-error opts)) (assoc :on-error (:on-error opts))))])
         (case status
           :rendering [:ui/text {:test-id (str test-id "-note") :style note-style :text "Updating the widget..."}]
           :failed [:ui/text {:test-id (str test-id "-note") :style (assoc note-style :color "#B3261E") :wrap? true

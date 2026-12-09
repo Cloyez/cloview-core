@@ -18,12 +18,23 @@
             [cloview.core.color :as color]
             [cloview.core.style :as style]
             [cloview.core.theme :as core-theme]
-            [cloview.core.tree :as t]))
+            [cloview.core.tree :as t])
+  (:import [java.util IdentityHashMap]))
+
+(set! *warn-on-reflection* true)
 
 (def ^:dynamic *design-spec*
-  "Active design/mode context (`{:design :fluent :mode :light}` by default) bound by
-  `cloview.javafx.app` when translating views for an opt-in `:design`."
+  "Active design/mode context (`{:design :fluent :mode :light}` by default, plus optional
+  `:stylesheets` and `:scene-fill` for off-tree modal scenes) bound by
+  `cloview.javafx.app` when translating views."
   {:design :fluent :mode :light})
+
+(def ^:private ^:dynamic *raw-prev* nil)
+(def ^:private ^:dynamic *raw-next* nil)
+(def ^:private ^:dynamic *keyed-prev* nil)
+(def ^:private ^:dynamic *keyed-next* nil)
+(def ^:private ^:dynamic *slot-prev* nil)
+(def ^:private ^:dynamic *slot-next* nil)
 
 (def max-size Double/MAX_VALUE)
 
@@ -157,19 +168,98 @@
                        " — add (defmethod cloview.javafx.cljfx/->desc " (:tag node) " ...)")
                   {:tag (:tag node)})))
 
+(defn- node->desc
+  "Translate canonical `node` to a cljfx description, reusing the previous frame's
+  exact `identical?` description map in O(1) when `translate-cached` is active.
+  `:ui/modal` reads `:stylesheets` from `*design-spec*`, so modal roots themselves
+  re-evaluate their shallow wrapper while still caching their content subtree."
+  [node]
+  (when (some? node)
+    (if (and (some? *raw-next*) (not= :ui/modal (:tag node)))
+      (let [^IdentityHashMap nxt *raw-next*]
+        (if-some [hit (or (.get nxt node)
+                          (when-some [^IdentityHashMap prv *raw-prev*]
+                            (.get prv node)))]
+          (do (.put nxt node hit) hit)
+          (let [d (->desc node)]
+            (.put nxt node d)
+            d)))
+      (->desc node))))
+
 (defn translate
   "Hiccup/node -> cljfx description (nil for nil)."
   [view]
-  (some-> (t/normalize view) ->desc))
+  (some-> (t/normalize view) node->desc))
+
+(defn make-translation-cache
+  "Create a per-renderer IdentityHashMap pointer cache for `translate-cached`."
+  []
+  (atom {:spec nil
+         :raw (IdentityHashMap.)
+         :keyed (IdentityHashMap.)
+         :slot (IdentityHashMap.)}))
+
+(defn translate-cached
+  "Translate `view` (hiccup or normalized node) into a cljfx description while reusing
+  exact `identical?` description maps from the previous frame in O(1) whenever canonical
+  subtree pointers are `identical?` under the same design/mode."
+  [cache-atom view]
+  (let [spec-key (dissoc *design-spec* :stylesheets)]
+    (if (nil? view)
+      (do (reset! cache-atom {:spec spec-key
+                              :raw (IdentityHashMap.)
+                              :keyed (IdentityHashMap.)
+                              :slot (IdentityHashMap.)})
+          nil)
+      (let [prev @cache-atom
+            same-spec? (= (:spec prev) spec-key)
+            raw-next (IdentityHashMap.)
+            keyed-next (IdentityHashMap.)
+            slot-next (IdentityHashMap.)]
+        (binding [*raw-prev* (when same-spec? (:raw prev))
+                  *raw-next* raw-next
+                  *keyed-prev* (when same-spec? (:keyed prev))
+                  *keyed-next* keyed-next
+                  *slot-prev* (when same-spec? (:slot prev))
+                  *slot-next* slot-next]
+          (let [desc (some-> (t/normalize view) node->desc)]
+            (reset! cache-atom {:spec spec-key
+                                :raw raw-next
+                                :keyed keyed-next
+                                :slot slot-next})
+            desc))))))
+
+(defn- cached-slot-desc [node slot-ctx build-fn]
+  (if-some [^IdentityHashMap snxt *slot-next*]
+    (let [hit (or (when-some [e (.get snxt node)]
+                    (when (= slot-ctx (first e)) e))
+                  (when-some [^IdentityHashMap sprv *slot-prev*]
+                    (when-some [e (.get sprv node)]
+                      (when (= slot-ctx (first e)) e))))]
+      (if (some? hit)
+        (do (.put snxt node hit) (second hit))
+        (let [d (build-fn)]
+          (.put snxt node [slot-ctx d])
+          d)))
+    (build-fn)))
 
 (defn- child->desc
   "Description of a node placed in a :children list. The canonical :key becomes cljfx's
   :fx/key, so keyed reordering moves JavaFX nodes instead of re-creating them — the same
   identity rule as the WPF reconciler and Flutter's ValueKey. (:fx/key is only valid
-  inside collections, so single-child props such as :content use plain ->desc.)"
+  inside collections, so single-child props such as :content use plain `node->desc`.)"
   [node]
-  (cond-> (->desc node)
-    (some? (:key node)) (assoc :fx/key (:key node))))
+  (if (some? (:key node))
+    (if-some [^IdentityHashMap knxt *keyed-next*]
+      (if-some [hit (or (.get knxt node)
+                        (when-some [^IdentityHashMap kprv *keyed-prev*]
+                          (.get kprv node)))]
+        (do (.put knxt node hit) hit)
+        (let [d (assoc (node->desc node) :fx/key (:key node))]
+          (.put knxt node d)
+          d))
+      (assoc (node->desc node) :fx/key (:key node)))
+    (node->desc node)))
 
 (defn- stretchable? [desc]
   ;; controls whose max size defaults to their pref size and must be told to stretch
@@ -190,19 +280,24 @@
   [parent-tag props children]
   (let [vertical? (= parent-tag :ui/column)
         stretch? (= :stretch (:align props (t/default-align parent-tag)))
+        slot-ctx [parent-tag stretch?]
         grow-key (if vertical? :v-box/vgrow :h-box/hgrow)
         margin-key (if vertical? :v-box/margin :h-box/margin)]
     (mapv (fn [child]
-            (let [d (child->desc child)
-                  g (t/effective-grow parent-tag child)
-                  margin (:margin (style/normalize (get-in child [:props :style])))]
-              (cond-> d
-                (pos? g) (assoc grow-key :always)
-                margin (assoc margin-key (insets-map margin))
-                (and stretch? vertical? (stretchable-x? d) (not (:max-width d))) (assoc :max-width max-size)
-                (and stretch? (not vertical?) (stretchable-y? d) (not (:max-height d))) (assoc :max-height max-size)
-                (and (pos? g) vertical? (stretchable-y? d)) (assoc :max-height max-size)
-                (and (pos? g) (not vertical?) (stretchable-x? d)) (assoc :max-width max-size))))
+            (cached-slot-desc
+             child
+             slot-ctx
+             (fn []
+               (let [d (child->desc child)
+                     g (t/effective-grow parent-tag child)
+                     margin (:margin (style/normalize (get-in child [:props :style])))]
+                 (cond-> d
+                   (pos? g) (assoc grow-key :always)
+                   margin (assoc margin-key (insets-map margin))
+                   (and stretch? vertical? (stretchable-x? d) (not (:max-width d))) (assoc :max-width max-size)
+                   (and stretch? (not vertical?) (stretchable-y? d) (not (:max-height d))) (assoc :max-height max-size)
+                   (and (pos? g) vertical? (stretchable-y? d)) (assoc :max-height max-size)
+                   (and (pos? g) (not vertical?) (stretchable-x? d)) (assoc :max-width max-size))))))
           children)))
 
 (defn- flex [fx-type {:keys [tag props children]}]
@@ -226,13 +321,31 @@
 (defmethod ->desc :ui/column [node] (flex :v-box node))
 (defmethod ->desc :ui/row [node] (flex :h-box node))
 
+(defn- fr-weight [track]
+  (when (map? track)
+    (let [w (:fr track)]
+      (when (and (number? w) (pos? (double w)))
+        (double w)))))
+
 (defn- track->constraints [kind track]
   (let [[size-key grow-key] (if (= kind :column) [:pref-width :hgrow] [:pref-height :vgrow])
         fx-type (if (= kind :column) :column-constraints :row-constraints)]
     (cond
       (number? track) {:fx/type fx-type size-key (double track) (if (= kind :column) :min-width :min-height) (double track)}
-      (and (map? track) (:fr track)) {:fx/type fx-type grow-key :always}
+      (and (map? track) (:fr track)) (cond-> {:fx/type fx-type grow-key :always}
+                                       (= kind :column) (assoc :fill-width true))
       :else {:fx/type fx-type})))
+
+(defn- column-constraints [cols]
+  (if (and (seq cols) (every? fr-weight cols))
+    (let [weights (mapv fr-weight cols)
+          total-fr (double (reduce + 0.0 weights))]
+      (mapv (fn [w]
+              {:fx/type :column-constraints
+               :percent-width (* 100.0 (/ (double w) total-fr))
+               :fill-width true})
+            weights))
+    (mapv #(track->constraints :column %) cols)))
 
 (defmethod ->desc :ui/grid [{:keys [props children]}]
   (let [ns (style/normalize (:style props))
@@ -242,18 +355,22 @@
                     :hgap gap
                     :vgap gap
                     :children (mapv (fn [c]
-                                      (let [p (:props c)
-                                            d (child->desc c)]
-                                        (cond-> d
-                                          ;; grid children fill their cell's width, as on WPF and
-                                          ;; Flutter (canonical layout rule, docs §4)
-                                          (and (stretchable? d) (not (:max-width d))) (assoc :max-width max-size)
-                                          true (assoc :grid-pane/row (int (:grid/row p 0))
-                                                      :grid-pane/column (int (:grid/col p 0)))
-                                          (:grid/row-span p) (assoc :grid-pane/row-span (int (:grid/row-span p)))
-                                          (:grid/col-span p) (assoc :grid-pane/column-span (int (:grid/col-span p))))))
+                                      (cached-slot-desc
+                                       c
+                                       :ui/grid
+                                       (fn []
+                                         (let [p (:props c)
+                                               d (child->desc c)]
+                                           (cond-> d
+                                             ;; grid children fill their cell's width, as on WPF and
+                                             ;; Flutter (canonical layout rule, docs §4)
+                                             (and (stretchable? d) (not (:max-width d))) (assoc :max-width max-size)
+                                             true (assoc :grid-pane/row (int (:grid/row p 0))
+                                                         :grid-pane/column (int (:grid/col p 0)))
+                                             (:grid/row-span p) (assoc :grid-pane/row-span (int (:grid/row-span p)))
+                                             (:grid/col-span p) (assoc :grid-pane/column-span (int (:grid/col-span p))))))))
                                     children)})
-      (seq (:columns props)) (assoc :column-constraints (mapv #(track->constraints :column %) (:columns props)))
+      (seq (:columns props)) (assoc :column-constraints (column-constraints (:columns props)))
       (seq (:rows props)) (assoc :row-constraints (mapv #(track->constraints :row %) (:rows props)))
       (:padding ns) (assoc :padding (insets-map (:padding ns))))))
 
@@ -277,7 +394,7 @@
             :fit-to-height (= dir :horizontal)
             :hbar-policy (if (= dir :vertical) :never :as-needed)
             :vbar-policy (if (= dir :horizontal) :never :as-needed)
-            :content (->desc (first children))})))
+            :content (node->desc (first children))})))
 
 (defmethod ->desc :ui/box [{:keys [props children]}]
   (let [ns (style/normalize (:style props))]
@@ -319,15 +436,30 @@
 
 (defmethod ->desc :ui/button [{:keys [props]}]
   (let [variant (:variant props)
-        spec (if-some [d (:design props)]
-               (assoc *design-spec* :design d)
+        explicit-design (:design props)
+        spec (if (some? explicit-design)
+               (assoc *design-spec* :design explicit-design)
                *design-spec*)
+        ;; Validate :variant even when Scene CSS provides the visual tokens; fall back to
+        ;; inline variant styles only when :design explicitly differs from *design-spec*.
         vstyle (button-variant-style spec variant)
-        ns (style/normalize (if vstyle (merge vstyle (:style props)) (:style props)))]
-    (cond-> (merge (common props ns (join-css (text-css ns) (box-css ns) (host-css ns)))
+        cross-design? (and (some? variant)
+                           (some? explicit-design)
+                           (not= explicit-design (:design *design-spec*)))
+        ns (style/normalize (if cross-design?
+                              (merge vstyle (:style props))
+                              (:style props)))
+        radius-only-css (when (and (some? (:radius ns))
+                                   (nil? (:background ns))
+                                   (nil? (:border-width ns)))
+                          (str (css-decl "-fx-background-radius" (px (:radius ns)))
+                               " "
+                               (css-decl "-fx-border-radius" (px (:radius ns)))))]
+    (cond-> (merge (common props ns (join-css (text-css ns) (box-css ns) radius-only-css (host-css ns)))
                    {:fx/type :button
                     :text (str (:label props ""))}
                    (events {:on-action (ev (:on-press props) :none)}))
+      (and (nil? (:width ns)) (nil? (:min-width ns))) (assoc :min-width Double/NEGATIVE_INFINITY)
       variant (assoc :style-class ["button" (str "cloview-btn-" (name variant))]))))
 
 (defmethod ->desc :ui/text-input [{:keys [props]}]
@@ -405,10 +537,13 @@
   ;; JavaFX has no core switch control: a check-box with a style class (documented).
   (assoc (toggle node) :style-class ["check-box" "cloview-switch"]))
 
-(defmethod ->desc :ui/toggle [node]
+(defmethod ->desc :ui/toggle [{:keys [props] :as node}]
   ;; filter chip: a ToggleButton (pressed = checked; JavaFX exposes the state to
   ;; accessibility as a toggle button, not by colour alone)
-  (assoc (toggle node) :fx/type :toggle-button))
+  (let [ns (style/normalize (:style props))]
+    (cond-> (assoc (toggle node) :fx/type :toggle-button)
+      (and (nil? (:width ns)) (nil? (:min-width ns)))
+      (assoc :min-width Double/NEGATIVE_INFINITY))))
 
 (defn option-label [opt] (str (:label opt (:value opt))))
 
@@ -525,8 +660,26 @@
            {:fx/type :cloview/split-pane
             :orientation (if (= :vertical (:orientation props)) :vertical :horizontal)
             :divider-positions [(double (:ratio props 0.5))]
-            :items (mapv ->desc children)}
+            :items (mapv node->desc children)}
            (events {:cloview/on-divider-moved (ev (:on-resize props) :ratio)}))))
+
+(defn- tab->desc [tab]
+  (let [build (fn []
+                (let [tp (:props tab)]
+                  (cond-> {:fx/type :tab
+                           :text (str (:label tp (:id tp)))
+                           :closable false
+                           :content (node->desc (first (:children tab)))}
+                    (:test-id tp) (assoc :id (str (:test-id tp))))))]
+    (if-some [^IdentityHashMap nxt *raw-next*]
+      (if-some [hit (or (.get nxt tab)
+                        (when-some [^IdentityHashMap prv *raw-prev*]
+                          (.get prv tab)))]
+        (do (.put nxt tab hit) hit)
+        (let [d (build)]
+          (.put nxt tab d)
+          d))
+      (build))))
 
 (defmethod ->desc :ui/tabs [{:keys [props children]}]
   (let [ns (style/normalize (:style props))
@@ -535,14 +688,7 @@
                    (let [i (.indexOf ^java.util.List ids (:selected props))] (when (>= i 0) i)))]
     (cond-> (merge (common props ns (host-css ns))
                    {:fx/type :cloview/tab-pane
-                    :tabs (mapv (fn [tab]
-                                  (let [tp (:props tab)]
-                                    (cond-> {:fx/type :tab
-                                             :text (str (:label tp (:id tp)))
-                                             :closable false
-                                             :content (->desc (first (:children tab)))}
-                                      (:test-id tp) (assoc :id (str (:test-id tp))))))
-                                children)}
+                    :tabs (mapv tab->desc children)}
                    (events {:cloview/on-selected-index-changed
                             (ev (:on-select props) :tab-index {::options ids})}))
       selected (assoc :cloview/selected-index selected))))
@@ -552,20 +698,24 @@
 
 (defmethod ->desc :ui/modal [{:keys [props children]}]
   (let [ns (style/normalize (:style props))
-        content (first children)]
+        content (first children)
+        sheets (:stylesheets *design-spec*)
+        scene-fill (:scene-fill *design-spec*)
+        scene (cond-> {:fx/type :scene
+                       :root (merge {:fx/type :stack-pane
+                                     :padding (insets-map (or (:padding ns) (style/insets 16)))
+                                     :children (if content [(node->desc content)] [])}
+                                    (when (:test-id props) {:id (str (:test-id props))}))}
+                (seq sheets) (assoc :stylesheets sheets)
+                (some? scene-fill) (assoc :fill scene-fill))]
     {:fx/type :cloview/let-refs
-     :refs {::modal (merge
-                     {:fx/type :stage
-                      :showing (boolean (:open? props))
-                      :title (str (:title props ""))
-                      :modality :application-modal
-                      ;; without :on-dismiss the close button simply closes the stage
-                      :on-close-request (ev (or (:on-dismiss props) (fn [] nil)) :none {::consume? (some? (:on-dismiss props))})
-                      :scene {:fx/type :scene
-                             :root (merge {:fx/type :stack-pane
-                                           :padding (insets-map (or (:padding ns) (style/insets 16)))
-                                           :children (if content [(->desc content)] [])}
-                                          (when (:test-id props) {:id (str (:test-id props))}))}})}
+     :refs {::modal {:fx/type :stage
+                     :showing (boolean (:open? props))
+                     :title (str (:title props ""))
+                     :modality :application-modal
+                     ;; without :on-dismiss the close button simply closes the stage
+                     :on-close-request (ev (or (:on-dismiss props) (fn [] nil)) :none {::consume? (some? (:on-dismiss props))})
+                     :scene scene}}
      :desc {:fx/type :region :managed false :visible false}}))
 
 (defmethod ->desc :ui/native [{:keys [props]}]
