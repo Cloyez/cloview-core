@@ -1,7 +1,8 @@
 # Roadmap and extensions
 
-Where cloview stands after completing V1 parity, what Stage 3 prioritizes on desktop, and
-what is deliberately left for later. Store packaging (§4) remains **Future / Non-Priority
+Where cloview stands after completing V1 parity, what Stage 3 has delivered on desktop,
+what Stage 4 pre-allocates for rich document, streaming and agentic desktop workflows, and
+what is deliberately left for later. Store packaging (§5) remains **Future / Non-Priority
 for V1**: it is documented so the design does not block it, not because V1 needs it.
 
 From Stage 3 onward, **Clojure/JVM (JavaFX)** and **ClojureCLR (WPF)** are cloview's
@@ -14,12 +15,12 @@ item 108).
 
 | Area | JavaFX (Clojure/JVM) | WPF (ClojureCLR) | Flutter (ClojureDart — opt-in, frozen at V1) |
 |---|---|---|---|
-| Canonical views, store, reconcile | ✅ tested on Linux and Windows | ✅ tested on Windows (real WPF), and on Linux with stand-ins that are not shipped | ✅ Greeter widget tests passed on Windows (Flutter 3.47.8, 2026-10-25) |
-| Reference apps in [cloview-examples](https://github.com/echojustus/cloview-examples) (`fitness` + `quant`) | ✅ Fitness 37/37 oracles + GUI smoke; Quant Java backend parity + GUI smoke | ✅ Fitness 37/37 oracles + GUI smoke; Quant Java backend parity + GUI smoke | ✅ Fitness 47 Dart tests + 37/37 oracles; Quant widget test + Dart-to-Java stdio parity |
-| `modules/bridge` (Mode B backends) | ✅ incl. real Java, Dart and R child processes and descendant termination, on Linux and on Windows | ✅ same, on ClojureCLR 1.12.6 and master, and in the real WPF host on Windows | ✅ desktop (`dart:io` `Process.start`, item 105): real Java and Dart child processes, UTF-8 round-trip, oversize line skipping and descendant termination on Windows; mobile throws `:unsupported` |
+| Canonical views, store, reconcile | Verified: tested on Linux and Windows | Verified: tested on Windows (real WPF), and on Linux with stand-ins that are not shipped | Verified: Greeter widget tests passed on Windows (Flutter 3.47.8, 2026-10-25) |
+| Reference apps in [cloview-examples](https://github.com/echojustus/cloview-examples) (`fitness`, `quant`, `analytics`, `fund`) | Verified: Fitness 37/37 oracles + GUI smoke; Quant Java backend parity + GUI smoke; Analytics & Fund 3-backend (Scicloj/R/Python) parity + GUI smokes | Verified: Fitness 37/37 oracles + GUI smoke; Quant Java backend parity + GUI smoke; Analytics & Fund 3-backend (Scicloj/R/Python) parity + GUI smokes | Verified: Fitness 47 Dart tests + 37/37 oracles; Quant widget test + Dart-to-Java stdio parity |
+| `modules/bridge` (Mode B backends) | Verified: incl. real Java, Scicloj, Python, Dart and R child processes and descendant termination, on Linux and on Windows | Verified: same, on ClojureCLR 1.12.6 and master, and in the real WPF host on Windows | Verified: desktop (`dart:io` `Process.start`, item 105): real Java and Dart child processes, UTF-8 round-trip, oversize line skipping and descendant termination on Windows; mobile throws `:unsupported` |
 | `cloview.bridge.plot` + `cloview.bridge.plot-r` (Mode B plots & widgets) | Verified: universal `:plot/render` + `:widget/render` and R `4.3.3` (Linux) / `4.6.1` & `4.6.2` (Windows), incl. Tier 1 `interactive-plot-view` (`:ui/interactive-plot`) and Tier 2 `widget-view` (`:ui/webview` + `plotly` / `ggiraph`) | Verified: same in the real WPF host (`Canvas` overlay + `WebView2` `window.cloview` bridge, with lazy fallback for non-WebView2 `.csproj` hosts) | Verified: effect, coalescing, `:ui/image` file rendering (and `:cljd` fallbacks in `interactive-plot-view` / `widget-view`) and desktop process transport (`plot-test` & `plot-r-test` pass on Dart) |
-| `modules/licensing` | ✅ Linux and Windows | ✅ Linux and Windows (real host) | ✅ crypto (`package:crypto` + `pointycastle`, item 106), tokens, trials, gate, dialog and desktop device codes verified on Windows; mobile `machine-id` is `nil` |
-| `bb init` project initializer (README, "Start a project") | ✅ generated projects tested (child JVM tests, cljfx entry points; Mode A, Mode B and `bb target:add` verified on Windows, 2026-12-07) | ✅ generated projects tested in the real WPF host on Windows (shared tests, off-screen smoke, C# Mode B backend build and host tests, `bb target:add`, any-depth `bb.edn` item 107) | ✅ generated projects compiled and passed Flutter widget tests on Windows (2026-12-07), and checked statically |
+| `modules/licensing` | Verified: Linux and Windows | Verified: Linux and Windows (real host) | Verified: crypto (`package:crypto` + `pointycastle`, item 106), tokens, trials, gate, dialog and desktop device codes verified on Windows; mobile `machine-id` is `nil` |
+| `bb init` project initializer (README, "Start a project") | Verified: generated projects tested (child JVM tests, cljfx entry points; Mode A, Mode B and `bb target:add` verified on Windows, 2026-12-07) | Verified: generated projects tested in the real WPF host on Windows (shared tests, off-screen smoke, C# Mode B backend build and host tests, `bb target:add`, any-depth `bb.edn` item 107) | Verified: generated projects compiled and passed Flutter widget tests on Windows (2026-12-07), and checked statically |
 
 Version baseline to keep in mind:
 
@@ -84,6 +85,18 @@ Continue steady advancement of the shared `.cljc` core and the two primary deskt
   `cloview.core.tree/desktop-tags` (`:ui/progress`, `:ui/slider`, `:ui/divider`,
   `:ui/text-area`, `:ui/interactive-plot`, `:ui/webview`) rendered natively on both JavaFX
   and WPF while keeping `v1-tags` frozen for the V1 Flutter baseline.
+- **`O(1)` UI responsiveness fast-path & desktop layout safeguards *(implemented,
+  [`docs/topics/javafx-ui-responsiveness-fastpath.md`](topics/javafx-ui-responsiveness-fastpath.md))*:**
+  three-stage `identical?` subtree memoization (`cloview.core.memo/memo-view`,
+  `cljfx/translate-cached` + `lifecycles/wrap-identical-desc`, and WPF
+  `reconcile/update-instance` short-circuiting with `:dirty-cells` controlled-input snap-back)
+  keeping all `:ui/tab` pages warm without re-normalizing untouched subtrees; synchronous
+  FX-thread pulse rendering paired with `-Djavafx.animation.pulse=120`; store synchronous
+  drain coalescing and cached frozen WPF `SolidColorBrush`es; zero-allocation Scene CSS
+  `.cloview-btn-*` button variants (`0 ms` `:hover` / `:pressed`); JavaFX anti-ellipsis
+  `Region/USE_PREF_SIZE` button `:min-width`, all-`{:fr w}` `:percent-width` grid parity
+  with WPF `Star` columns, overflow-normalized `~104 px`/notch `:cloview/scroll-pane` wheel
+  scrolling, and `:fill-width? true` on `widget-view`.
 - **Module distribution coordinates:** support git dependencies with `:deps/root` (and
   evaluate Clojars / NuGet release packaging; open questions 11 and 15) in `bb init` so
   generated desktop projects do not require a sibling `cloview-core` checkout.
@@ -181,20 +194,29 @@ in two complementary tiers:
     and `:widget/render` state/coalescing/views while `cloview.bridge.plot-r` provides
     `plot-r/manifest` and `:r/plot` / `:r/widget` convenience aliases.
 
-#### 2.5 Priority 5 — Dedicated R example app and gallery-wide UI/UX polish (`cloview-examples`)
+#### 2.5 Priority 5 — Polyglot Mode B reference applications and gallery-wide UI/UX overhaul (`cloview-examples`) *(implemented)*
 
-- **Dedicated interactive R example application (`apps/<r-app>/`):** build a desktop-first
-  reference application in `cloview-examples` targeting JavaFX and WPF (omitting
-  `flutter/`, exercising `verify/static_check.clj`'s desktop-only app path) that showcases
-  `cloview.bridge.plot` and `cloview.bridge.plot-r`, Tier 1 native interactive plot overlays,
-  linked brushing/filtering and Tier 2 `htmlwidgets` islands (with deterministic
-  loopback/fixture fallbacks when `Rscript` is absent in CI).
-- **Gallery-wide UI/UX polish across all three example apps:** upgrade visual hierarchy,
-  typography, surface cards, spacing rhythm, semantic colour tokens and theme polish
-  (pairing `cloview.core.theme`'s `:fluent`, `:gnome` and `:modern` design tokens with
-  JavaFX styling and WPF's Fluent theme) across `apps/fitness` (without touching frozen
-  `benchmarks/fitness-baseline/` or `clogem/` files), `apps/quant` and the new R
-  application so both desktop hosts render cohesive, publication-grade interfaces.
+- **Polyglot Mode B visualization & quantitative reference applications *(implemented)*:**
+  shipped two desktop-first Mode B workbenches in `cloview-examples` targeting JavaFX and
+  WPF (omitting `flutter/` and verified across both Clojure/JVM and ClojureCLR):
+  - **`apps/analytics` (Polyglot Analytics Workbench):** live runtime switching (`:backend/stop`
+    single-process discipline) across **R** (`ggplot2` + `plotly` / `ggiraph`), **Scicloj**
+    (`Kindly` Vega-Lite + headless Java2D), and **Python 3** (zero-`pip` stdlib), pairing Tier 1
+    `:ui/interactive-plot` brushing with linked KPI cards, OLS regression, and Tier 2
+    `:ui/webview` HTML widget islands.
+  - **`apps/fund` (Fund Signal & 3-Chart Synchronized Zoom Desk):** zero-lookahead 8-step
+    quantitative fund/ETF signal pipeline across **Scicloj**, **R**, and **Python 3**,
+    **synchronized 3-chart X-axis date-range zooming** across stacked Tier 1
+    `:ui/interactive-plot` charts (aligned `[68, W-20]` pixel margins + epoch-day `date`
+    `coordmap`s) and Tier 2 3-row shared-X `:ui/webview` subplots (`:fill-width? true`), plus
+    domestic CN (Eastmoney, DayFund, `1234567` `fundgz`) and global (Yahoo Finance v8, Stooq)
+    crawlers and CSV import/export (walkthrough in [`docs/DEVELOPER_MANUAL.md`](DEVELOPER_MANUAL.md) Part 1).
+- **Gallery-wide UI/UX overhaul *(implemented)*:** upgraded visual hierarchy, typography,
+  surface cards, spacing rhythm, semantic colour tokens, Scene CSS button variants, and
+  `memo-view` tab/pane responsiveness across `apps/fitness` (preserving all frozen
+  `benchmarks/fitness-baseline/` and `clogem/` files untouched), `apps/quant`,
+  `apps/analytics`, and `apps/fund` across `:fluent`, `:gnome`, and `:modern` Light and Dark
+  modes on both JavaFX and WPF.
 
 ### Future desktop host track (scheduled after active Stage 3 desktop & R milestones)
 
@@ -231,7 +253,58 @@ and the dedicated R example application + gallery UI/UX polish in `cloview-examp
      for the GTK 4 Quartz/macOS backend, HiDPI scaling, keyboard shortcuts and app-bundle
      packaging.
 
-## 3. Extensions considered and not planned for V1
+## 3. Stage 4 roadmap: Rich Document, High-Frequency Streaming & Agentic Desktop Components
+
+Stage 4 extends the JavaFX (`modules/javafx`) and ClojureCLR WPF (`modules/wpf`) desktop core
+for knowledge workbenches, local/cloud hybrid AI assistants, and rich technical reporting
+without turning ordinary desktop UI into a browser app. Full prop schemas and contracts are
+pre-allocated in **[`docs/COMPONENTS.md` §6](COMPONENTS.md#6-stage-4-pre-allocated-advanced-components-planned-placeholders--design-contracts)**,
+and the flagship end-to-end reference application (**`apps/nexus` — Local Research & Workspace
+Knowledge Agent**) is specified in **`cloview-examples/docs/ROADMAP.md`**:
+
+1. **`:ui/markdown-view` / `:cloview/markdown-view` (Theme-Synchronized Hybrid Markdown + HTML
+   High-Fidelity Viewer):**
+   WebView-backed document island rendering Markdown — including mixed Markdown + embedded
+   raw HTML tool/LLM outputs and local `README.md` / technical specifications — with
+   `cloview.core.theme/palette` injected as `:root` CSS variables (`:fluent` / `:gnome` /
+   `:modern` Light & Dark), offline ES2018 Markdown parsing, syntax-highlighted code blocks,
+   GFM tables and alerts, offline KaTeX math formulas, allowlist HTML sanitization, and
+   clickable inline citation anchors (`[doc:id]`, `[ext:arxiv]`) dispatching back to
+   `cloview.core.store` over `window.cloview.postMessage`.
+2. **`:ui/stream-view` + `cloview.core.stream` (Control-Plane / Data-Plane Decoupled
+   High-Frequency Stream View):**
+   Splits `cloview.core.store` (Control Plane: run state, step status, active `:stream-id`)
+   from high-frequency token and subprocess log chunks (Data Plane: `cloview.core.stream`).
+   Views pass only an immutable `:stream-id` while chunks flow through a monotonic `:seq`
+   ring/rope registry with atomic `(snapshot stream-id)` + `seq > N` delta subscription (zero
+   dropped or duplicated characters across tab/step switches), 30-60 Hz batch coalescing, and
+   `close-and-evict!` cleanup across two host modes:
+   - `:format :plain | :log`: zero-WebView native tail-append (`TextBox.AppendText` on WPF,
+     `TextArea.appendText` on JavaFX);
+   - `:format :markdown`: persistent offline WebView shell with **block-frozen incremental DOM
+     rendering** (preserving text selection in completed blocks), zero-compile
+     `CoreWebView2.PostWebMessageAsString` delta push on WPF, and `< 24 px` Smart
+     Follow-Bottom.
+3. **`:cloview/task-steps` / `:ui/task-tracker` (Collapsible Multi-State Step & Progress
+   Indicator):**
+   Collapsible workflow tracker (`Worked for 13m > 2/5 steps`) with accessible non-color-only
+   states (`:done`, `:in-progress`, `:awaiting-approval`, `:paused`, `:pending`, `:failed`,
+   `:skipped`), per-step duration/token telemetry, and click-to-inspect step selection binding
+   the detail pane to each step's `:stream-id` or archived report.
+4. **`:cloview/approval-banner` (`hitl-gate-card` — Airspace-Safe Inline Human-in-the-Loop
+   Gate):**
+   Native inline confirmation card (never using `:ui/modal`, avoiding Windows WPF `WebView2`
+   HWND airspace occlusion) for approving sandbox script runs, file writes outside `scratch/`,
+   and Cloud Frontier LLM token budgets.
+5. **Converged ClojureFX (`AtlantaFX` / `JMetro`) & `iNKORE.UI.WPF.Modern` Desktop Controls:**
+   Harmonized cross-host desktop controls pairing JavaFX `AtlantaFX` (`:modern`) / `JMetro`
+   (`:fluent`) styling with WinUI-grade `iNKORE.UI.WPF.Modern` templates on ClojureCLR WPF:
+   `:cloview/collapsible-drawer` / `:ui/expander`, `:ui/number-input` (`Spinner` /
+   `NumberBox`), `:ui/tree-view`, `:ui/file-drop-zone`, `:cloview/breadcrumb-bar`,
+   `:cloview/command-palette`, `:cloview/diff-preview`, `:cloview/citation-chip`, and native
+   pill `ToggleSwitch` rendering for `:ui/switch`.
+
+## 4. Extensions considered and not planned for V1
 
 | Idea | Status | Why |
 |---|---|---|
@@ -244,7 +317,7 @@ and the dedicated R example application + gallery UI/UX polish in `cloview-examp
 | New Flutter / mobile-specific capabilities | frozen at V1 ([`docs/FLUTTER_TARGET.md`](FLUTTER_TARGET.md)) | Early ClojureDart / Flutter parity is complete and preserved on `main` as an opt-in frozen baseline (decision 108); Stage 3+ focuses on JVM (JavaFX) and CLR (WPF) desktop targets. |
 | Embedding R in-process | not planned | See R_VISUALIZATION_INTEGRATION.md §2 (UI isolation, GPL linking, per-host bindings). |
 
-## 4. Future / Non-Priority for V1: store packaging
+## 5. Future / Non-Priority for V1: store packaging
 
 V1 apps are distributed directly: a zip, an installer, a DMG or an AppImage built with
 each toolkit's own tools:
@@ -261,7 +334,7 @@ needs.
 Facts below were checked on 2026-10-25; store policies change, so re-check them before
 a submission.
 
-### 4.1 Microsoft Store
+### 5.1 Microsoft Store
 
 - **Formats.** MSIX (`.msix`, `.msixbundle`); Microsoft recommends `.msixupload`, which
   bundles the packages with symbols. The Store re-signs MSIX packages, so no own
@@ -291,7 +364,7 @@ a submission.
 - **Registration.** Individual developer registration has been free since 10 Sep 2025
   ([Windows blog](https://blogs.windows.com/windowsdeveloper/2025/09/10/free-developer-registration-for-individual-developers-on-microsoft-store/)).
 
-### 4.2 Apple
+### 5.2 Apple
 
 - **Mac App Store (Guideline 2.4.5).**
   - Apps are sandboxed and "packaged and submitted using technologies provided in Xcode;
@@ -325,7 +398,7 @@ a submission.
   [Flutter iOS](https://docs.flutter.dev/deployment/ios) if using the frozen Flutter
   baseline.
 
-### 4.3 Linux
+### 5.3 Linux
 
 - **Flathub.**
   - Apps are built from source with no network during the build, with validated MetaInfo
@@ -345,7 +418,7 @@ a submission.
 - **For cloview,** the `:file/pick` effect (and any future save dialog) should go through
   the portal on Flatpak. Today it uses the toolkit dialogs.
 
-### 4.4 Google Play (opt-in frozen Flutter target)
+### 5.4 Google Play (opt-in frozen Flutter target)
 
 - **Billing.** Play Billing is required for unlocking "new features not available in the
   free version", except through enrolled programs
@@ -356,7 +429,7 @@ a submission.
   Indonesia, Singapore and Thailand, and globally in 2027
   ([Android](https://developer.android.com/developer-verification)).
 
-### 4.5 What cloview would add (Stage 4+)
+### 5.5 What cloview would add (Stage 4+)
 
 - `bb package:<target>` tasks that wrap `jpackage` and `dotnet publish` + MSIX.
 - A `:package` section in `cloview.edn` (app id, publisher, icons, entitlements).
