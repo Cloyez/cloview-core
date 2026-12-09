@@ -2,6 +2,8 @@
 
 **Write the app once, in Clojure, as data. Run it as a real native desktop app.**
 
+**English** | [简体中文](README.zh-Hans.md) | [繁體中文](README.zh-Hant.md)
+
 cloview is a declarative UI and application layer written in `.cljc`, rendered natively on
 desktop without bundling a browser for ordinary controls. This repository, **cloview-core**,
 is the framework: host adapters, universal design systems, the polyglot bridge to workers in
@@ -19,17 +21,138 @@ parity (`core`, `fx`, desktop `bridge`, `licensing`, `bb init --target flutter`,
 `fitness`, and `quant`) and stays green on `main`, while Stage 3+ development targets
 **JVM (JavaFX)** and **CLR (WPF)**. Details and commands: [`docs/FLUTTER_TARGET.md`](docs/FLUTTER_TARGET.md).
 
-## The problem
+## Strategic Desktop Architecture: Why Cloview, and Which Target Host?
 
-Small teams and solo developers building a **desktop tool** hit two walls:
+Electron, WPF, and JavaFX are not "good versus bad" stacks — they answer **"whose resources pay
+for whose efficiency"** differently:
 
-- **Native toolkits are deep, separate investments.** JavaFX brings FXML, CSS dialects, and its
-  scene graph; WPF brings XAML and dependency properties on Windows only. Skills learned on
-  one toolkit transfer poorly when platform requirements shift.
-- **Electron moves the cost into footprint and stack complexity.** An empty Windows x64
-  Electron build ships ~385 MB on disk and ~279 MB of process RAM
-  ([benchmark](https://github.com/Elanis/web-to-desktop-framework-comparison)), plus a full
-  JS bundler, frontend state stack, and main/renderer IPC layer.
+- **Electron (Chromium + Node.js)** trades end-user RAM, disk, and battery for peak Day-1 Web R&D
+  velocity, unbounded CSS expressiveness, and Web/Desktop code sharing.
+- **WPF (`.NET` / ClojureCLR)** trades macOS and Linux reach for peak Windows native integration,
+  sub-second startup, minimal resident memory (`40-120 MB`), and zero-JVM enterprise intranet
+  compliance.
+- **JavaFX (`JVM` / `cljfx`)** sits in the strategic middle: genuine non-Chromium cross-platform
+  reach across Windows, Linux, and macOS (`100-220 MB` RAM) backed by the full JVM compute
+  ecosystem.
+
+Before writing code, every desktop builder faces two sequential architectural decisions.
+
+### Decision 1: Chromium (`Electron`) vs. Non-Chromium Native (`Cloview`)
+
+#### Tension 1 — For Developers: Day-1 UI Velocity vs. Where the Engineering Pain Lives
+
+- **Electron's difficulty inflection arrives late, in the "engineering periphery".** Nothing beats
+  Web HTML/CSS (`Flexbox`, `Grid`, `Tailwind`), Chrome DevTools, HMR, and LLM first-pass Web UI
+  generation on Day 1. The friction compounds as the desktop tool matures: installer packaging and
+  OS code signing, asynchronous main/renderer IPC serialization, native C/C++ addon rebuilds
+  (`node-gyp` / N-API), frequent Chromium CVE security upgrades, and multi-process memory-leak
+  governance.
+- **Stock WPF and JavaFX invert that curve — pain concentrates in "UI expression itself".**
+  In-process OS, file-system, and compute access is effortless, whereas authoring modern interfaces
+  traditionally demands verbose XAML `ControlTemplate` boilerplate or JavaFX `-fx-*` CSS subsets,
+  `Skin` overrides, and 60 Hz pulse defaults. **Cloview is built specifically to compress this
+  native UI tax**: you write pure `.cljc` hiccup data once, backed by built-in `:fluent` /
+  `:gnome` / `:modern` design systems, `120 Hz` frame pacing, and `O(1)` `memo-view` subtree
+  fast-paths.
+
+#### Tension 2 — For Users: High-Net-Worth Core Hubs vs. The `40-200 MB` Utility Paradox
+
+- **Users gladly fund RAM for all-day core productivity hubs.** For flagship environments where
+  knowledge workers live all day — **Google Antigravity**, **Claude**, **VS Code**, **GitHub
+  Desktop**, **RemNote** — spending `300-800+ MB` of RAM is a fair trade, and Chromium's 120 Hz
+  GPU compositor feels silky smooth.
+- **Yet no user wants 5-8 extra Electron helpers devouring their machine.** Look at a realistic
+  power-user desktop baseline today: **Google Antigravity** resident in the background, **2+ heavy
+  creative or engineering suites** (Adobe Creative Cloud, Visual Studio / JetBrains), **Chrome
+  with 50+ open tabs**, **2+ Electron messengers** (Slack, WeChat, Telegram), plus daily calendar,
+  notes, meeting, and office suites. An empty Windows x64 Electron build already starts near
+  ~385 MB on disk and ~279 MB of process RAM
+  ([benchmark](https://github.com/Elanis/web-to-desktop-framework-comparison)).
+- **The counter-intuitive product truth:** for **single-purpose, domain-focused, or intermittent
+  utilities**, users hold an unspoken rule — *given the same functional result, do not consume
+  200+ MB of disk and 200-500 MB of idle RAM*. Staying inside **`40-200 MB` RAM** keeps your
+  product inside the user's **zero-friction comfort and retention zone**.
+
+![Chromium vs Non-Chromium Native Trade-off Matrix](docs/assets/tradeoff-chromium-vs-native-en.svg)
+
+> [!IMPORTANT]
+> **Trade-off Verdict 1 — Should You Choose Electron or a Non-Chromium Native Host?**
+>
+> **Choose Electron without hesitation if ANY of these three hold:**
+> 1. You depend heavily on rich Web UI component libraries, consumer-grade Web animations, or
+>    shared Web SaaS + Desktop frontend code;
+> 2. Your primary team or career accumulation is Web frontend and you have no long-term reason to
+>    invest in JVM, C#/.NET, or native Windows stacks;
+> 3. You are shipping a short-lived prototype, coursework, or visual showcase with zero end-user
+>    retention pressure and recipients insensitive to bundle size (subject only to submission or
+>    attachment size limits).
+>
+> **Confront the memory-budget constraint — and choose a Non-Chromium Native Host — when NONE of
+> the three apply:** ask honestly whether your tool's feature scope and brand pull justify a
+> `200-500 MB` resident tax on a machine already running Antigravity, Adobe/Visual Studio, 50+
+> Chrome tabs, and 2+ Electron IMs — or whether delivering the exact same capability in
+> **`40-200 MB`** eliminates user adoption resistance altogether.
+
+---
+
+### Decision 2: Beyond Chromium — `Clojure/JVM · JavaFX` vs. `ClojureCLR · WPF`
+
+Choosing a non-Chromium host accepts bounded UI chrome compared to full Web CSS in exchange for
+**reliable domain outcomes, high data density, native responsiveness, and lightweight delivery**.
+
+| Dimension | Electron (Chromium + Node.js) | WPF (`.NET 10` / ClojureCLR) | JavaFX (`JVM 21+` / `cljfx`) |
+|---|---|---|---|
+| **DX · UI Expression** | Unbounded HTML/CSS (`Flexbox` / `Grid` / Web ecosystems); Chrome DevTools + HMR | Stock XAML templates are heavy; Cloview maps `.cljc` data directly to built-in `.NET 10` Fluent `ThemeMode` + `:design` tokens | Stock `-fx-*` CSS subset is bounded; Cloview maps `.cljc` data to native `Modena` or `:modern` / `:fluent` / `:gnome` |
+| **DX · Local OS & Compute Interop** | Main/renderer async IPC + `node-gyp` / N-API native addon friction | Zero-copy in-process `.NET`, Win32, COM/Excel, `System.IO` + Cloview Mode B stdio bridge | Zero-copy in-process JVM / Scicloj ecosystem + Cloview Mode B stdio bridge |
+| **DX · AI & Vibe-Coding Ergonomics** | Highest raw Web UI pass rate, but DIY IPC, plot canvases, and desktop periphery | Static tag/event verification (`clj -M:static-check`) + turnkey Mode B, synced plots, `WebView2`, and ES256 licensing | Identical `.cljc` vocabulary (`clj -M:static-check`) + turnkey Mode B, synced plots, `WebView`, and ES256 licensing |
+| **UX · Bundle Size & Cold Start** | `150-385 MB` installer; multi-process browser cold start | `5-75 MB` (framework-dependent `.NET` to self-contained); `< 1 s` cold start | `60-130 MB` self-contained `jpackage` image; `1-2.5 s` cold start |
+| **UX · Idle / Typical RAM** | `200-500+ MB` baseline (grows across renderer/helper processes) | **`40-120 MB`** (lowest resident footprint on Windows) | **`100-220 MB`** (predictable JVM working set) |
+| **UX · Frame Pacing & Text / IME** | Silky 120 Hz Chromium GPU compositor; mature global IME | DirectX / Milcore composition, ClearType sub-pixel text, rock-solid Windows CJK IME | Cloview raises JavaFX pulse to `120 Hz` + `O(1)` `memo-view` + native Canvas plot overlays |
+| **Enterprise · Talent & Reuse ROI** | Largest Web talent pool; direct Web SaaS component reuse | Reuses `.NET` / C# corporate libraries + ~85-90% shared Cloview `.cljc` across hosts | Reuses JVM / Scicloj libraries + ~85-90% shared Cloview `.cljc` across Windows/macOS/Linux |
+| **Enterprise · Intranet & Audit Posture** | Chromium CVE patch cadence & heavy internal distribution packages | **Zero-JVM native Windows `.NET`** — passes strict no-JVM corporate & finance intranet rules without friction | Pair **BellSoft Liberica Full JDK 21+ LTS** (`GPLv2+CE`, bundled OpenJFX) with `jpackage` for zero endpoint JVM install and zero Oracle commercial audit risk |
+
+#### Three Strategic Forces Across `JavaFX` and `WPF`
+
+1. **Windows Native & "Silent .NET Enterprise / Finance Desks" (`ClojureCLR · WPF`):** delivers
+   `40-120 MB` RAM, `< 1 s` cold start, built-in `.NET 9 / .NET 10` Fluent `ThemeMode`, DirectX /
+   Milcore responsiveness, and direct `.NET` / Win32 / COM / Excel / `System.IO` interop. Crucially,
+   many **corporate, financial, trading, and industrial Windows intranets strictly prohibit
+   installing standalone JVMs on employee endpoints** (driven by enterprise IT lock-downs and fear
+   of **Oracle commercial Java license audits**). A native `.NET` WPF executable deploys cleanly as
+   a zero-JVM Windows citizen.
+2. **Cross-Platform Desktop & JVM Compute (`Clojure/JVM · JavaFX`):** runs one codebase across
+   **Windows, Linux, and macOS** (`100-220 MB` RAM, `60-130 MB` self-contained `jpackage` bundle)
+   with direct in-process access to Java and Scicloj data libraries. **Recommended JDK & Audit
+   Posture:** pair JavaFX with **BellSoft Liberica Full JDK (21+ LTS recommended)** — an
+   open-source `GPLv2+CE` OpenJDK distribution that bundles matching LTS OpenJFX
+   (`javafx.controls`, `javafx.web`, `jdk.jsobject`) out of the box — and ship a self-contained
+   `jpackage` runtime image so zero system-wide JVM installation or Oracle commercial Java license
+   exposure ever touches user machines.
+3. **The Vibe-Coding & Turnkey Polyglot Multiplier (Shared by Both):** both hosts share runnable
+   production-grade reference apps (`Fitness`, `Quant`, `Analytics`, `Fund`), maintained composite
+   components, `bb init` templates, and pre-built desktop engineering periphery — **Mode B**
+   JSON-RPC 2.0 stdio bridge for existing **R, Python, Scicloj, Java, or .NET** workloads, Tier 1
+   60-120 fps synchronized interactive charts, Tier 2 bidirectional `WebView`, offline ES256
+   licensing, and Stage 4 hybrid Markdown+HTML, high-frequency streaming, and task-tracker views.
+   In Vibe-Coding workflows, you wrap existing algorithms or experimental research scripts directly
+   into a responsive native desktop GUI without reinventing IPC, plot canvases, WebViews, or
+   licensing from scratch.
+
+![JavaFX vs WPF Strategic Positioning & Scorecard](docs/assets/tradeoff-javafx-vs-wpf-en.svg)
+
+> [!TIP]
+> **Trade-off Verdict 2 — Choosing Between `JavaFX` and `WPF` (Without Over-Thinking It)**
+>
+> - **Need cross-platform desktop (`Windows + Linux + macOS`)** -> **`Clojure/JVM · JavaFX`**
+>   (recommended runtime: **BellSoft Liberica Full JDK 21+ LTS** + self-contained `jpackage`).
+> - **Windows is enough — especially for "silent .NET internal tools", finance/trading desks,
+>   industrial hosts, or strict corporate Windows intranets disallowing JVMs** ->
+>   **`ClojureCLR · WPF`**.
+> - **OS coverage and visual nuances are secondary** -> pick the runtime ecosystem you already
+>   know best (**Java / JVM** vs. **C# / .NET CLR**).
+> - **Do not agonize upfront:** spin up a live demo around your real domain logic and inspect both!
+>   Because ~85-90% of a Cloview application is pure `.cljc` data, adding or switching the target
+>   host (`bb target:add wpf` or `bb target:add javafx`) takes minutes rather than a rewrite.
 
 ## Who cloview is for
 
@@ -179,7 +302,7 @@ provides three active universal design systems (`:fluent`, `:gnome`, `:modern`, 
 Compare target hosts, preview live `:fluent` / `:gnome` / `:modern` Light & Dark colour tokens,
 and generate ready-to-paste `bb init` commands, entry points, and localized AI prompts
 (**Workflow 1: Vibe-Coding 4-Question Interview** and **Workflow 2: Power-User Stack Constraint
-Block**) in English, Français, 简体中文, 繁體中文(香港), and 繁體中文(台灣):
+Block**) in English, Français, 简体中文, and 繁體中文:
 
 - **In browser:** **[Launch Live Target Selector & AI Prompt Builder](https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html)**
 - **Offline:** open **[`docs/selector.html`](docs/selector.html)** directly in any browser (zero external requests)
@@ -226,7 +349,7 @@ copying patterns or whole modules into commercial or open-source projects is wel
 | **Fitness** (flagship Mode A) | 5-tab workout tracker (~90% shared `.cljc`): keyed lists, multi-select filter chips, plan builder, heart-rate import, month calendar, and `:ui/native` anatomy heatmap/charts verified against 37 frozen business oracles | JavaFX, WPF (+ frozen Flutter) | [`apps/fitness`][fitness] (MIT) |
 | **Quant** (Mode B + Licensing) | Quantitative simulation desk pairing a single-file Java JSON-RPC 2.0 engine (`$/progress`, `$/stream` Monte Carlo batches, cancellation) with metered 3-use trials and offline ES256 feature unlock (`cloview.licensing`) | JavaFX, WPF (+ frozen Flutter) | [`apps/quant`][quant] (MIT) |
 | **Analytics** (Mode B Polyglot) | Live-switchable **R** (`ggplot2` + `plotly`), **Scicloj** (`Kindly` Vega-Lite + Java2D), and **Python 3** workers (`:backend/stop` single-process switching), Tier 1 60-120 fps `:ui/interactive-plot` brushing linked to KPIs & OLS regression, and Tier 2 `:ui/webview` islands | JavaFX, WPF | [`apps/analytics`][analytics] (MIT) |
-| **Fund** (Quant Signals & Synced Zoom) | Zero-lookahead 8-step fund/ETF signal engine across **Scicloj**, **R**, and **Python 3**, **3-chart synchronized X-axis date-range zooming** (`:ui/interactive-plot` aligned `coordmap`s + 3-row shared-X `:ui/webview`), CN (Eastmoney/DayFund/`fundgz`) & Global (Yahoo/Stooq) crawlers, and CSV desk | JavaFX, WPF | [`apps/fund`][fund] (MIT) |
+| **Fund** (Quant Signals & Synced Zoom) | Zero-lookahead 8-step fund/ETF signal engine across **Scicloj**, **R**, and **Python 3**, **3-chart synchronized X-axis date-range zooming** (`:ui/interactive-plot` aligned `coordmap`s + 3-row shared-X `:ui/webview`), multi-source fund/ETF crawlers (Eastmoney/DayFund/`fundgz`/Yahoo/Stooq), and CSV desk | JavaFX, WPF | [`apps/fund`][fund] (MIT) |
 | **Greeter** | Minimal complete app plus a kitchen sink of every canonical tag; CI and Windows harness smoke target | JavaFX, WPF (+ frozen Flutter) | [`examples/greeter`](examples/greeter) (EPL-2.0 OR GPL-2.0-or-later) |
 
 Built something with cloview? Add it to the community gallery in
@@ -238,7 +361,7 @@ Built something with cloview? Add it to the community gallery in
 |---|---|
 | **[`docs/DEVELOPER_MANUAL.md`](docs/DEVELOPER_MANUAL.md)** | **Start here:** `apps/analytics` & `apps/fund` walkthroughs, Mode A & Mode B polyglot guide, store/effects architecture, `memo-view` responsiveness cookbook, manual deps, requirements, and AI Prompt Builder presets |
 | **[`docs/COMPONENTS.md`](docs/COMPONENTS.md)** | **Component reference:** every layout container, control, desktop primitive (`:ui/interactive-plot`, `:ui/webview`), design/plot/licensing composite, and Stage 4 pre-allocated component contract |
-| [`docs/selector.html`](docs/selector.html) | Standalone 5-locale (`en`, `fr`, `zh-CN`, `zh-HK`, `zh-TW`) Target Host × OS × Design System configurator & AI Prompt Builder ([live preview](https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html)) |
+| [`docs/selector.html`](docs/selector.html) | Standalone multilingual Target Host × OS × Design System configurator & AI Prompt Builder ([live preview](https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html)) |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Core architecture, reconciler design, vocabulary invariants, portability rules, and verification structure |
 | [`docs/POLYGLOT_BACKEND_ARCHITECTURE.md`](docs/POLYGLOT_BACKEND_ARCHITECTURE.md) | Mode A vs Mode B, `cloview-bridge/1` JSON-RPC 2.0 wire specification, manifests, and process lifecycle |
 | [`docs/R_VISUALIZATION_INTEGRATION.md`](docs/R_VISUALIZATION_INTEGRATION.md) | Mode B & R visualization (`cloview.bridge.plot`, `cloview.bridge.plot-r`), Tier 1 `coordmap` overlays, Tier 2 `htmlwidgets`, and portable R packaging |
@@ -333,7 +456,7 @@ covers that repository's code only, so their code can be copied freely.
   - Portable unit suites, off-screen JavaFX & WPF GUI smokes, `Fitness` (37/37 business
     oracles), `Quant` (Java Mode B + ES256 licensing), `Analytics` (R / Scicloj / Python live
     switching + Tier 1 & Tier 2 interactive plots), and `Fund` (zero-lookahead quant oracle +
-    3-chart synchronized X-axis zoom + CN/Global crawlers);
+    3-chart synchronized X-axis zoom + multi-source crawlers);
   - Frozen V1 Flutter (`modules/flutter`): `greeter`, `fitness` (47 Dart tests + 37 oracles),
     and `quant` verified on Windows ([`docs/FLUTTER_TARGET.md`](docs/FLUTTER_TARGET.md)).
 - **Shipped capabilities:** `bb init` starter & `bb target:add`; universal design systems

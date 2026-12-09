@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="520" viewBox="0 0 960 520" role="img" aria-labelledby="c1-hans-title c1-hans-desc">
+  <title id="c1-hans-title">决策 01 - Chromium (Electron) 与非 Chromium 原生桌面宿主取舍矩阵</title>
+  <desc id="c1-hans-desc">用户内存容忍区间与使用频率及工作流核心度对比图，涵盖 ClojureCLR WPF、Clojure/JVM JavaFX、Electron 单一功能小工具与 Electron 全天候核心生产力工具。</desc>
+
+  <!-- Outer Card for 100% legibility on both GitHub Light and Dark modes -->
+  <rect x="1" y="1" width="958" height="518" rx="12" ry="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5"/>
+  <path d="M 13 2 H 947 A 11 11 0 0 1 958 13 V 85 H 2 V 13 A 11 11 0 0 1 13 2 Z" fill="#F8FAFC"/>
+  <line x1="2" y1="85" x2="958" y2="85" stroke="#E2E8F0" stroke-width="1"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', Roboto, Helvetica, Arial, sans-serif">
+    <!-- Top Executive Header -->
+    <rect x="24" y="14" width="322" height="20" rx="4" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1"/>
+    <text x="34" y="27.5" font-size="10.2" font-weight="700" fill="#0F766E" letter-spacing="0.4">决策 01 · CHROMIUM 与非 CHROMIUM 原生宿主边界</text>
+    <text x="936" y="27.5" text-anchor="end" font-size="10.2" font-weight="600" fill="#64748B">气泡面积 = 典型安装包 / 磁盘占用体积 (MB)</text>
+
+    <text x="24" y="52" font-size="17.5" font-weight="700" fill="#0F172A">用户内存容忍区间 vs. 使用频率与工作流核心度</text>
+    <text x="24" y="72" font-size="11.8" fill="#475569">用户愿为全天候核心生产力中枢分配内存，但在重度日常负载下会本能排斥 200-500 MB 的单一功能小工具。</text>
+
+    <!-- Left Matrix Plot: x = 88..638 (w=550), y = 98..438 (h=340) -->
+    <!-- Zone 2: Upper-Left Rose Band -->
+    <rect x="88" y="98" width="307" height="220" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1"/>
+    <!-- Zone 3: Upper-Right Indigo Band -->
+    <rect x="395" y="98" width="243" height="220" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1"/>
+    <!-- Zone 1: Bottom Emerald Band -->
+    <rect x="88" y="318" width="550" height="120" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1"/>
+
+    <!-- Subtle Reference Gridlines -->
+    <line x1="88" y1="208" x2="638" y2="208" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="3 3" stroke-opacity="0.75"/>
+    <line x1="88" y1="378" x2="638" y2="378" stroke="#6EE7B7" stroke-width="1" stroke-dasharray="3 3" stroke-opacity="0.65"/>
+    <line x1="395" y1="98" x2="395" y2="318" stroke="#94A3B8" stroke-width="1.2" stroke-dasharray="4 3"/>
+
+    <!-- 200 MB Resident Threshold Line -->
+    <line x1="88" y1="318" x2="638" y2="318" stroke="#059669" stroke-width="1.8" stroke-dasharray="6 4"/>
+    <rect x="476" y="309" width="154" height="18" rx="9" fill="#059669"/>
+    <text x="553" y="321.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#FFFFFF">200 MB 常驻内存容忍阈值</text>
+
+    <!-- Zone 2 Header Badge -->
+    <rect x="98" y="106" width="286" height="21" rx="4" fill="#FFE4E6" stroke="#FDA4AF" stroke-width="1"/>
+    <text x="106" y="120" font-size="10" font-weight="700" fill="#9F1239">200-500+ MB · 低频小工具内存劝退高压区</text>
+    <text x="106" y="137" font-size="9.6" fill="#BE123C">“一个单一功能小工具凭什么吃掉 350 MB 内存？”</text>
+
+    <!-- Zone 3 Header Badge -->
+    <rect x="405" y="106" width="223" height="21" rx="4" fill="#E0E7FF" stroke="#A5B4FC" stroke-width="1"/>
+    <text x="413" y="120" font-size="10" font-weight="700" fill="#3730A3">高净值核心生产力豁免区</text>
+
+    <!-- Zone 1 Header Badge -->
+    <rect x="96" y="325" width="234" height="33" rx="4" fill="#D1FAE5" stroke="#6EE7B7" stroke-width="1"/>
+    <text x="104" y="339" font-size="10" font-weight="700" fill="#065F46">40-200 MB · 用户无感常驻舒适区</text>
+    <text x="104" y="352" font-size="9.3" fill="#047857">高频/低频工具均无内存焦虑与安装阻力</text>
+
+    <!-- Bubble 3: Focused Utility on Electron (cx=235, cy=202, r=44) -->
+    <circle cx="235" cy="202" r="44" fill="#F43F5E" fill-opacity="0.20" stroke="#E11D48" stroke-width="1.8" stroke-dasharray="5 3"/>
+    <circle cx="235" cy="202" r="3" fill="#E11D48"/>
+    <rect x="120" y="253" width="230" height="42" rx="5" fill="#FFFFFF" fill-opacity="0.94" stroke="#FDA4AF" stroke-width="1"/>
+    <text x="235" y="269" text-anchor="middle" font-size="10.6" font-weight="700" fill="#9F1239">基于 Electron 的单一功能小工具</text>
+    <text x="235" y="285" text-anchor="middle" font-size="9.6" fill="#475569">200-500 MB 内存 · 150-385 MB 磁盘</text>
+
+    <!-- Bubble 4: All-Day Core Hubs (Electron) (cx=516, cy=186, r=48) -->
+    <circle cx="516" cy="186" r="48" fill="#6366F1" fill-opacity="0.20" stroke="#4F46E5" stroke-width="1.8"/>
+    <circle cx="516" cy="186" r="3" fill="#4F46E5"/>
+    <rect x="405" y="241" width="222" height="56" rx="5" fill="#FFFFFF" fill-opacity="0.94" stroke="#C7D2FE" stroke-width="1"/>
+    <text x="516" y="257" text-anchor="middle" font-size="10.5" font-weight="700" fill="#3730A3">全天候核心生产力中枢 (Electron)</text>
+    <text x="516" y="273" text-anchor="middle" font-size="9.5" fill="#334155">Antigravity · Claude · VS Code</text>
+    <text x="516" y="288" text-anchor="middle" font-size="9.3" fill="#64748B">GitHub Desktop · RemNote (300-800+ MB)</text>
+
+    <!-- Bubble 2: Clojure/JVM · JavaFX (cx=365, cy=350, r=26) -->
+    <circle cx="365" cy="350" r="26" fill="#0EA5E9" fill-opacity="0.24" stroke="#0284C7" stroke-width="2"/>
+    <circle cx="365" cy="350" r="3" fill="#0284C7"/>
+    <line x1="391" y1="350" x2="404" y2="350" stroke="#0284C7" stroke-width="1.3"/>
+    <rect x="404" y="332" width="224" height="41" rx="5" fill="#FFFFFF" fill-opacity="0.96" stroke="#7DD3FC" stroke-width="1"/>
+    <text x="412" y="348" font-size="10.6" font-weight="700" fill="#0369A1">Clojure/JVM · JavaFX (Cloview)</text>
+    <text x="412" y="364" font-size="9.5" fill="#334155">100-220 MB 内存 · 60-130 MB jpackage</text>
+
+    <!-- Bubble 1: ClojureCLR · WPF (cx=195, cy=386, r=18) -->
+    <circle cx="195" cy="386" r="18" fill="#10B981" fill-opacity="0.26" stroke="#059669" stroke-width="2"/>
+    <circle cx="195" cy="386" r="3" fill="#059669"/>
+    <line x1="213" y1="392" x2="228" y2="402" stroke="#059669" stroke-width="1.3"/>
+    <rect x="228" y="384" width="224" height="41" rx="5" fill="#FFFFFF" fill-opacity="0.96" stroke="#6EE7B7" stroke-width="1"/>
+    <text x="236" y="400" font-size="10.6" font-weight="700" fill="#047857">ClojureCLR · WPF (Cloview)</text>
+    <text x="236" y="416" font-size="9.5" fill="#334155">40-120 MB 内存 · 5-75 MB 磁盘体积</text>
+
+    <!-- Axes & Tick Labels -->
+    <line x1="88" y1="98" x2="88" y2="438" stroke="#334155" stroke-width="1.5"/>
+    <line x1="88" y1="438" x2="638" y2="438" stroke="#334155" stroke-width="1.5"/>
+
+    <!-- Y-Axis Ticks -->
+    <line x1="83" y1="98" x2="88" y2="98" stroke="#334155" stroke-width="1.2"/>
+    <text x="79" y="102" text-anchor="end" font-size="10" fill="#475569">600+ MB</text>
+
+    <line x1="83" y1="208" x2="88" y2="208" stroke="#334155" stroke-width="1.2"/>
+    <text x="79" y="212" text-anchor="end" font-size="10" fill="#475569">400 MB</text>
+
+    <line x1="83" y1="318" x2="88" y2="318" stroke="#059669" stroke-width="1.5"/>
+    <text x="79" y="322" text-anchor="end" font-size="10.2" font-weight="700" fill="#047857">200 MB</text>
+
+    <line x1="83" y1="378" x2="88" y2="378" stroke="#334155" stroke-width="1"/>
+    <text x="79" y="382" text-anchor="end" font-size="9.8" fill="#64748B">100 MB</text>
+
+    <line x1="83" y1="438" x2="88" y2="438" stroke="#334155" stroke-width="1.2"/>
+    <text x="79" y="441" text-anchor="end" font-size="10" fill="#475569">0 MB</text>
+
+    <!-- Y-Axis Title -->
+    <text x="22" y="268" transform="rotate(-90 22 268)" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0F172A">空闲 / 常驻物理内存占用 (RAM MB)</text>
+
+    <!-- X-Axis Labels -->
+    <text x="90" y="456" text-anchor="start" font-size="10.2" fill="#475569">&lt;- 低频调用 / 单一领域专精小工具</text>
+    <text x="636" y="456" text-anchor="end" font-size="10.2" font-weight="600" fill="#3730A3">全天候驻留核心生产力中枢 -&gt;</text>
+    <text x="363" y="479" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0F172A">用户使用频率与日常工作流核心度</text>
+    <text x="88" y="503" font-size="9.3" fill="#64748B">注：数据对应桌面端 x64 典型常驻内存工作集与独立分发安装包体积（.NET 10 / jpackage / Electron Builder）。</text>
+
+    <!-- Right Consulting Insight Panel: x = 658..936 (w=278) -->
+    <!-- Card 1: Typical Power-User Baseline Load -->
+    <rect x="658" y="98" width="278" height="142" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="672" y="117" font-size="11.2" font-weight="700" fill="#0F172A">现代桌面重度用户内存基线负载</text>
+    <text x="672" y="132" font-size="9.5" fill="#64748B">为何用户电脑难再容忍多个重型小工具：</text>
+    <text x="672" y="151" font-size="9.8" fill="#334155">· Google Antigravity / AI IDE 后台常驻</text>
+    <text x="672" y="169" font-size="9.8" fill="#334155">· 2+ 大型专业套件 (Adobe CC / Visual Studio)</text>
+    <text x="672" y="187" font-size="9.8" fill="#334155">· 开启 50+ 活跃标签页的 Chrome 浏览器</text>
+    <text x="672" y="205" font-size="9.8" fill="#334155">· 2+ Electron 通讯软件 (Slack / 微信 / TG)</text>
+    <text x="672" y="223" font-size="9.8" fill="#334155">· 日常日历、笔记、视频会议与办公文档套件</text>
+
+    <!-- Card 2: Developer Pain Inflection (DX) -->
+    <rect x="658" y="250" width="278" height="138" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="672" y="269" font-size="11.2" font-weight="700" fill="#0F172A">研发体验与复杂度拐点 (DX)</text>
+    <text x="672" y="288" font-size="9.8" font-weight="700" fill="#9F1239">Electron · 痛点在后期“工程外围”</text>
+    <text x="672" y="303" font-size="9.4" fill="#475569">Web 起步极快 -&gt; 后期受困于 IPC 通信、</text>
+    <text x="672" y="317" font-size="9.4" fill="#475569">签名打包、C++ 原生扩展与内存泄漏治理。</text>
+    <line x1="672" y1="329" x2="922" y2="329" stroke="#E2E8F0" stroke-width="1"/>
+    <text x="672" y="346" font-size="9.8" font-weight="700" fill="#047857">Cloview · 抹平原生 UI 表达门槛</text>
+    <text x="672" y="361" font-size="9.4" fill="#475569">纯 .cljc 数据驱动 UI + 120 Hz memo-view，</text>
+    <text x="672" y="375" font-size="9.4" fill="#475569">告别 XAML/FXML 样板代码，稳居 40-200 MB。</text>
+
+    <!-- Card 3: Bubble Area Legend -->
+    <rect x="658" y="398" width="278" height="98" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="672" y="415" font-size="10.4" font-weight="700" fill="#0F172A">气泡面积图例（安装包 / 磁盘体积）</text>
+
+    <circle cx="702" cy="451" r="11" fill="#10B981" fill-opacity="0.26" stroke="#059669" stroke-width="1.5"/>
+    <text x="702" y="486" text-anchor="middle" font-size="9.3" font-weight="600" fill="#334155">~50 MB</text>
+
+    <circle cx="790" cy="449" r="17" fill="#0EA5E9" fill-opacity="0.24" stroke="#0284C7" stroke-width="1.5"/>
+    <text x="790" y="486" text-anchor="middle" font-size="9.3" font-weight="600" fill="#334155">~120 MB</text>
+
+    <circle cx="884" cy="446" r="24" fill="#F43F5E" fill-opacity="0.20" stroke="#E11D48" stroke-width="1.5" stroke-dasharray="4 2"/>
+    <text x="884" y="486" text-anchor="middle" font-size="9.3" font-weight="600" fill="#334155">~300+ MB</text>
+  </g>
+</svg>
