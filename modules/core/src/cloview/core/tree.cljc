@@ -94,6 +94,19 @@
    :ui/webview          {:kind :control :children :none
                          :events {:on-message :value
                                   :on-load :value
+                                  :on-error :value}}
+   :ui/markdown-view    {:kind :control :children :none
+                         :events {:on-citation-click :value
+                                  :on-link-click :value
+                                  :on-copy-code :value
+                                  :on-load :value
+                                  :on-error :value}}
+   :ui/stream-view      {:kind :control :children :none
+                         :events {:on-citation-click :value
+                                  :on-link-click :value
+                                  :on-copy-code :value
+                                  :on-follow-change :boolean
+                                  :on-load :value
                                   :on-error :value}}})
 
 (def all-tags
@@ -280,12 +293,13 @@
   ;; children that need a bounded width when placed in a row (a wrap must know where
   ;; to break its runs)
   #{:ui/text-input :ui/text-area :ui/select :ui/progress :ui/slider :ui/webview
+    :ui/markdown-view :ui/stream-view
     :ui/column :ui/grid :ui/wrap :ui/scroll :ui/tabs :ui/split-view})
 
 (def ^:private height-hungry
   ;; children that need a bounded height when placed in a column (tabs host pages, which
   ;; are usually scroll views or split views themselves; webviews have no intrinsic size)
-  #{:ui/scroll :ui/split-view :ui/tabs :ui/webview})
+  #{:ui/scroll :ui/split-view :ui/tabs :ui/webview :ui/markdown-view :ui/stream-view})
 
 (def ^:private decorator-tags
   ;; single-child wrappers whose layout needs are those of their content
@@ -318,7 +332,7 @@
         tag (:tag inner)
         sized? (fn [dim]
                  (some #(or (some? (get-in % [:props :style dim]))
-                            (and (= :ui/webview (:tag %))
+                            (and (contains? #{:ui/webview :ui/markdown-view :ui/stream-view} (:tag %))
                                  (some? (get-in % [:props dim]))))
                        chain))]
     (cond

@@ -142,16 +142,23 @@
   (is (= :value (t/payload-kind :ui/image :on-error))))
 
 (deftest desktop-tags-spec-and-grow
-  (is (= #{:ui/progress :ui/slider :ui/divider :ui/text-area :ui/interactive-plot :ui/webview}
+  (is (= #{:ui/progress :ui/slider :ui/divider :ui/text-area :ui/interactive-plot
+           :ui/webview :ui/markdown-view :ui/stream-view}
          (set (keys t/desktop-tags))))
   (is (not (contains? t/v1-tags :ui/webview)) "v1-tags remains untouched at 21 keys")
+  (is (not (contains? t/v1-tags :ui/markdown-view)))
+  (is (not (contains? t/v1-tags :ui/stream-view)))
   (is (= 21 (count t/v1-tags)))
-  (is (= 27 (count t/all-tags)))
+  (is (= 29 (count t/all-tags)))
   (is (contains? t/all-tags :ui/webview))
+  (is (contains? t/all-tags :ui/markdown-view))
+  (is (contains? t/all-tags :ui/stream-view))
   (is (= {:prop :value :event :on-change :default 0.0} (t/controlled :ui/slider)))
   (is (= {:prop :value :event :on-change :default ""} (t/controlled :ui/text-area)))
   (is (nil? (t/controlled :ui/interactive-plot)))
   (is (nil? (t/controlled :ui/webview)))
+  (is (nil? (t/controlled :ui/markdown-view)))
+  (is (nil? (t/controlled :ui/stream-view)))
   (is (= :value (t/payload-kind :ui/slider :on-change)))
   (is (= :string (t/payload-kind :ui/text-area :on-change)))
   (is (= [:value :value :value :value]
@@ -160,21 +167,29 @@
   (is (= [:value :value :value]
          (mapv #(t/payload-kind :ui/webview %)
                [:on-message :on-load :on-error])))
+  (is (= [:value :value :value :value :value]
+         (mapv #(t/payload-kind :ui/markdown-view %)
+               [:on-citation-click :on-link-click :on-copy-code :on-load :on-error])))
+  (is (= [:value :value :value :boolean :value :value]
+         (mapv #(t/payload-kind :ui/stream-view %)
+               [:on-citation-click :on-link-click :on-copy-code :on-follow-change :on-load :on-error])))
   (testing "desktop controls take no children"
-    (doseq [tag [:ui/progress :ui/slider :ui/divider :ui/text-area :ui/interactive-plot :ui/webview]]
+    (doseq [tag [:ui/progress :ui/slider :ui/divider :ui/text-area :ui/interactive-plot
+                 :ui/webview :ui/markdown-view :ui/stream-view]]
       (is (= [] (t/problems (t/normalize [tag {}]))))
       (is (seq (t/problems (t/normalize [tag {} [:ui/text "bad"]]))))))
-  (testing "progress, slider and text-area grow in rows when unsized; webview grows in rows and columns unless sized; divider and interactive-plot stay intrinsic"
+  (testing "progress, slider and text-area grow in rows when unsized; webview, markdown-view and stream-view grow in rows and columns unless sized; divider and interactive-plot stay intrinsic"
     (doseq [tag [:ui/progress :ui/slider :ui/text-area]]
       (is (= 1 (t/effective-grow :ui/row (t/normalize [tag {}]))))
       (is (= 0 (t/effective-grow :ui/row (t/normalize [tag {:style {:width 120}}]))))
       (is (= 0 (t/effective-grow :ui/column (t/normalize [tag {}])))))
-    (is (= 1 (t/effective-grow :ui/row (t/normalize [:ui/webview {}]))))
-    (is (= 1 (t/effective-grow :ui/column (t/normalize [:ui/webview {}]))))
-    (is (= 0 (t/effective-grow :ui/row (t/normalize [:ui/webview {:width 640}]))))
-    (is (= 0 (t/effective-grow :ui/column (t/normalize [:ui/webview {:height 400}]))))
-    (is (= 0 (t/effective-grow :ui/row (t/normalize [:ui/webview {:style {:width 640}}]))))
-    (is (= 0 (t/effective-grow :ui/column (t/normalize [:ui/webview {:style {:height 400}}]))))
+    (doseq [tag [:ui/webview :ui/markdown-view :ui/stream-view]]
+      (is (= 1 (t/effective-grow :ui/row (t/normalize [tag {}]))))
+      (is (= 1 (t/effective-grow :ui/column (t/normalize [tag {}]))))
+      (is (= 0 (t/effective-grow :ui/row (t/normalize [tag {:width 640}]))))
+      (is (= 0 (t/effective-grow :ui/column (t/normalize [tag {:height 400}]))))
+      (is (= 0 (t/effective-grow :ui/row (t/normalize [tag {:style {:width 640}}]))))
+      (is (= 0 (t/effective-grow :ui/column (t/normalize [tag {:style {:height 400}}])))))
     (is (= 0 (t/effective-grow :ui/row (t/normalize [:ui/divider {:orientation :vertical}]))))
     (is (= 0 (t/effective-grow :ui/column (t/normalize [:ui/divider]))))
     (is (= 0 (t/effective-grow :ui/row (t/normalize [:ui/interactive-plot {}]))))

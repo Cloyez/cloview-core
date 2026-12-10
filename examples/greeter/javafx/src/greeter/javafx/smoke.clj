@@ -13,8 +13,10 @@
             [clojure.string :as str]
             [cloview.core.components :as comp]
             [cloview.core.store :as st]
+            [cloview.core.stream :as stream]
             [cloview.javafx.app :as app]
             [cloview.javafx.plot-canvas :as plot-canvas]
+            [cloview.javafx.stream-view :as stream-view]
             [cloview.javafx.theme :as jfx-theme]
             [cloview.javafx.webview :as webview]
             [cloview.verify.report :as report]
@@ -763,6 +765,267 @@
       (report/check! rep "scroll/render-errors" [] @errors {:critical? false}))
     (on-fx #(.close stage))))
 
+(def ^:private stage4-initial-md
+  (str "# Synthesis Report\n\n"
+       "Findings cite [doc:paper-7] and [Spec](docs/spec.md).\n\n"
+       "```clojure\n(+ 1 2)\n```\n\n"
+       "<script>window.__xss = 1;</script><kbd>Ctrl+K</kbd>"))
+
+(def ^:private stage4-handlers
+  {:events-db
+   {:s4/select-step (fn [db [_ id]] (assoc db :selected-step id))
+    :s4/toggle-steps (fn [db [_ open?]] (assoc db :steps-expanded? open?))
+    :s4/approve (fn [db [_ gid]] (update db :approvals conj gid))
+    :s4/reject (fn [db [_ gid]] (update db :rejections conj gid))
+    :s4/toggle-drawer (fn [db [_ open?]] (assoc db :drawer-open? open?))
+    :s4/set-md (fn [db [_ md]] (assoc db :markdown md))
+    :s4/set-theme (fn [db [_ mode]] (assoc db :cloview/theme mode))
+    :s4/set-log-stream (fn [db [_ sid]] (assoc db :log-stream sid))
+    :s4/md-loaded (fn [db [_ p]] (update db :md-loads conj p))
+    :s4/md-cite (fn [db [_ p]] (update db :citations conj p))
+    :s4/md-link (fn [db [_ p]] (update db :links conj p))
+    :s4/md-copy (fn [db [_ p]] (update db :copies conj p))
+    :s4/md-err (fn [db [_ p]] (update db :errors conj p))
+    :s4/stream-loaded (fn [db [_ p]] (update db :stream-loads conj p))}})
+
+(defn- stage4-smoke-view [db]
+  [:ui/column {:gap 8 :style {:padding 10} :test-id "s4-root"}
+   [:cloview/task-steps
+    {:test-id "s4-steps"
+     :summary "Worked for 14s"
+     :expanded? (:steps-expanded? db true)
+     :selected-step-id (:selected-step db :step-1)
+     :on-select-step [:s4/select-step]
+     :on-toggle-expand [:s4/toggle-steps]
+     :steps [{:id :step-1 :title "Ingest corpus" :status :done :duration-text "2s"}
+             {:id :step-2 :title "Stream synthesis" :status :in-progress}
+             {:id :step-3 :title "Export report" :status :awaiting-approval}]}]
+   [:cloview/approval-banner
+    {:test-id "s4-approval"
+     :gate-id "gate-export-1"
+     :kind :file-write
+     :title "Approve report export"
+     :description "Confirm writing outside scratch/."
+     :details [{:label "Target" :value "reports/q4.md"}]
+     :on-approve [:s4/approve]
+     :on-reject [:s4/reject]}]
+   [:cloview/diff-preview
+    {:test-id "s4-diff"
+     :path "src/pipeline.clj"
+     :diff "--- a/src/pipeline.clj\n+++ b/src/pipeline.clj\n@@ -1,2 +1,2 @@\n- (def limit 10)\n+ (def limit 50)"
+     :max-height 120}]
+   [:cloview/collapsible-drawer
+    {:test-id "s4-drawer"
+     :title "Sandbox Log"
+     :expanded? (:drawer-open? db true)
+     :on-toggle [:s4/toggle-drawer]}
+    [:ui/stream-view {:test-id "s4-stream-log"
+                      :stream-id (:log-stream db :s4-jfx/log-a)
+                      :format :log
+                      :max-lines 4
+                      :height 110}]]
+   [:ui/markdown-view
+    {:test-id "s4-md"
+     :markdown (:markdown db)
+     :height 180
+     :on-load [:s4/md-loaded]
+     :on-citation-click [:s4/md-cite]
+     :on-link-click [:s4/md-link]
+     :on-copy-code [:s4/md-copy]
+     :on-error [:s4/md-err]}]
+   [:ui/stream-view
+    {:test-id "s4-stream-md"
+     :stream-id :s4-jfx/md-stream
+     :format :markdown
+     :height 180
+     :on-load [:s4/stream-loaded]
+     :on-citation-click [:s4/md-cite]
+     :on-error [:s4/md-err]}]])
+
+(defn- stage4-checks! [rep]
+  (comp/register!)
+  (st/register-handlers! stage4-handlers)
+  (stream/open! :s4-jfx/log-a {:reset? true})
+  (stream/open! :s4-jfx/log-b {:reset? true})
+  (stream/open! :s4-jfx/md-stream {:reset? true})
+  (try
+    (stream/append! :s4-jfx/log-a "boot-1\n")
+    (stream/append! :s4-jfx/log-b "alt-stream\n")
+    (stream/append! :s4-jfx/md-stream "# Stream Heading\n\nFirst completed block.\n\nActive tail")
+    (let [errors (atom [])
+          store (st/create-store {:db {:cloview/design :modern
+                                       :cloview/theme :light
+                                       :steps-expanded? true
+                                       :selected-step :step-1
+                                       :drawer-open? true
+                                       :log-stream :s4-jfx/log-a
+                                       :markdown stage4-initial-md
+                                       :approvals []
+                                       :rejections []
+                                       :md-loads []
+                                       :stream-loads []
+                                       :citations []
+                                       :links []
+                                       :copies []
+                                       :errors []}})
+          stage-p (promise)
+          {:keys [mounted stop!]}
+          (app/start! {:store store
+                       :view stage4-smoke-view
+                       :title "stage4 smoke"
+                       :width 720
+                       :height 860
+                       :showing false
+                       :install-effects? false
+                       :design :modern
+                       :error-handler (fn [^Throwable e]
+                                        (swap! errors conj (str e))
+                                        (.printStackTrace e))
+                       :wrap-desc (fn [desc]
+                                    {:fx/type fx/ext-on-instance-lifecycle
+                                     :on-created #(deliver stage-p %)
+                                     :desc desc})})]
+      (deref mounted timeout-ms nil)
+      (settle!)
+      (let [^Stage stage (deref stage-p timeout-ms nil)
+            ^Button step2-btn (on-fx #(lookup stage "s4-steps/step-2"))
+            ^Button approve-btn (on-fx #(lookup stage "s4-approval/approve"))
+            ^StackPane log-sp (on-fx #(lookup stage "s4-stream-log"))
+            ^StackPane md-sp (on-fx #(lookup stage "s4-md"))
+            ^StackPane smd-sp (on-fx #(lookup stage "s4-stream-md"))]
+        (report/check! rep "stage4/composites-mounted"
+                       [true true true true]
+                       (on-fx #(vector (some? (lookup stage "s4-steps"))
+                                       (some? (lookup stage "s4-approval"))
+                                       (some? (lookup stage "s4-diff/scroll"))
+                                       (some? (lookup stage "s4-drawer"))))
+                       {:critical? false})
+        (on-fx #(.fire step2-btn))
+        (on-fx #(.fire approve-btn))
+        (settle!)
+        (report/check! rep "stage4/task-steps-and-approval-dispatch"
+                       [:step-2 ["gate-export-1"]]
+                       [(:selected-step (st/db store)) (:approvals (st/db store))]
+                       {:critical? false})
+        ;; :ui/stream-view (:format :log) snapshot, live off-thread append, :max-lines=4 trimming, and :stream-id switch
+        (report/check! rep "stage4/stream-log-initial-snapshot"
+                       "boot-1\n"
+                       (:text (on-fx #(stream-view/stream-view-state log-sp)))
+                       {:critical? false})
+        (let [bg-done (future
+                        (doseq [ln ["line-2\n" "line-3\n" "line-4\n" "line-5\n"]]
+                          (stream/append! :s4-jfx/log-a ln))
+                        true)]
+          (deref bg-done 5000 nil)
+          (wait-webview-until!
+           (fn []
+             (= "line-2\nline-3\nline-4\nline-5\n"
+                (:text (on-fx #(stream-view/stream-view-state log-sp)))))
+           4000))
+        (report/check! rep "stage4/stream-log-append-and-max-lines-trim"
+                       "line-2\nline-3\nline-4\nline-5\n"
+                       (:text (on-fx #(stream-view/stream-view-state log-sp)))
+                       {:critical? false})
+        (st/dispatch! store [:s4/set-log-stream :s4-jfx/log-b])
+        (settle!)
+        (stream/append! :s4-jfx/log-a "stale-a\n")
+        (stream/append! :s4-jfx/log-b "live-b\n")
+        (settle!)
+        (report/check! rep "stage4/stream-log-id-switch-and-unsubscribe"
+                       "alt-stream\nlive-b\n"
+                       (:text (on-fx #(stream-view/stream-view-state log-sp)))
+                       {:critical? false})
+        ;; :ui/markdown-view & :ui/stream-view (:format :markdown)
+        (wait-webview-until!
+         #(and (= 1 (count (:md-loads (st/db store))))
+               (= 1 (count (:stream-loads (st/db store)))))
+         8000)
+        (report/check! rep "stage4/markdown-sanitized-and-rendered"
+                       ["undefined" "Ctrl+K"]
+                       (on-fx #(vector (str (stream-view/eval-markdown-js! md-sp "typeof window.__xss"))
+                                       (str (stream-view/eval-markdown-js! md-sp "document.querySelector('kbd') ? document.querySelector('kbd').textContent : ''"))))
+                       {:critical? false})
+        (on-fx #(do
+                  (stream-view/eval-markdown-js! md-sp "document.querySelector('.cv-chip').click();")
+                  (stream-view/eval-markdown-js! md-sp "document.querySelector('a').click();")
+                  (stream-view/eval-markdown-js! md-sp "document.querySelector('.cv-copy-btn').click();")))
+        (wait-webview-until!
+         #(and (= 1 (count (:citations (st/db store))))
+               (= 1 (count (:links (st/db store))))
+               (= 1 (count (:copies (st/db store)))))
+         5000)
+        (report/check! rep "stage4/markdown-citation-link-copy-events"
+                       [{:kind :doc :id "paper-7" :href "doc:paper-7"}
+                        ["docs/spec.md" false]
+                        {:lang "clojure" :code "(+ 1 2)"}]
+                       [(first (:citations (st/db store)))
+                        ((juxt :href :external?) (first (:links (st/db store))))
+                        (first (:copies (st/db store)))]
+                       {:critical? false})
+        ;; Zero-reload doc + dark theme update
+        (st/dispatch! store [:s4/set-theme :dark])
+        (st/dispatch! store [:s4/set-md "# Updated In Place\n\nZero reload."])
+        (settle!)
+        (wait-webview-until!
+         (fn []
+           (= "Updated In Place"
+              (on-fx #(str (stream-view/eval-markdown-js! md-sp "document.querySelector('h1') ? document.querySelector('h1').textContent : ''")))))
+         4000)
+        (report/check! rep "stage4/markdown-zero-reload-doc-and-dark-theme"
+                       [1 "#161B22"]
+                       (on-fx #(vector (:load-count (stream-view/markdown-view-state md-sp))
+                                       (str (stream-view/eval-markdown-js!
+                                             md-sp
+                                             "document.documentElement.style.getPropertyValue('--cv-surface').trim()"))))
+                       {:critical? false})
+        ;; Block-frozen incremental streaming (#cv-frozen DOM immutability across deltas)
+        (wait-webview-until!
+         (fn []
+           (>= (long (or (on-fx #(stream-view/eval-stream-js!
+                                  smd-sp
+                                  "document.getElementById('cv-frozen').children.length"))
+                         0))
+               2))
+         5000)
+        (on-fx #(stream-view/eval-stream-js!
+                 smd-sp
+                 "window.__firstFrozen = document.getElementById('cv-frozen').firstElementChild; true;"))
+        (stream/append! :s4-jfx/md-stream " continues.\n\nThird block streaming...")
+        (wait-webview-until!
+         (fn []
+           (>= (long (or (on-fx #(stream-view/eval-stream-js!
+                                  smd-sp
+                                  "document.getElementById('cv-frozen').children.length"))
+                         0))
+               3))
+         5000)
+        (report/check! rep "stage4/stream-markdown-block-frozen-dom-preserved"
+                       [1 true "Third block streaming..."]
+                       (on-fx #(vector (:load-count (stream-view/stream-view-state smd-sp))
+                                       (boolean (stream-view/eval-stream-js!
+                                                 smd-sp
+                                                 "window.__firstFrozen === document.getElementById('cv-frozen').firstElementChild"))
+                                       (str (stream-view/eval-stream-js!
+                                             smd-sp
+                                             "document.getElementById('cv-tail').textContent.trim()"))))
+                       {:critical? false})
+        (report/check! rep "stage4/render-errors" [] (into @errors (:errors (st/db store)))
+                       {:critical? false})
+        (stop!)
+        (settle!)
+        (report/check! rep "stage4/unsubscribed-and-disposed-on-unmount"
+                       [true false true false]
+                       (on-fx #(let [ls (stream-view/stream-view-state log-sp)
+                                     ms (stream-view/stream-view-state smd-sp)]
+                                 [(:disposed? ls) (:subscribed? ls)
+                                  (:disposed? ms) (:subscribed? ms)]))
+                       {:critical? false})
+        (on-fx #(.close stage))))
+    (finally
+      (stream/close-and-evict! :s4-jfx/log-a)
+      (stream/close-and-evict! :s4-jfx/log-b)
+      (stream/close-and-evict! :s4-jfx/md-stream))))
+
 (defn run-smoke! [out]
   (g/register!)
   (ks/register!)
@@ -791,6 +1054,11 @@
       (scroll-wheel-checks! rep)
       (catch Throwable e
         (swap! rep update :checks conj {:id "scroll/run" :ok false :critical false :actual (str e)})
+        (.printStackTrace e)))
+    (try
+      (stage4-checks! rep)
+      (catch Throwable e
+        (swap! rep update :checks conj {:id "stage4/run" :ok false :critical false :actual (str e)})
         (.printStackTrace e)))
     (let [final (report/finish rep started (report/now-ms))]
       (report/write-json! out final)

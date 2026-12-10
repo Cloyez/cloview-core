@@ -1,0 +1,704 @@
+;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
+(ns cloview.wpf.stream-view
+  "WPF host implementations for Stage 4 `:ui/markdown-view` and `:ui/stream-view`.
+
+  - `:ui/markdown-view`: mounts a persistent `WebView2` initialized once with
+    `cloview.core.markdown/shell-html`, pushing `{:type \"doc\" ...}` and live `--cv-*`
+    palette updates via `cloview.wpf.webview/post-raw-json!` (`PostWebMessageAsString`,
+    zero page reload and zero V8 `ExecuteScriptAsync` compilation). Degrades gracefully
+    to a themed read-only `TextBox` if `WebView2` assemblies or Evergreen runtime are
+    unavailable.
+  - `:ui/stream-view`:
+    - `:format :plain | :log`: zero-WebView read-only monospaced `TextBox` subscribing to
+      `cloview.core.stream/subscribe!`, appending coalesced delta batches via
+      `.AppendText`, trimming leading excess lines past `:max-lines`, tracking `< 24 px`
+      `ScrollViewer` Smart Follow-Bottom, and calling `unsubscribe!` on `:stream-id`
+      switch or `destroy-element!`.
+    - `:format :markdown` (default): persistent `WebView2` initialized once with
+      `markdown/shell-html {:stream? true}`, pushing `stream-reset`, `stream-delta`, and
+      live theme updates via `post-raw-json!` (with read-only `TextBox` fallback when
+      `WebView2` is unavailable)."
+  (:require [clojure.string :as str]
+            [cloview.core.markdown :as markdown]
+            [cloview.core.stream :as stream]
+            [cloview.core.theme :as core-theme]
+            [cloview.fx.codec :as codec]
+            [cloview.wpf.dispatch :as dispatch]
+            [cloview.wpf.interop :as wpf]
+            [cloview.wpf.webview :as webview]))
+
+(import '[System.Windows HorizontalAlignment TextWrapping UIElement VerticalAlignment]
+        '[System.Windows.Controls Border Grid ScrollBarVisibility ScrollChangedEventArgs
+          ScrollChangedEventHandler ScrollViewer TextBox]
+        '[System.Windows.Media FontFamily])
+
+(defn- st [el] @(wpf/state el))
+(defn- st-swap! [el f & args] (apply swap! (wpf/state el) f args))
+
+(defn trim-cut-index
+  "Return the character index `cut` (`0` when no trimming is needed) so `(subs s cut)`
+  retains at most `max-lines` trailing lines. Trailing newline does not count as an
+  extra blank line."
+  [s max-lines]
+  (let [s (str (or s ""))
+        len (count s)
+        eff-len (if (and (pos? len) (= "\n" (subs s (dec len) len)))
+                  (dec len)
+                  len)
+        max-l (long max-lines)]
+    (if (or (<= max-l 0) (<= eff-len 0))
+      0
+      (loop [i (dec eff-len)
+             newlines 0]
+        (if (< i 0)
+          0
+          (if (= "\n" (subs s i (inc i)))
+            (let [nl (inc newlines)]
+              (if (>= nl max-l)
+                (inc i)
+                (recur (dec i) nl)))
+            (recur (dec i) newlines)))))))
+
+(defn- effective-design-theme [ops-state s]
+  (let [{:keys [design theme]} (when ops-state @ops-state)
+        d (or (:prop-design s) design :fluent)
+        eff-d (if (contains? core-theme/active-designs d) d :fluent)
+        raw-t (or (:prop-theme s) theme :light)
+        eff-t (core-theme/normalize-mode (if (keyword? raw-t) raw-t (:mode raw-t :light)))]
+    [eff-d eff-t]))
+
+(defn- apply-outer-box-style! [border]
+  (let [{:keys [raw-style width height]} (st border)
+        eff-style (cond-> (or raw-style {})
+                    (some? width) (assoc :width (double width))
+                    (some? height) (assoc :height (double height)))]
+    (wpf/apply-style! border eff-style false)))
+
+(defn- style-readonly-textbox! [^TextBox tb design theme]
+  (let [p (core-theme/palette (or design :fluent) (or theme :light))]
+    (.set_Background tb (wpf/brush (:bg-surface p)))
+    (.set_Foreground tb (wpf/brush (:text-primary p)))
+    (.set_BorderBrush tb (wpf/brush (:border-subtle p)))
+    (.set_BorderThickness tb (wpf/thickness 1))
+    (.set_Padding tb (wpf/thickness 8))
+    (.set_FontFamily tb (FontFamily. "Cascadia Mono, Consolas, Courier New"))
+    (.set_FontSize tb 12.0)))
+
+(defn- make-readonly-textbox [border wrap? design theme track-scroll?]
+  (let [tb (doto (TextBox.)
+             (.set_IsReadOnly true)
+             (.set_AcceptsReturn true)
+             (.set_TextWrapping (if wrap? TextWrapping/Wrap TextWrapping/NoWrap))
+             (.set_VerticalScrollBarVisibility ScrollBarVisibility/Auto)
+             (.set_HorizontalScrollBarVisibility
+              (if wrap? ScrollBarVisibility/Disabled ScrollBarVisibility/Auto))
+             (.set_VerticalContentAlignment VerticalAlignment/Top)
+             (.set_HorizontalAlignment HorizontalAlignment/Stretch)
+             (.set_VerticalAlignment VerticalAlignment/Stretch))]
+    (style-readonly-textbox! tb design theme)
+    (when track-scroll?
+      (.AddHandler
+       tb
+       ScrollViewer/ScrollChangedEvent
+       (gen-delegate ScrollChangedEventHandler [_ e]
+         (let [^ScrollChangedEventArgs args e
+               s (st border)]
+           (when (and (not (:disposed? s))
+                      (not (:writing-scroll? s))
+                      (== 0.0 (double (.ExtentHeightChange args)))
+                      (not (== 0.0 (double (.VerticalChange args)))))
+             (let [dist (- (double (.ExtentHeight args))
+                           (+ (double (.VerticalOffset args))
+                              (double (.ViewportHeight args))))
+                   now-pinned? (< dist 24.0)
+                   prev-pinned? (boolean (:pinned? s true))]
+               (when (not= now-pinned? prev-pinned?)
+                 (st-swap! border assoc :pinned? now-pinned?)
+                 (when-some [disp (:disp s)]
+                   (when-some [emit (:emit s)]
+                     (dispatch/post! disp
+                       (fn []
+                         (when-not (:disposed? (st border))
+                           (emit :on-follow-change now-pinned?)))))))))))))
+    tb))
+
+(defn- scroll-tb-to-bottom! [border ^TextBox tb]
+  (let [s (st border)]
+    (when (and (:follow-bottom? s true) (:pinned? s true))
+      (st-swap! border assoc :writing-scroll? true)
+      (try
+        (.ScrollToEnd tb)
+        (finally
+          (st-swap! border assoc :writing-scroll? false))))))
+
+(defn- set-tb-text-trimmed! [border ^TextBox tb raw-text]
+  (let [max-l (long (:max-lines (st border) 2000))
+        s (str (or raw-text ""))
+        cut (trim-cut-index s max-l)
+        trimmed (if (pos? cut) (subs s cut) s)]
+    (st-swap! border assoc :writing-scroll? true)
+    (try
+      (.set_Text tb trimmed)
+      (finally
+        (st-swap! border assoc :writing-scroll? false)))
+    (scroll-tb-to-bottom! border tb)))
+
+(defn- append-tb-delta! [border ^TextBox tb delta]
+  (let [d (str (or delta ""))]
+    (when (pos? (count d))
+      (let [max-l (long (:max-lines (st border) 2000))]
+        (st-swap! border assoc :writing-scroll? true)
+        (try
+          (.AppendText tb d)
+          (let [cur (str (.Text tb))
+                cut (trim-cut-index cur max-l)]
+            (when (pos? cut)
+              (.set_Text tb (subs cur cut))))
+          (finally
+            (st-swap! border assoc :writing-scroll? false)))
+        (scroll-tb-to-bottom! border tb)))))
+
+(defn- route-inbound-web-msg! [border msg]
+  (when (and (map? msg) (not (:disposed? (st border))))
+    (let [{:keys [emit]} (st border)]
+      (when emit
+        (case (:type msg)
+          "citation-click"
+          (emit :on-citation-click
+                {:kind (keyword (or (not-empty (str (:kind msg ""))) "doc"))
+                 :id (str (:id msg ""))
+                 :href (str (:href msg ""))})
+
+          "link-click"
+          (let [ext? (boolean (:external msg))]
+            (emit :on-link-click
+                  {:href (str (:href msg ""))
+                   :external? ext?
+                   :external ext?}))
+
+          "copy-code"
+          (emit :on-copy-code
+                {:lang (str (:lang msg ""))
+                 :code (str (:code msg ""))})
+
+          "follow-state"
+          (let [pinned? (boolean (:pinned msg))]
+            (st-swap! border assoc :pinned? pinned?)
+            (emit :on-follow-change pinned?))
+
+          nil)))))
+
+(defn- post-web-msg! [border msg-map]
+  (when-some [wv-el (:wv-el (st border))]
+    (st-swap! border update :push-count (fnil inc 0))
+    (webview/post-raw-json! wv-el (codec/write-json msg-map))))
+
+(defn- unsubscribe-current! [border]
+  (let [[old _] (swap-vals! (wpf/state border) assoc :unsubscribe! nil :sub-target nil)]
+    (when-some [u (:unsubscribe! old)]
+      (try (u) (catch System.Exception _ nil)))))
+
+(defn- destroy-inner-wv! [border]
+  (when-some [wv-el (:wv-el (st border))]
+    (st-swap! border assoc :wv-el nil :web-initialized? false)
+    (try (webview/destroy-webview-element! wv-el) (catch System.Exception _ nil))))
+
+;; ---------------------------------------------------------------------------
+;; :ui/markdown-view
+
+(defn- resolve-markdown-source [s]
+  (cond
+    (:has-markdown? s)
+    {:ok? true :markdown (str (:raw-markdown s "")) :src {:markdown true}}
+
+    (and (:has-src? s) (some? (:raw-src s)))
+    (let [src (:raw-src s)]
+      (cond
+        (and (map? src) (contains? src :markdown))
+        {:ok? true :markdown (str (:markdown src "")) :src src}
+
+        (and (map? src) (contains? src :file))
+        (let [p (str (:file src ""))
+              full (when-not (str/blank? p)
+                     (try (System.IO.Path/GetFullPath p) (catch System.Exception _ nil)))]
+          (if (and full (System.IO.File/Exists full))
+            (try
+              {:ok? true
+               :markdown (System.IO.File/ReadAllText full System.Text.Encoding/UTF8)
+               :src src}
+              (catch System.Exception e
+                {:ok? false :error (or (.Message e) (str e)) :src src}))
+            {:ok? false :error (str "Markdown file not found: " p) :src src}))
+
+        :else
+        {:ok? false :error (str "Unsupported :ui/markdown-view :src " (pr-str src)) :src src}))
+
+    :else
+    {:ok? true :markdown "" :src nil}))
+
+(defn- switch-md-to-fallback-tb! [border]
+  (let [{:keys [^Grid inner ops-state markdown] :as s} (st border)
+        [design theme] (effective-design-theme ops-state s)]
+    (destroy-inner-wv! border)
+    (let [tb (make-readonly-textbox border true design theme false)]
+      (.set_Text tb (str (or markdown "")))
+      (.Clear (.Children inner))
+      (.Add (.Children inner) tb)
+      (st-swap! border assoc :fallback-tb tb :using-fallback? true))))
+
+(defn- ensure-md-host! [border design theme allow-html? math? doc-md]
+  (let [{:keys [^Grid inner ops-state emit disp wv-el fallback-tb using-fallback?]} (st border)]
+    (cond
+      using-fallback?
+      (when fallback-tb
+        (style-readonly-textbox! fallback-tb design theme))
+
+      (some? wv-el)
+      nil
+
+      (not (webview/webview-available?))
+      (switch-md-to-fallback-tb! border)
+
+      :else
+      (let [wv (webview/create-webview-element
+                ops-state
+                (fn [ev-kw payload]
+                  (when-not (:disposed? (st border))
+                    (case ev-kw
+                      :on-message (route-inbound-web-msg! border payload)
+                      :on-load (when emit (emit :on-load {:src (:active-src (st border))}))
+                      :on-error
+                      (do
+                        (when (:fallback? (webview/webview-state (:wv-el (st border))))
+                          (switch-md-to-fallback-tb! border))
+                        (when emit
+                          (emit :on-error {:src (:active-src (st border))
+                                           :error (:error payload)})))
+                      nil))))
+            html (markdown/shell-html {:design design
+                                       :theme theme
+                                       :allow-html? allow-html?
+                                       :math? math?
+                                       :stream? false
+                                       :initial-markdown doc-md})]
+        (.Clear (.Children inner))
+        (.Add (.Children inner) ^UIElement wv)
+        (st-swap! border assoc
+                  :wv-el wv
+                  :web-initialized? true
+                  :load-count (inc (long (:load-count (st border) 0))))
+        (webview/patch-webview-element! ops-state wv {:src {:html html}} {})
+        (when (and disp (:fallback? (webview/webview-state wv)))
+          (switch-md-to-fallback-tb! border))))))
+
+(defn create-markdown-element [ops-state emit]
+  (let [border (Border.)
+        grid (Grid.)
+        disp (dispatch/current-dispatcher)]
+    (.set_Child border grid)
+    (swap! (wpf/state border) assoc
+           :tag :ui/markdown-view
+           :ops-state ops-state
+           :inner grid
+           :emit emit
+           :disp disp
+           :disposed? false
+           :initialized? false
+           :web-initialized? false
+           :using-fallback? false
+           :wv-el nil
+           :fallback-tb nil
+           :load-count 0
+           :push-count 0
+           :raw-style nil
+           :width nil
+           :height nil
+           :prop-design nil
+           :prop-theme nil
+           :has-markdown? false
+           :raw-markdown nil
+           :has-src? false
+           :raw-src nil
+           :active-src nil
+           :markdown ""
+           :allow-html? true
+           :math? true
+           :applied-design nil
+           :applied-theme nil
+           :css-vars nil)
+    border))
+
+(defn patch-markdown-element! [ops-state border changed prev]
+  (let [style-touched? (or (contains? changed :style)
+                           (contains? changed :width)
+                           (contains? changed :height))]
+    (when style-touched?
+      (st-swap! border
+                (fn [s]
+                  (cond-> s
+                    (contains? changed :style) (assoc :raw-style (:style changed))
+                    (contains? changed :width) (assoc :width (:width changed))
+                    (contains? changed :height) (assoc :height (:height changed)))))
+      (apply-outer-box-style! border))
+    (st-swap! border
+              (fn [s]
+                (cond-> s
+                  (contains? changed :design) (assoc :prop-design (:design changed))
+                  (contains? changed :theme) (assoc :prop-theme (:theme changed))
+                  (contains? changed :allow-html?)
+                  (assoc :allow-html? (if (nil? (:allow-html? changed)) true (boolean (:allow-html? changed))))
+                  (contains? changed :math?)
+                  (assoc :math? (if (nil? (:math? changed)) true (boolean (:math? changed))))
+                  (contains? changed :markdown)
+                  (assoc :has-markdown? (not (and (nil? (:markdown changed)) (contains? prev :markdown)))
+                         :raw-markdown (:markdown changed))
+                  (contains? changed :src)
+                  (assoc :has-src? (not (and (nil? (:src changed)) (contains? prev :src)))
+                         :raw-src (:src changed)))))
+    (let [cur (st border)
+          [design theme] (effective-design-theme ops-state cur)
+          allow-html? (:allow-html? cur true)
+          math? (:math? cur true)
+          css-vars (markdown/palette-css-vars design theme)
+          src-touched? (or (not (:initialized? cur))
+                           (contains? changed :markdown)
+                           (contains? changed :src))
+          res (if src-touched?
+                (resolve-markdown-source cur)
+                {:ok? true :markdown (:markdown cur "") :src (:active-src cur)})
+          doc-md (if (:ok? res) (:markdown res) "")
+          doc-changed? (or (not (:initialized? cur))
+                           (not= doc-md (:markdown cur))
+                           (contains? changed :allow-html?)
+                           (contains? changed :math?))
+          theme-changed? (not= css-vars (:css-vars cur))]
+      (st-swap! border assoc
+                :initialized? true
+                :active-src (:src res)
+                :markdown doc-md
+                :applied-design design
+                :applied-theme theme
+                :css-vars css-vars)
+      (when (and src-touched? (not (:ok? res)))
+        (when-some [disp (:disp cur)]
+          (when-some [emit (:emit cur)]
+            (dispatch/post! disp
+              (fn []
+                (when-not (:disposed? (st border))
+                  (emit :on-error {:src (:src res) :error (:error res)})))))))
+      (if-not (:web-initialized? cur)
+        (do
+          (ensure-md-host! border design theme allow-html? math? doc-md)
+          (when-some [^TextBox tb (:fallback-tb (st border))]
+            (.set_Text tb doc-md)))
+        (if (:using-fallback? (st border))
+          (when-some [^TextBox tb (:fallback-tb (st border))]
+            (when theme-changed? (style-readonly-textbox! tb design theme))
+            (when doc-changed? (.set_Text tb doc-md)))
+          (cond
+            doc-changed?
+            (post-web-msg! border
+                           (cond-> {:type "doc"
+                                    :markdown doc-md
+                                    :allowHtml allow-html?
+                                    :math math?}
+                             theme-changed? (assoc :cssVars css-vars)))
+
+            theme-changed?
+            (post-web-msg! border {:type "theme" :cssVars css-vars})))))))
+
+;; ---------------------------------------------------------------------------
+;; :ui/stream-view
+
+(declare ensure-stream-mode! subscribe-stream!)
+
+(defn- switch-stream-to-fallback-tb! [border]
+  (let [{:keys [^Grid inner ops-state sub-target] :as s} (st border)
+        [design theme] (effective-design-theme ops-state s)]
+    (destroy-inner-wv! border)
+    (let [tb (make-readonly-textbox border true design theme true)]
+      (.Clear (.Children inner))
+      (.Add (.Children inner) tb)
+      (st-swap! border assoc
+                :mode :text
+                :using-fallback? true
+                :tb tb)
+      (when-some [[reg stream-id] sub-target]
+        (let [snap (subscribe-stream! border reg stream-id)]
+          (set-tb-text-trimmed! border tb (:text snap "")))))))
+
+(defn- subscribe-stream! [border reg stream-id]
+  (unsubscribe-current! border)
+  (when (some? stream-id)
+    (let [target [reg stream-id]
+          lkey (:listener-key (st border))
+          on-batch
+          (fn [batch]
+            (let [s (st border)]
+              (when (and (not (:disposed? s)) (= target (:sub-target s)))
+                (if (= :text (:mode s))
+                  (when-some [^TextBox tb (:tb s)]
+                    (if (:reset? batch)
+                      (do
+                        (when (:follow-bottom? s true)
+                          (st-swap! border assoc :pinned? true))
+                        (set-tb-text-trimmed! border tb ""))
+                      (append-tb-delta! border tb (:text batch ""))))
+                  (if (:reset? batch)
+                    (post-web-msg! border {:type "stream-reset" :text ""})
+                    (when (pos? (count (:text batch "")))
+                      (post-web-msg! border {:type "stream-delta"
+                                             :text (:text batch "")})))))))
+          {:keys [snapshot unsubscribe!]} (stream/subscribe! reg stream-id lkey on-batch)]
+      (st-swap! border assoc :sub-target target :unsubscribe! unsubscribe!)
+      snapshot)))
+
+(defn- ensure-stream-mode! [border want-mode fmt design theme]
+  (let [{:keys [^Grid inner ops-state emit mode tb wv-el wrap-opt allow-html? math? follow-bottom?]} (st border)]
+    (if (or (= want-mode :text) (not (webview/webview-available?)))
+      (let [wrap? (if (some? wrap-opt) (boolean wrap-opt) (not= fmt :log))]
+        (destroy-inner-wv! border)
+        (if (and (= mode :text) (some? tb))
+          (do
+            (.set_TextWrapping ^TextBox tb (if wrap? TextWrapping/Wrap TextWrapping/NoWrap))
+            (.set_HorizontalScrollBarVisibility ^TextBox tb
+              (if wrap? ScrollBarVisibility/Disabled ScrollBarVisibility/Auto))
+            (style-readonly-textbox! tb design theme))
+          (let [new-tb (make-readonly-textbox border wrap? design theme true)]
+            (.Clear (.Children inner))
+            (.Add (.Children inner) new-tb)
+            (st-swap! border assoc
+                      :mode :text
+                      :using-fallback? (not= want-mode :text)
+                      :tb new-tb))))
+      (when-not (and (= mode :markdown) (some? wv-el))
+        (let [wv (webview/create-webview-element
+                  ops-state
+                  (fn [ev-kw payload]
+                    (when-not (:disposed? (st border))
+                      (case ev-kw
+                        :on-message (route-inbound-web-msg! border payload)
+                        :on-load (when emit
+                                   (emit :on-load {:stream-id (second (:sub-target (st border)))}))
+                        :on-error
+                        (do
+                          (when (:fallback? (webview/webview-state (:wv-el (st border))))
+                            (switch-stream-to-fallback-tb! border))
+                          (when emit
+                            (emit :on-error {:stream-id (second (:sub-target (st border)))
+                                             :error (:error payload)})))
+                        nil))))
+              html (markdown/shell-html {:design design
+                                         :theme theme
+                                         :allow-html? allow-html?
+                                         :math? math?
+                                         :stream? true
+                                         :follow-bottom? follow-bottom?})]
+          (.Clear (.Children inner))
+          (.Add (.Children inner) ^UIElement wv)
+          (st-swap! border assoc
+                    :mode :markdown
+                    :using-fallback? false
+                    :tb nil
+                    :wv-el wv
+                    :web-initialized? true
+                    :load-count (inc (long (:load-count (st border) 0))))
+          (webview/patch-webview-element! ops-state wv {:src {:html html}} {})
+          (when (:fallback? (webview/webview-state wv))
+            (switch-stream-to-fallback-tb! border)))))))
+
+(defn create-stream-element [ops-state emit]
+  (let [border (Border.)
+        grid (Grid.)
+        disp (dispatch/current-dispatcher)
+        lkey (keyword "cloview.wpf.stream" (str "sub-" (System.Guid/NewGuid)))]
+    (.set_Child border grid)
+    (swap! (wpf/state border) assoc
+           :tag :ui/stream-view
+           :ops-state ops-state
+           :inner grid
+           :emit emit
+           :disp disp
+           :listener-key lkey
+           :disposed? false
+           :mode nil
+           :format :markdown
+           :using-fallback? false
+           :tb nil
+           :wv-el nil
+           :web-initialized? false
+           :load-count 0
+           :push-count 0
+           :unsubscribe! nil
+           :sub-target nil
+           :stream-id nil
+           :registry nil
+           :follow-bottom? true
+           :pinned? true
+           :writing-scroll? false
+           :max-lines 2000
+           :wrap-opt nil
+           :allow-html? true
+           :math? true
+           :raw-style nil
+           :width nil
+           :height nil
+           :prop-design nil
+           :prop-theme nil
+           :applied-design nil
+           :applied-theme nil
+           :css-vars nil)
+    border))
+
+(defn patch-stream-element! [ops-state border changed _prev]
+  (let [style-touched? (or (contains? changed :style)
+                           (contains? changed :width)
+                           (contains? changed :height))]
+    (when style-touched?
+      (st-swap! border
+                (fn [s]
+                  (cond-> s
+                    (contains? changed :style) (assoc :raw-style (:style changed))
+                    (contains? changed :width) (assoc :width (:width changed))
+                    (contains? changed :height) (assoc :height (:height changed)))))
+      (apply-outer-box-style! border))
+    (let [old (st border)]
+      (st-swap! border
+                (fn [s]
+                  (cond-> s
+                    (contains? changed :stream-id) (assoc :stream-id (:stream-id changed))
+                    (contains? changed :registry) (assoc :registry (:registry changed))
+                    (contains? changed :format)
+                    (assoc :format (case (:format changed :markdown)
+                                     (:plain :log) (:format changed)
+                                     :markdown))
+                    (contains? changed :follow-bottom?)
+                    (assoc :follow-bottom? (if (nil? (:follow-bottom? changed))
+                                             true
+                                             (boolean (:follow-bottom? changed))))
+                    (contains? changed :max-lines)
+                    (assoc :max-lines (max 1 (long (or (:max-lines changed) 2000))))
+                    (contains? changed :wrap?) (assoc :wrap-opt (:wrap? changed))
+                    (contains? changed :allow-html?)
+                    (assoc :allow-html? (if (nil? (:allow-html? changed))
+                                          true
+                                          (boolean (:allow-html? changed))))
+                    (contains? changed :math?)
+                    (assoc :math? (if (nil? (:math? changed))
+                                    true
+                                    (boolean (:math? changed))))
+                    (contains? changed :design) (assoc :prop-design (:design changed))
+                    (contains? changed :theme) (assoc :prop-theme (:theme changed)))))
+      (let [cur (st border)
+            [design theme] (effective-design-theme ops-state cur)
+            css-vars (markdown/palette-css-vars design theme)
+            fmt (:format cur :markdown)
+            want-mode (if (or (= fmt :plain) (= fmt :log)) :text :markdown)
+            reg (let [r (:registry cur)]
+                  (if (stream/registry? r) r stream/default-registry))
+            stream-id (:stream-id cur)
+            target [reg stream-id]
+            prev-mode (:mode old)
+            follow? (:follow-bottom? cur true)
+            follow-changed? (not= follow? (:follow-bottom? old true))
+            theme-changed? (not= css-vars (:css-vars old))
+            doc-opts-changed? (or (not= (:allow-html? cur) (:allow-html? old))
+                                  (not= (:math? cur) (:math? old)))]
+        (st-swap! border assoc
+                  :applied-design design
+                  :applied-theme theme
+                  :css-vars css-vars)
+        (ensure-stream-mode! border want-mode fmt design theme)
+        (let [after-mode (:mode (st border))
+              target-changed? (or (not= prev-mode after-mode)
+                                  (not= target (:sub-target old)))]
+          (if (= :text after-mode)
+            (when-some [^TextBox tb (:tb (st border))]
+              (when (and follow-changed? follow?)
+                (st-swap! border assoc :pinned? true)
+                (scroll-tb-to-bottom! border tb))
+              (when target-changed?
+                (when follow? (st-swap! border assoc :pinned? true))
+                (let [snap (subscribe-stream! border reg stream-id)]
+                  (set-tb-text-trimmed! border tb (:text snap "")))))
+            (do
+              (cond
+                target-changed?
+                (let [snap (subscribe-stream! border reg stream-id)]
+                  (when follow? (st-swap! border assoc :pinned? true))
+                  (post-web-msg! border {:type "stream-reset"
+                                         :text (:text snap "")
+                                         :followBottom follow?
+                                         :allowHtml (:allow-html? cur true)
+                                         :math (:math? cur true)
+                                         :cssVars css-vars}))
+
+                (or theme-changed? doc-opts-changed?)
+                (post-web-msg! border {:type "theme"
+                                       :allowHtml (:allow-html? cur true)
+                                       :math (:math? cur true)
+                                       :cssVars css-vars}))
+              (when (and (not target-changed?) follow-changed?)
+                (post-web-msg! border {:type "follow" :followBottom follow?})))))))))
+
+(defn refresh-theme! [ops-state border]
+  (let [s (st border)]
+    (when-not (:disposed? s)
+      (let [[design theme] (effective-design-theme ops-state s)
+            css-vars (markdown/palette-css-vars design theme)]
+        (when (not= css-vars (:css-vars s))
+          (st-swap! border assoc
+                    :applied-design design
+                    :applied-theme theme
+                    :css-vars css-vars)
+          (cond
+            (some? (:tb s))
+            (style-readonly-textbox! (:tb s) design theme)
+
+            (some? (:fallback-tb s))
+            (style-readonly-textbox! (:fallback-tb s) design theme)
+
+            (some? (:wv-el s))
+            (post-web-msg! border {:type "theme" :cssVars css-vars})))))))
+
+(defn destroy-element! [border]
+  (unsubscribe-current! border)
+  (destroy-inner-wv! border)
+  (let [{:keys [^Grid inner]} (st border)]
+    (st-swap! border assoc
+              :disposed? true
+              :tb nil
+              :fallback-tb nil)
+    (when inner
+      (try (.Clear (.Children inner)) (catch System.Exception _ nil))))
+  nil)
+
+(defn view-state
+  "Inspect mounted `:ui/markdown-view` or `:ui/stream-view` state (for headless WPF
+  smoke tests)."
+  [border]
+  (let [s (st border)
+        ^TextBox tb (or (:tb s) (:fallback-tb s))
+        wv-st (when-some [wv (:wv-el s)] (webview/webview-state wv))]
+    {:tag (:tag s)
+     :mode (:mode s)
+     :using-fallback? (boolean (:using-fallback? s))
+     :stream-id (second (:sub-target s))
+     :subscribed? (fn? (:unsubscribe! s))
+     :text (when tb (str (.Text tb)))
+     :load-count (long (:load-count s 0))
+     :push-count (long (:push-count s 0))
+     :raw-post-count (long (or (:raw-post-count wv-st) 0))
+     :web-ready? (boolean (and (:ready? wv-st) (:page-loaded? wv-st)))
+     :pinned? (boolean (:pinned? s true))
+     :design (:applied-design s)
+     :theme (:applied-theme s)
+     :disposed? (boolean (:disposed? s))}))
+
+(defn eval-view-js-async!
+  "Evaluate `script` on the inner `WebView2` of `border` (when in WebView mode) and
+  deliver `(callback err val)` on the WPF Dispatcher."
+  [border ^String script callback]
+  (if-some [wv (:wv-el (st border))]
+    (webview/eval-js-async! wv script callback)
+    (when callback (callback "No active WebView2 instance" nil))))

@@ -36,6 +36,7 @@
             [clojure.java.io :as io]
             [cloview.core.reconcile :as reconcile]
             [cloview.javafx.plot-canvas :as plot-canvas]
+            [cloview.javafx.stream-view :as stream-view]
             [cloview.javafx.webview :as webview])
   (:import [java.util.concurrent ConcurrentHashMap]
            [javafx.application Platform]
@@ -476,6 +477,8 @@
    :cloview/image-view image-view
    :cloview/interactive-plot plot-canvas/interactive-plot
    :cloview/webview webview/webview
+   :cloview/markdown-view stream-view/markdown-view
+   :cloview/stream-view stream-view/stream-view
    :cloview/split-pane split-pane
    :cloview/tab-pane tab-pane
    :cloview/native native

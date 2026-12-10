@@ -301,4 +301,119 @@
   (is (= :ui/box (:tag (t/normalize [:cloview/view-switcher {:options [{:id :a :label "A"}] :selected :a}]))))
   (is (= :ui/column (:tag (t/normalize [:cloview/preference-group {:title "Prefs"}
                                         [:cloview/action-row {:title "Row"}]]))))
-  (is (= :ui/row (:tag (t/normalize [:cloview/action-row {:title "Row"}])))))
+  (is (= :ui/row (:tag (t/normalize [:cloview/action-row {:title "Row"}]))))
+  (is (= :ui/column (:tag (t/normalize [:cloview/task-steps {:summary "Run" :steps []}]))))
+  (is (= :ui/column (:tag (t/normalize [:cloview/approval-banner {:gate-id :g1 :title "Confirm"}]))))
+  (is (= :ui/column (:tag (t/normalize [:cloview/diff-preview {:path "a.clj" :diff "+ok"}]))))
+  (is (= :ui/column (:tag (t/normalize [:cloview/collapsible-drawer {:title "Logs"} [:ui/text "x"]])))))
+
+(deftest stage4-composites-structure-and-accessibility
+  (c/register!)
+  (testing "task-steps statuses, k/N progress badge, step selection, and expand/collapse"
+    (let [steps [{:id :fetch :title "Fetch papers" :subtitle "12 PDFs" :status :done :duration-text "4s"}
+                 {:id :parse :title "Extract sections" :status :done :duration-text "9s"}
+                 {:id :synth :title "Stream synthesis" :subtitle "48 tok/s" :status :in-progress}
+                 {:id :gate  :title "Write report" :status :awaiting-approval}
+                 {:id :pause :title "Index vectors" :status :paused}
+                 {:id :pend  :title "Archive" :status :pending}
+                 {:id :err   :title "Notify webhook" :status :failed}
+                 {:id :skip  :title "Optional upload" :status :skipped}]
+          n (t/normalize [:cloview/task-steps {:summary "Worked for 13s"
+                                               :expanded? true
+                                               :steps steps
+                                               :selected-step-id :synth
+                                               :on-select-step [:run/select-step]
+                                               :on-toggle-expand [:run/expand]
+                                               :trailing-action {:label "Cancel" :on-press [:run/cancel]}
+                                               :design :modern
+                                               :test-id "ts"}])
+          collapsed (t/normalize [:cloview/task-steps {:summary "Worked for 13s"
+                                                       :expanded? false
+                                                       :steps steps
+                                                       :on-toggle-expand [:run/expand]
+                                                       :test-id "ts-c"}])]
+      (is (= [] (t/problems n)))
+      (is (every? #(contains? t/v1-tags (:tag %)) (t/node-seq n))
+          "task-steps expands strictly to canonical v1-tags")
+      (is (nil? (get-in n [:props :style :shadow]))
+          "task-steps defaults to zero shadow for dense desktop lists")
+      (is (= "Worked for 13s" (get-in (t/find-by-test-id n "ts/summary") [:props :text])))
+      (is (= "2/8 steps" (get-in (t/find-by-test-id n "ts/progress/text") [:props :text])))
+      (is (= "[DONE]" (get-in (t/find-by-test-id n "ts/fetch/status/text") [:props :text])))
+      (is (= "[RUN]" (get-in (t/find-by-test-id n "ts/synth/status/text") [:props :text])))
+      (is (= "[WAIT]" (get-in (t/find-by-test-id n "ts/gate/status/text") [:props :text])))
+      (is (= "[PAUSE]" (get-in (t/find-by-test-id n "ts/pause/status/text") [:props :text])))
+      (is (= "[ ]" (get-in (t/find-by-test-id n "ts/pend/status/text") [:props :text])))
+      (is (= "[FAIL]" (get-in (t/find-by-test-id n "ts/err/status/text") [:props :text])))
+      (is (= "[SKIP]" (get-in (t/find-by-test-id n "ts/skip/status/text") [:props :text])))
+      (is (= "4s" (get-in (t/find-by-test-id n "ts/fetch/duration") [:props :text])))
+      (is (= [:run/select-step :synth] (get-in (t/find-by-test-id n "ts/synth") [:props :on-press])))
+      (is (str/starts-with? (get-in (t/find-by-test-id n "ts/synth") [:props :label]) "> ")
+          "selected step carries non-color-only '> ' marker")
+      (is (= [:run/expand false] (get-in (t/find-by-test-id n "ts/toggle") [:props :on-press])))
+      (is (= [:run/cancel] (get-in (t/find-by-test-id n "ts/trailing") [:props :on-press])))
+      (is (nil? (t/find-by-test-id collapsed "ts-c/steps")))
+      (is (= [:run/expand true] (get-in (t/find-by-test-id collapsed "ts-c/toggle") [:props :on-press])))))
+
+  (testing "approval-banner airspace-safe inline card (zero :ui/modal)"
+    (let [n (t/normalize [:cloview/approval-banner
+                          {:gate-id "gate-42"
+                           :kind :file-write
+                           :title "Write synthesis report outside scratch/"
+                           :description "Review target path and token budget before proceeding."
+                           :details [{:label "Path" :value "reports/2026-q4.md"}
+                                     {:label "Est. Tokens" :value "8,400 in / 1,200 out"}]
+                           :extra-action {:label "Edit Path" :on-press [:gate/edit "gate-42"]}
+                           :on-approve [:gate/approve]
+                           :on-reject [:gate/reject]
+                           :design :fluent
+                           :theme :dark
+                           :test-id "hitl"}])]
+      (is (= [] (t/problems n)))
+      (is (not-any? #(= :ui/modal (:tag %)) (t/node-seq n))
+          "approval-banner never mounts :ui/modal (WPF WebView2 airspace-safe)")
+      (is (= "[GATE: FILE-WRITE]" (get-in (t/find-by-test-id n "hitl/badge/text") [:props :text])))
+      (is (= "Write synthesis report outside scratch/"
+             (get-in (t/find-by-test-id n "hitl/title") [:props :text])))
+      (is (some? (t/find-by-test-id n "hitl/details")))
+      (is (= [:gate/approve "gate-42"] (get-in (t/find-by-test-id n "hitl/approve") [:props :on-press])))
+      (is (= [:gate/reject "gate-42"] (get-in (t/find-by-test-id n "hitl/reject") [:props :on-press])))
+      (is (= [:gate/edit "gate-42"] (get-in (t/find-by-test-id n "hitl/extra") [:props :on-press])))))
+
+  (testing "diff-preview unified diff classification and optional :max-height :ui/scroll"
+    (let [diff-str "--- a/deps.edn\n+++ b/deps.edn\n@@ -1,3 +1,4 @@\n {:paths [\"src\"]\n- :deps {}\n+ :deps {org.clojure/clojure {:mvn/version \"1.12.0\"}}\n+ :aliases {}}"
+          n-plain (t/normalize [:cloview/diff-preview {:path "deps.edn"
+                                                       :diff diff-str
+                                                       :test-id "dp1"}])
+          n-scroll (t/normalize [:cloview/diff-preview {:path "deps.edn"
+                                                        :diff diff-str
+                                                        :max-height 180
+                                                        :design :modern
+                                                        :theme :dark
+                                                        :test-id "dp2"}])]
+      (is (= [] (t/problems n-plain)))
+      (is (= [] (t/problems n-scroll)))
+      (is (= "deps.edn" (get-in (t/find-by-test-id n-plain "dp1/path") [:props :text])))
+      (is (= "+2 -1" (get-in (t/find-by-test-id n-plain "dp1/stats/text") [:props :text])))
+      (is (nil? (t/find-by-test-id n-plain "dp1/scroll")))
+      (is (= :ui/scroll (:tag (t/find-by-test-id n-scroll "dp2/scroll"))))
+      (is (= 180 (get-in (t/find-by-test-id n-scroll "dp2/scroll") [:props :style :max-height])))))
+
+  (testing "collapsible-drawer toggles children visibility"
+    (let [closed (t/normalize [:cloview/collapsible-drawer {:title "Sandbox Console"
+                                                            :subtitle "0 errors"
+                                                            :expanded? false
+                                                            :on-toggle [:drawer/toggle]
+                                                            :test-id "dr"}
+                               [:ui/text {:test-id "dr-child" :text "log output"}]])
+          opened (t/normalize [:cloview/collapsible-drawer {:title "Sandbox Console"
+                                                            :expanded? true
+                                                            :on-toggle [:drawer/toggle]
+                                                            :test-id "dr"}
+                               [:ui/text {:test-id "dr-child" :text "log output"}]])]
+      (is (= [] (t/problems closed)))
+      (is (= [] (t/problems opened)))
+      (is (nil? (t/find-by-test-id closed "dr-child")))
+      (is (= [:drawer/toggle true] (get-in (t/find-by-test-id closed "dr/toggle") [:props :on-press])))
+      (is (= "log output" (get-in (t/find-by-test-id opened "dr-child") [:props :text])))
+      (is (= [:drawer/toggle false] (get-in (t/find-by-test-id opened "dr/toggle") [:props :on-press]))))))

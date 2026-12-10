@@ -13,6 +13,7 @@
   (:require [cljfx.defaults :as defaults]
             [cljfx.lifecycle :as lifecycle]
             [cloview.core.store :as st]
+            [cloview.core.stream :as stream]
             [cloview.core.theme :as core-theme]
             [cloview.core.tree :as t]
             [cloview.fx.file :as file]
@@ -80,6 +81,7 @@
   (file/install! {:app-id app-id})
   (lan-sync/install!)
   (st/reg-fx :file/pick pick-files!)
+  (stream/set-executor! fx-executor)
   :installed)
 
 (def ^:private db-design-keywords
@@ -187,6 +189,7 @@
   description (smoke tests use it to observe instances)."
   [{:keys [store view wrap-desc error-handler] :as opts}]
   (when-not (::jdk-checked? opts) (jdk/enforce-policy! opts))
+  (stream/set-executor! fx-executor)
   (let [fx-opts (defaults/fill-opts
                  {:fx.opt/map-event-handler (map-event-handler #(st/dispatch! store %))
                   :fx.opt/type->lifecycle lc/type->lifecycle})

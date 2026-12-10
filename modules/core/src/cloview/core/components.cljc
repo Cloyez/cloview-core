@@ -15,7 +15,9 @@
   Accessibility rule followed by every component here: state is never conveyed by
   colour alone — selected chips are checked toggles, the selected calendar day is
   bracketed, plan progress is written out."
-  (:require [cloview.core.theme :as theme]
+  (:require [clojure.string :as str]
+            [cloview.core.text :as text]
+            [cloview.core.theme :as theme]
             [cloview.core.tree :as t]))
 
 ;; ---------------------------------------------------------------------------
@@ -534,13 +536,408 @@
            interleaved)]))
 
 ;; ---------------------------------------------------------------------------
+;; Stage 4 agentic, streaming & review composites (airspace-safe, pure v1-tags)
+
+(defn- id-segment [x]
+  (cond
+    (keyword? x) (if-some [ns-part (namespace x)]
+                   (str ns-part "_" (name x))
+                   (name x))
+    (some? x) (str x)
+    :else "item"))
+
+(defn- action-spec->node [action key-kw default-variant fallback-tid]
+  (cond
+    (nil? action) nil
+    (map? action)
+    [:ui/button (cond-> {:key key-kw
+                         :label (str (:label action "Action"))}
+                  (or (:variant action) default-variant)
+                  (assoc :variant (or (:variant action) default-variant))
+                  (:disabled? action) (assoc :disabled? true)
+                  (:on-press action) (assoc :on-press (:on-press action))
+                  (:style action) (assoc :style (:style action))
+                  (or (:test-id action) fallback-tid)
+                  (assoc :test-id (or (:test-id action) fallback-tid)))]
+    :else action))
+
+(defn- step-status-meta [status]
+  (case (or status :pending)
+    :done              {:marker "[DONE]"  :tone :success :weight :normal   :color-key :text-secondary}
+    :in-progress       {:marker "[RUN]"   :tone :accent  :weight :semibold :color-key :text-primary}
+    :awaiting-approval {:marker "[WAIT]"  :tone :warning :weight :semibold :color-key :text-primary}
+    :paused            {:marker "[PAUSE]" :tone :warning :weight :normal   :color-key :text-primary}
+    :pending           {:marker "[ ]"     :tone :neutral :weight :normal   :color-key :text-secondary}
+    :failed            {:marker "[FAIL]"  :tone :danger  :weight :semibold :color-key :text-primary}
+    :skipped           {:marker "[SKIP]"  :tone :neutral :weight :normal   :color-key :text-muted}
+    {:marker (str "[" (text/ascii-upper (id-segment status)) "]")
+     :tone :neutral
+     :weight :normal
+     :color-key :text-secondary}))
+
+(defn task-steps
+  "Collapsible multi-state workflow progress card for analytical pipelines and agent runs.
+  Uses explicit non-color-only ASCII status badges (`[DONE]`, `[RUN]`, `[WAIT]`,
+  `[PAUSE]`, `[ ]`, `[FAIL]`, `[SKIP]`) and `:shadow :none` for dense desktop performance.
+
+  props: {:keys [summary expanded? steps selected-step-id on-select-step
+                 on-toggle-expand trailing-action design theme test-id style]
+          :or {expanded? true}}"
+  [{:keys [summary expanded? steps selected-step-id on-select-step on-toggle-expand
+           trailing-action design theme test-id style]
+    :or {expanded? true}}]
+  (let [p (theme/resolve-spec design theme)
+        tid (fn [suffix] (when test-id (str test-id "/" suffix)))
+        steps-v (vec steps)
+        total (count steps-v)
+        done-n (count (filter #(= :done (:status %)) steps-v))
+        all-done? (and (pos? total) (= done-n total))
+        card-base {:background (:bg-surface p)
+                   :border {:width 1 :color (:border-subtle p)}
+                   :radius (:md (:radii p theme/radii))
+                   :padding 12}
+        trailing-node (action-spec->node trailing-action ::trailing :secondary (tid "trailing"))]
+    [:ui/column (cond-> {:gap 10
+                         :style (merge card-base style)}
+                  test-id (assoc :test-id test-id))
+     [:ui/row {:key ::header :gap 8 :align :center}
+      (when (some? summary)
+        [:ui/text (cond-> {:key ::summary
+                           :text (str summary)
+                           :style (theme/text-style p :subheading)}
+                    test-id (assoc :test-id (tid "summary")))])
+      [badge (cond-> {:key ::progress
+                      :text (str done-n "/" total " steps")
+                      :tone (if all-done? :success :neutral)
+                      :design (:design p)
+                      :theme p}
+               test-id (assoc :test-id (tid "progress")))]
+      [:ui/spacer {:key ::spacer}]
+      (when (some? trailing-node) trailing-node)
+      (when on-toggle-expand
+        [:ui/button (cond-> {:key ::toggle
+                             :label (if expanded? "Hide steps" "Show steps")
+                             :variant :subtle
+                             :on-press (conj on-toggle-expand (not (boolean expanded?)))}
+                      test-id (assoc :test-id (tid "toggle")))])]
+     (when (and expanded? (seq steps-v))
+       (into [:ui/column (cond-> {:key ::steps
+                                  :gap 4}
+                           test-id (assoc :test-id (tid "steps")))]
+             (map-indexed
+              (fn [idx {:keys [id title subtitle status duration-text]}]
+                (let [step-id (if (some? id) id idx)
+                      sid (id-segment step-id)
+                      selected? (and (some? selected-step-id) (= step-id selected-step-id))
+                      {:keys [marker tone weight color-key]} (step-status-meta status)
+                      title-str (str (or title sid))
+                      title-color (get p color-key (:text-primary p))
+                      row-style (if selected?
+                                  {:background (:accent-bg p)
+                                   :border {:width 1 :color (:accent-border p)}
+                                   :radius (:sm (:radii p theme/radii))
+                                   :padding [6 8]}
+                                  {:background (:bg-subtle p)
+                                   :border {:width 1 :color "transparent"}
+                                   :radius (:sm (:radii p theme/radii))
+                                   :padding [6 8]})]
+                  [:ui/row {:key step-id
+                            :gap 8
+                            :align :center
+                            :style row-style}
+                   [badge (cond-> {:key ::status
+                                   :text marker
+                                   :tone tone
+                                   :design (:design p)
+                                   :theme p}
+                            test-id (assoc :test-id (str (tid sid) "/status")))]
+                   (if on-select-step
+                     [:ui/button (cond-> {:key ::select
+                                          :grow 1
+                                          :label (str (when selected? "> ")
+                                                      title-str
+                                                      (when (some? subtitle)
+                                                        (str " - " subtitle)))
+                                          :on-press (conj on-select-step step-id)
+                                          :style {:background "transparent"
+                                                  :border {:width 1 :color "transparent"}
+                                                  :color title-color
+                                                  :font-weight weight
+                                                  :font-size 13
+                                                  :text-align :start
+                                                  :padding [2 4]}}
+                                   test-id (assoc :test-id (tid sid)))]
+                     [:ui/column (cond-> {:key ::titles :grow 1 :gap 2}
+                                   test-id (assoc :test-id (tid sid)))
+                      [:ui/text {:key ::title
+                                 :text (str (when selected? "> ") title-str)
+                                 :style {:color title-color
+                                         :font-weight weight
+                                         :font-size 13}}]
+                      (when (some? subtitle)
+                        [:ui/text {:key ::subtitle
+                                   :text (str subtitle)
+                                   :wrap? true
+                                   :style (theme/text-style p :caption)}])])
+                   (when (some? duration-text)
+                     [:ui/text (cond-> {:key ::duration
+                                        :text (str duration-text)
+                                        :style (theme/text-style p :caption)}
+                                 test-id (assoc :test-id (str (tid sid) "/duration")))])]))
+              steps-v)))]))
+
+(defn approval-banner
+  "Airspace-safe inline Human-in-the-Loop confirmation card (never mounts `:ui/modal`, so
+  it renders cleanly beside or above `:ui/webview`, `:ui/markdown-view`, and
+  `:ui/stream-view` on WPF without Win32 HWND airspace occlusion).
+
+  props: {:keys [gate-id kind title description details approve-label reject-label
+                 on-approve on-reject extra-action tone design theme test-id style]
+          :or {tone :warning approve-label \"Approve\" reject-label \"Reject\"}}"
+  [{:keys [gate-id kind title description details approve-label reject-label
+           on-approve on-reject extra-action tone design theme test-id style]
+    :or {tone :warning approve-label "Approve" reject-label "Reject"}}]
+  (let [p (theme/resolve-spec design theme)
+        {:keys [fg bg border]} (theme/tone-tokens p tone)
+        tid (fn [suffix] (when test-id (str test-id "/" suffix)))
+        gate-badge-text (if (some? kind)
+                          (str "[GATE: " (text/ascii-upper (id-segment kind)) "]")
+                          "[APPROVAL REQUIRED]")
+        base-style {:background bg
+                    :border {:width 1 :color border}
+                    :radius (:md (:radii p theme/radii))
+                    :padding 14}
+        extra-node (action-spec->node extra-action ::extra :secondary (tid "extra"))]
+    [:ui/column (cond-> {:gap 10
+                         :style (merge base-style style)}
+                  test-id (assoc :test-id test-id))
+     [:ui/row {:key ::header :gap 8 :align :center}
+      [badge (cond-> {:key ::gate-badge
+                      :text gate-badge-text
+                      :tone tone
+                      :design (:design p)
+                      :theme p}
+               test-id (assoc :test-id (tid "badge")))]
+      (when (some? title)
+        [:ui/text (cond-> {:key ::title
+                           :text (str title)
+                           :style (assoc (theme/text-style p :subheading) :color fg)}
+                    test-id (assoc :test-id (tid "title")))])]
+     (when (some? description)
+       [:ui/text (cond-> {:key ::description
+                          :text (str description)
+                          :wrap? true
+                          :style (theme/text-style p :body)}
+                   test-id (assoc :test-id (tid "description")))])
+     (when (seq details)
+       (into [:ui/column (cond-> {:key ::details
+                                  :gap 4
+                                  :style {:background (:bg-surface p)
+                                          :border {:width 1 :color (:border-subtle p)}
+                                          :radius (:sm (:radii p theme/radii))
+                                          :padding [8 10]}}
+                           test-id (assoc :test-id (tid "details")))]
+             (map-indexed
+              (fn [i {:keys [label value]}]
+                [:ui/row {:key i :gap 8 :align :center}
+                 [:ui/text {:key ::k
+                            :text (str label ":")
+                            :style (theme/text-style p :label)}]
+                 [:ui/text {:key ::v
+                            :text (str value)
+                            :wrap? true
+                            :style {:color (:text-primary p)
+                                    :font-family "Consolas"
+                                    :font-size 12}}]])
+              details)))
+     [:ui/row {:key ::actions :gap 8 :align :center :justify :end}
+      (when (some? extra-node) extra-node)
+      [:ui/button (cond-> {:key ::reject
+                           :label (str reject-label)
+                           :variant :danger}
+                    on-reject (assoc :on-press (conj on-reject gate-id))
+                    (nil? on-reject) (assoc :disabled? true)
+                    test-id (assoc :test-id (tid "reject")))]
+      [:ui/button (cond-> {:key ::approve
+                           :label (str approve-label)
+                           :variant :primary}
+                    on-approve (assoc :on-press (conj on-approve gate-id))
+                    (nil? on-approve) (assoc :disabled? true)
+                    test-id (assoc :test-id (tid "approve")))]]]))
+
+(defn- classify-diff-line [entry]
+  (if (map? entry)
+    {:kind (or (:kind entry) :ctx)
+     :text (str (:text entry ""))}
+    (let [s (str (or entry ""))]
+      (cond
+        (or (str/starts-with? s "+++") (str/starts-with? s "---"))
+        {:kind :meta :text s}
+
+        (str/starts-with? s "+")
+        {:kind :add :text s}
+
+        (str/starts-with? s "-")
+        {:kind :del :text s}
+
+        (str/starts-with? s "@@")
+        {:kind :hunk :text s}
+
+        :else
+        {:kind :ctx :text s}))))
+
+(defn diff-preview
+  "Monospaced unified diff card showing optional `:path` header, `+A -D` change summary,
+  and line-by-line `+` / `-` / `@@` / context styling (wrapped in `:ui/scroll` when
+  `:max-height` is set).
+
+  props: {:keys [path diff lines max-height design theme test-id style]}"
+  [{:keys [path diff lines max-height design theme test-id style]}]
+  (let [p (theme/resolve-spec design theme)
+        tid (fn [suffix] (when test-id (str test-id "/" suffix)))
+        raw-lines (cond
+                    (some? lines) (vec lines)
+                    (string? diff) (if (empty? diff) [] (str/split-lines diff))
+                    :else [])
+        parsed (mapv classify-diff-line raw-lines)
+        adds (count (filter #(= :add (:kind %)) parsed))
+        dels (count (filter #(= :del (:kind %)) parsed))
+        base-style {:background (:bg-surface p)
+                    :border {:width 1 :color (:border-subtle p)}
+                    :radius (:md (:radii p theme/radii))
+                    :padding 0}
+        lines-col
+        (into [:ui/column (cond-> {:key ::lines
+                                   :gap 0
+                                   :style {:padding [6 0]}}
+                            test-id (assoc :test-id (tid "lines")))]
+              (if (seq parsed)
+                (map-indexed
+                 (fn [idx {:keys [kind text]}]
+                   (let [row-bg (case kind
+                                  :add (:success-bg p)
+                                  :del (:danger-bg p)
+                                  :hunk (:accent-bg p)
+                                  :meta (:bg-subtle p)
+                                  "transparent")
+                         fg (case kind
+                              :add (:success p)
+                              :del (:danger p)
+                              :hunk (:accent p)
+                              :meta (:text-muted p)
+                              (:text-primary p))]
+                     [:ui/box {:key idx
+                               :style {:background row-bg
+                                       :padding [2 10]}}
+                      [:ui/text {:text (if (empty? text) " " text)
+                                 :style {:color fg
+                                         :font-family "Consolas"
+                                         :font-size 12}}]]))
+                 parsed)
+                [[:ui/box {:key ::empty :style {:padding [6 10]}}
+                  [:ui/text {:text "(no diff lines)"
+                             :style (theme/text-style p :caption)}]]]))]
+    [:ui/column (cond-> {:gap 0
+                         :style (merge base-style style)}
+                  test-id (assoc :test-id test-id))
+     (when (or (some? path) (pos? adds) (pos? dels))
+       [:ui/row {:key ::header
+                 :gap 8
+                 :align :center
+                 :style {:background (:bg-subtle p)
+                         :padding [8 10]}}
+        (when (some? path)
+          [:ui/text (cond-> {:key ::path
+                             :text (str path)
+                             :style {:color (:text-primary p)
+                                     :font-family "Consolas"
+                                     :font-size 12
+                                     :font-weight :semibold}}
+                      test-id (assoc :test-id (tid "path")))])
+        [:ui/spacer {:key ::spacer}]
+        [badge (cond-> {:key ::stats
+                        :text (str "+" adds " -" dels)
+                        :tone (cond
+                                (and (pos? adds) (zero? dels)) :success
+                                (and (zero? adds) (pos? dels)) :danger
+                                :else :neutral)
+                        :design (:design p)
+                        :theme p}
+                 test-id (assoc :test-id (tid "stats")))]])
+     (if (and (number? max-height) (pos? max-height))
+       [:ui/scroll (cond-> {:key ::scroll
+                            :direction :vertical
+                            :style {:height max-height
+                                    :max-height max-height}}
+                     test-id (assoc :test-id (tid "scroll")))
+        lines-col]
+       lines-col)]))
+
+(defn collapsible-drawer
+  "Compact header bar toggling visibility of `children` when `expanded?` is true.
+
+  props: {:keys [title subtitle expanded? toggle-label on-toggle trailing
+                 design theme test-id style]
+          :or {expanded? false}} & children"
+  [{:keys [title subtitle expanded? toggle-label on-toggle trailing design theme test-id style]
+    :or {expanded? false}}
+   & children]
+  (let [p (theme/resolve-spec design theme)
+        tid (fn [suffix] (when test-id (str test-id "/" suffix)))
+        open? (boolean expanded?)
+        btn-label (str (or toggle-label (if open? "[-] Hide" "[+] Show")))
+        base-style {:background (:bg-surface p)
+                    :border {:width 1 :color (:border-subtle p)}
+                    :radius (:md (:radii p theme/radii))
+                    :padding 0}
+        body-items (collect-rows children)]
+    [:ui/column (cond-> {:gap 0
+                         :style (merge base-style style)}
+                  test-id (assoc :test-id test-id))
+     [:ui/row {:key ::header
+               :gap 8
+               :align :center
+               :style {:background (:bg-subtle p)
+                       :padding [8 12]}}
+      [:ui/button (cond-> {:key ::toggle
+                           :label btn-label
+                           :variant :subtle}
+                    on-toggle (assoc :on-press (conj on-toggle (not open?)))
+                    (nil? on-toggle) (assoc :disabled? true)
+                    test-id (assoc :test-id (tid "toggle")))]
+      [:ui/column {:key ::titles :gap 1}
+       (when (some? title)
+         [:ui/text (cond-> {:key ::title
+                            :text (str title)
+                            :style (theme/text-style p :subheading)}
+                     test-id (assoc :test-id (tid "title")))])
+       (when (some? subtitle)
+         [:ui/text (cond-> {:key ::subtitle
+                            :text (str subtitle)
+                            :style (theme/text-style p :caption)}
+                     test-id (assoc :test-id (tid "subtitle")))])]
+      [:ui/spacer {:key ::spacer}]
+      (when (some? trailing) trailing)]
+     (when (and open? (seq body-items))
+       [:ui/box {:key ::hairline
+                 :style {:height 1 :background (:border-subtle p)}}
+        [:ui/spacer]])
+     (when (and open? (seq body-items))
+       (into [:ui/column (cond-> {:key ::body
+                                  :gap 8
+                                  :style {:padding 12}}
+                           test-id (assoc :test-id (tid "body")))]
+             body-items))]))
+
+;; ---------------------------------------------------------------------------
 ;; Keyword registration (optional)
 
 (defn register!
   "Register :cloview/* composite tags (:cloview/chip-group, :cloview/month-grid,
   :cloview/card, :cloview/badge, :cloview/stat-card, :cloview/section-header,
   :cloview/callout, :cloview/header-bar, :cloview/view-switcher,
-  :cloview/preference-group, :cloview/action-row)."
+  :cloview/preference-group, :cloview/action-row, :cloview/task-steps,
+  :cloview/approval-banner, :cloview/diff-preview, :cloview/collapsible-drawer)."
   []
   (t/reg-component! :cloview/chip-group (fn [props _children] (chip-group props)))
   (t/reg-component! :cloview/month-grid (fn [props _children] (month-grid props)))
@@ -553,4 +950,8 @@
   (t/reg-component! :cloview/view-switcher (fn [props _children] (view-switcher props)))
   (t/reg-component! :cloview/preference-group (fn [props children] (apply preference-group props children)))
   (t/reg-component! :cloview/action-row (fn [props _children] (action-row props)))
+  (t/reg-component! :cloview/task-steps (fn [props _children] (task-steps props)))
+  (t/reg-component! :cloview/approval-banner (fn [props _children] (approval-banner props)))
+  (t/reg-component! :cloview/diff-preview (fn [props _children] (diff-preview props)))
+  (t/reg-component! :cloview/collapsible-drawer (fn [props children] (apply collapsible-drawer props children)))
   :registered)

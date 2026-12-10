@@ -22,7 +22,9 @@
            cloview.core.memo-test
            cloview.core.text-test
            cloview.core.components-test
-           cloview.core.plot-test]
+           cloview.core.plot-test
+            cloview.core.stream-test
+            cloview.core.markdown-test]
    :fx '[cloview.fx.fx-test
          cloview.fx.codec-test]
    :bridge '[cloview.bridge.bridge-test

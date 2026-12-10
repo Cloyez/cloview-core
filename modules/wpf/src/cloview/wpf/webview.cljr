@@ -115,6 +115,27 @@
         {:available? false
          :error "Microsoft.Web.WebView2 assemblies are not available in this WPF host"}))))
 
+(defn webview-available?
+  "True when `Microsoft.Web.WebView2` assemblies are available in the active CLR host."
+  []
+  (boolean (:available? @wv2-api)))
+
+(def ^:private post-web-msg-mi-cache (atom {}))
+
+(defn- cached-post-web-msg-mi ^System.Reflection.MethodInfo [core-wv2]
+  (let [t (.GetType ^Object core-wv2)]
+    (or (get @post-web-msg-mi-cache t)
+        (let [mi (.GetMethod t
+                             "PostWebMessageAsString"
+                             (into-array System.Type [System.String]))]
+          (when mi
+            (swap! post-web-msg-mi-cache assoc t mi))
+          mi))))
+
+(defn- invoke-post-web-msg! [core-wv2 ^String json-str]
+  (when-some [^System.Reflection.MethodInfo mi (cached-post-web-msg-mi core-wv2)]
+    (.Invoke mi core-wv2 (into-array System.Object [json-str]))))
+
 (defn- fn->event-delegate
   "Build a strongly typed CLR event delegate of `delegate-type` (`void (TSender, TArgs)`)
   backed by Clojure `f` (`(fn [sender args] ...)`), without compile-time WebView2 imports."
@@ -349,6 +370,75 @@
                      "ExecuteScriptAsync"
                      (str "window.cloview && window.cloview._deliverHostData(" json ");")))
         (catch System.Exception _ nil)))))
+
+(defn- flush-raw-json-queue! [border]
+  (let [s (st border)]
+    (when (and (:core-wv2 s)
+               (:ready? s)
+               (:page-loaded? s)
+               (not (:disposed? s))
+               (not (:idle-nav? s)))
+      (let [[old _] (swap-vals! (wpf/state border) assoc :raw-json-queue [])
+            q (:raw-json-queue old)
+            core-wv2 (:core-wv2 old)]
+        (when (and core-wv2 (seq q))
+          (doseq [^String json-str q]
+            (try
+              (invoke-post-web-msg! core-wv2 json-str)
+              (st-swap! border update :raw-post-count (fnil inc 0))
+              (catch System.Exception _ nil))))))))
+
+(defn post-raw-json!
+  "Push `json-str` directly via `CoreWebView2.PostWebMessageAsString` using cached
+  reflection when the page is loaded, or queue in FIFO order while initialization /
+  navigation is still completing (avoiding V8 `ExecuteScriptAsync` compilation overhead
+  on 30-60 Hz stream batches)."
+  [border ^String json-str]
+  (when (and border (string? json-str))
+    (let [s (st border)]
+      (when-not (or (:disposed? s) (:fallback? s))
+        (if (and (:ready? s)
+                 (:page-loaded? s)
+                 (:core-wv2 s)
+                 (not (:idle-nav? s))
+                 (empty? (:raw-json-queue s)))
+          (try
+            (invoke-post-web-msg! (:core-wv2 s) json-str)
+            (st-swap! border update :raw-post-count (fnil inc 0))
+            (catch System.Exception _ nil))
+          (do
+            (st-swap! border update :raw-json-queue (fnil conj []) json-str)
+            (let [s2 (st border)]
+              (when (and (:ready? s2)
+                         (:page-loaded? s2)
+                         (:core-wv2 s2)
+                         (not (:idle-nav? s2)))
+                (flush-raw-json-queue! border))))))))
+  nil)
+
+(defn eval-js-async!
+  "Evaluate `script` via `CoreWebView2.ExecuteScriptAsync` and invoke
+  `(callback err decoded-json-value)` on the WPF Dispatcher (for smoke tests)."
+  [border ^String script callback]
+  (let [{:keys [core-wv2 ready? page-loaded? disp disposed? fallback?]} (st border)]
+    (if (or disposed? fallback? (not ready?) (not page-loaded?) (nil? core-wv2))
+      (when callback (callback "WebView2 not ready" nil))
+      (let [res (try
+                  [nil (invoke-1! core-wv2 "ExecuteScriptAsync" script)]
+                  (catch System.Exception e
+                    [(or (.Message e) (str e)) nil]))]
+        (if-some [err (first res)]
+          (when callback (callback err nil))
+          (on-task-done! (second res) disp true
+            (fn [terr raw-json]
+              (when callback
+                (if terr
+                  (callback terr nil)
+                  (let [parsed (try
+                                 [nil (codec/read-json (str raw-json) {:keywordize? true})]
+                                 (catch System.Exception _
+                                   [nil raw-json]))]
+                    (callback (first parsed) (second parsed))))))))))))
 
 (defn- validate-src [has-src? src]
   (cond
@@ -636,6 +726,7 @@
                                                    :loaded-src nav-src)
                                          (when (:has-bridge-data? (st border))
                                            (deliver-bridge-data! border))
+                                         (flush-raw-json-queue! border)
                                          (dispatch/post! disp
                                            (fn []
                                              (let [s'' (st border)]
@@ -790,6 +881,8 @@
            :bridge-data nil
            :has-delivered-bridge-data? false
            :delivered-bridge-data nil
+           :raw-json-queue []
+           :raw-post-count 0
            :event-subs [])
     (if-not (:available? api)
       (let [tb (make-fallback-block (:error api))]
@@ -866,7 +959,8 @@
                     :err-token nil
                     :page-loaded? false
                     :has-delivered-bridge-data? false
-                    :delivered-bridge-data nil)
+                    :delivered-bridge-data nil
+                    :raw-json-queue [])
           (navigate-current-src! border))
 
         (and (not= old-bg new-bg) (or (not new-has-src?) (nil? new-src)))
@@ -898,6 +992,7 @@
               :pending-nav nil
               :pending-navs []
               :nav-by-id {}
+              :raw-json-queue []
               :wv2 nil
               :core-wv2 nil
               :event-subs [])
@@ -914,4 +1009,4 @@
   [border]
   (select-keys (st border)
                [:fallback? :fallback-error :ready? :page-loaded? :src :loaded-src
-                :has-bridge-data? :bridge-data :disposed?]))
+                :has-bridge-data? :bridge-data :raw-post-count :disposed?]))

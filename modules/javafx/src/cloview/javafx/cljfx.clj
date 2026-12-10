@@ -654,6 +654,67 @@
                     :cloview/on-web-load (ev (:on-load props) :value)
                     :cloview/on-web-error (ev (:on-error props) :value)}))))
 
+(defn- resolve-host-theme [props]
+  (let [d (:design props (:design *design-spec* :fluent))
+        eff-d (if (contains? core-theme/active-designs d) d :fluent)
+        raw-t (or (:theme props) (:mode *design-spec*) :light)
+        eff-t (core-theme/normalize-mode (if (keyword? raw-t) raw-t (:mode raw-t :light)))]
+    [eff-d eff-t]))
+
+(defmethod ->desc :ui/markdown-view [{:keys [props]}]
+  (let [ns (style/normalize (:style props))
+        ns-sized (cond-> ns
+                   (some? (:width props)) (assoc :width (double (:width props)))
+                   (some? (:height props)) (assoc :height (double (:height props))))
+        [design theme] (resolve-host-theme props)
+        allow-html? (if (contains? props :allow-html?) (boolean (:allow-html? props)) true)
+        math? (if (contains? props :math?) (boolean (:math? props)) true)]
+    (merge (common props ns-sized (join-css (box-css ns-sized) (host-css ns-sized)))
+           {:fx/type :cloview/markdown-view
+            :cloview/markdown-spec {:has-markdown? (contains? props :markdown)
+                                    :markdown (:markdown props)
+                                    :has-src? (contains? props :src)
+                                    :src (:src props)
+                                    :allow-html? allow-html?
+                                    :math? math?
+                                    :base-dir (:base-dir props)
+                                    :design design
+                                    :theme theme}}
+           (events {:cloview/on-md-citation-click (ev (:on-citation-click props) :value)
+                    :cloview/on-md-link-click (ev (:on-link-click props) :value)
+                    :cloview/on-md-copy-code (ev (:on-copy-code props) :value)
+                    :cloview/on-md-load (ev (:on-load props) :value)
+                    :cloview/on-md-error (ev (:on-error props) :value)}))))
+
+(defmethod ->desc :ui/stream-view [{:keys [props]}]
+  (let [ns (style/normalize (:style props))
+        ns-sized (cond-> ns
+                   (some? (:width props)) (assoc :width (double (:width props)))
+                   (some? (:height props)) (assoc :height (double (:height props))))
+        [design theme] (resolve-host-theme props)
+        fmt (case (:format props :markdown) (:plain :log) (:format props) :markdown)
+        follow? (if (contains? props :follow-bottom?) (boolean (:follow-bottom? props)) true)
+        allow-html? (if (contains? props :allow-html?) (boolean (:allow-html? props)) true)
+        math? (if (contains? props :math?) (boolean (:math? props)) true)]
+    (merge (common props ns-sized (join-css (box-css ns-sized) (host-css ns-sized)))
+           {:fx/type :cloview/stream-view
+            :cloview/stream-spec {:stream-id (:stream-id props)
+                                  :registry (:registry props)
+                                  :format fmt
+                                  :follow-bottom? follow?
+                                  :max-lines (long (:max-lines props 2000))
+                                  :wrap? (:wrap? props)
+                                  :allow-html? allow-html?
+                                  :math? math?
+                                  :design design
+                                  :theme theme}}
+           (events {:cloview/on-stream-citation-click (ev (:on-citation-click props) :value)
+                    :cloview/on-stream-link-click (ev (:on-link-click props) :value)
+                    :cloview/on-stream-copy-code (ev (:on-copy-code props) :value)
+                    :cloview/on-stream-follow-change (ev (:on-follow-change props) :boolean)
+                    :cloview/on-stream-load (ev (:on-load props) :value)
+                    :cloview/on-stream-error (ev (:on-error props) :value)}))))
+
 (defmethod ->desc :ui/split-view [{:keys [props children]}]
   (let [ns (style/normalize (:style props))]
     (merge (common props ns (host-css ns))

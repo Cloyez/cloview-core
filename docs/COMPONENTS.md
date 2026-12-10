@@ -20,9 +20,10 @@ Cloview's tag registry lives as inspectable pure data in `cloview.core.tree`:
 - **`cloview.core.tree/v1-tags`** (21 tags): the cross-host core layout containers,
   form controls, shell composites (`:ui/split-view`, `:ui/tabs`, `:ui/tab`, `:ui/modal`),
   and `:ui/native` escape hatch. Supported across JavaFX, WPF, and frozen V1 Flutter.
-- **`cloview.core.tree/desktop-tags`** (6 tags): Stage 3+ desktop-native controls
+- **`cloview.core.tree/desktop-tags`** (8 tags): Stage 3+ desktop-native controls
   (`:ui/progress`, `:ui/slider`, `:ui/divider`, `:ui/text-area`, `:ui/interactive-plot`,
-  `:ui/webview`) rendered natively on JavaFX and WPF while keeping `v1-tags` frozen.
+  `:ui/webview`, `:ui/markdown-view`, `:ui/stream-view`) rendered natively on JavaFX and
+  WPF while keeping `v1-tags` frozen.
 - **`cloview.core.tree/all-tags`**: `(merge v1-tags desktop-tags)`. Every tag entry records:
   - `:kind` (`:layout`, `:control`, `:composite`, or `:native`);
   - `:children` arity (`:none`, `:one`, `:two`, or `:many`), checked by
@@ -730,7 +731,7 @@ it in the appropriate section below using this consistent schema:
 
 Call `(cloview.core.components/register!)` inside your shared `register!` function to enable
 the `:cloview/*` keyword tags below (or invoke the functions directly in `cloview.core.components`).
-All 11 composites accept `:design` (`:fluent | :gnome | :modern`), `:theme` (`:light | :dark`
+All 15 composites accept `:design` (`:fluent | :gnome | :modern`), `:theme` (`:light | :dark`
 or a resolved `theme/palette` map), `:style`, and `:test-id`.
 
 | Keyword Tag | Function Var | Key Props & Children | Notes & Best Practices |
@@ -746,6 +747,10 @@ or a resolved `theme/palette` map), `:style`, and `:test-id`.
 | `:cloview/view-switcher` | `components/view-switcher` | `{:keys [options selected on-select design theme disabled? test-id style]}` | Pill-segmented switcher (`:options [{:id :label}]`). Dispatches `(conj on-select id checked?)`; handle with `(fn [db [_ id]] (assoc db :view id))`. |
 | `:cloview/preference-group` | `components/preference-group` | `{:keys [title description subtitle trailing rows design theme test-id style]}` + `& child-rows` | Libadwaita `AdwPreferencesGroup`-style rounded surface card interleaving child `action-row`s with 1 px `:ui/box` hairlines. |
 | `:cloview/action-row` | `components/action-row` | `{:keys [title subtitle leading value trailing design theme test-id style]}` | Settings or detail row pairing title + subtitle on the left with `:value` text and/or a `:trailing` switch, select, or button. |
+| `:cloview/task-steps` | `components/task-steps` | `{:keys [summary expanded? steps selected-step-id on-select-step on-toggle-expand trailing-action design theme test-id style]}` | Multi-state workflow progress card (`[DONE]`, `[RUN]`, `[WAIT]`, `[PAUSE]`, `[ ]`, `[FAIL]`, `[SKIP]`, `:shadow :none`). |
+| `:cloview/approval-banner` | `components/approval-banner` | `{:keys [gate-id kind title description details approve-label reject-label on-approve on-reject extra-action tone design theme test-id style]}` | Airspace-safe inline Human-in-the-Loop confirmation card (zero `:ui/modal`). |
+| `:cloview/diff-preview` | `components/diff-preview` | `{:keys [path diff lines max-height design theme test-id style]}` | Monospaced unified diff card (`+` / `-` / `@@` / context lines, optional `:max-height` `:ui/scroll`). |
+| `:cloview/collapsible-drawer` | `components/collapsible-drawer` | `{:keys [title subtitle expanded? toggle-label on-toggle trailing design theme test-id style]}` + `& children` | Compact header bar toggling visibility of `children` when `:expanded?` is true. |
 
 ```clojure
 [:ui/column {:gap 12}
@@ -859,19 +864,21 @@ single chart zooms all sibling charts and pushes `:bridge-data` to Tier 2 simult
 
 ---
 
-## 6. Stage 4 Pre-Allocated Advanced Components (Planned Placeholders & Design Contracts)
+## 6. Stage 4 Rich Document, Streaming & Agentic Components
 
-The components in this section are **pre-allocated architectural contracts** for Stage 4 rich
-document, high-frequency streaming, and local/cloud agentic workbenches (exercised by the
-planned `apps/nexus` flagship in `cloview-examples/docs/ROADMAP.md`). Their tags, namespaces,
-and prop schemas are reserved now so host adapters and application specifications align cleanly.
+Stage 4 components for rich document rendering, high-frequency streaming, and local/cloud
+agentic workbenches (exercised by the `apps/nexus` flagship in
+`cloview-examples/docs/ROADMAP.md`). Sections 6.1 through 6.4 (plus
+`:cloview/collapsible-drawer` and `:cloview/diff-preview` in §6.5) are implemented across
+`modules/core`, `modules/javafx`, and `modules/wpf`; remaining §6.5 controls stay reserved as
+planned contracts.
 
 ### 6.1 `:ui/markdown-view` / `:cloview/markdown-view` — Theme-Synchronized Hybrid Markdown + HTML Viewer
 
-`[Stage 4 Planned — Pre-allocated Contract]`
+`[Stage 4 Implemented — cloview.core.markdown + JavaFX & WPF]`
 
-- **Tag / Var**: `:ui/markdown-view` (`desktop-tags`), `cloview.core.markdown/markdown-view` (`:cloview/markdown-view`)
-- **Module**: `modules/core` + `modules/javafx` + `modules/wpf` (backed by `:ui/webview`)
+- **Tag / Var**: `:ui/markdown-view` (`desktop-tags`), `cloview.core.markdown/markdown-view`
+- **Module**: `modules/core` (`cloview.core.markdown`) + `modules/javafx` (`cloview.javafx.stream-view`) + `modules/wpf` (`cloview.wpf.stream-view`)
 - **Hosts**: `JavaFX`, `WPF`
 - **Description & Architectural Design**:
   WebView-backed rich document viewer converting Markdown — including mixed Markdown +
@@ -889,25 +896,26 @@ and prop schemas are reserved now so host adapters and application specification
   - Intercepts clickable inline citation anchors (`[doc:id]`, `[ext:arxiv:...]`) and local
     relative links, dispatching structured events back to `cloview.core.store` via
     `window.cloview.postMessage` instead of navigating the WebView away.
-- **Proposed Props & Events**:
+- **Props & Events**:
   - `:markdown` (`string`) or `:src` (`{:file "..."}`) — document source.
-  - `:allow-html?` (`boolean`, default `true` with strict allowlist sanitizer).
-  - `:math?` (`boolean`, default `true`) — enable KaTeX display/inline formula rendering.
+  - `:allow-html?` (`boolean`, default `true` with strict allowlist sanitizer `cloview.core.markdown/sanitize-html`).
+  - `:math?` (`boolean`, default `true`) — enable `$...$` / `$$...$$` display and inline math rendering.
   - `:base-dir` (`string`, optional) — root path for resolving relative local images/links.
-  - `:design` (`:fluent | :gnome | :modern`), `:theme` (`:light | :dark`).
-  - `:on-citation-click` (`event-vector`, payload `{:kind :doc|:ext :id "..." :href "..."}`).
-  - `:on-link-click` (`event-vector`, payload `{:href "..." :external? bool}`).
+  - `:width`, `:height`, `:design` (`:fluent | :gnome | :modern`), `:theme` (`:light | :dark`), `:style`, `:test-id`.
+  - `:on-citation-click` (`event-vector`, payload `{:kind :domain|:doc|:ext :id "..." :href "..."}`).
+  - `:on-link-click` (`event-vector`, payload `{:href "..." :external? bool :external bool}`).
   - `:on-copy-code` (`event-vector`, payload `{:lang "..." :code "..."}`).
+  - `:on-load` (`event-vector`, payload `{:src ...}`), `:on-error` (`event-vector`, payload `{:src ... :error "..."}`).
 - **Target Scenarios**: Literature synthesis reports with clickable `[doc:id]` citations,
   rendered `SKILL.md` / `PRD.md` previews, rich release notes, and hybrid Markdown+HTML tool
   outputs.
 
 ### 6.2 `:ui/stream-view` + `cloview.core.stream` — Control-Plane / Data-Plane Decoupled High-Frequency Stream View
 
-`[Stage 4 Planned — Pre-allocated Contract]`
+`[Stage 4 Implemented — cloview.core.stream + JavaFX & WPF]`
 
 - **Tag / Var**: `:ui/stream-view` (`desktop-tags`), companion namespace `cloview.core.stream`
-- **Module**: `modules/core` (`cloview.core.stream`), `modules/javafx`, `modules/wpf`
+- **Module**: `modules/core` (`cloview.core.stream`), `modules/javafx` (`cloview.javafx.stream-view`), `modules/wpf` (`cloview.wpf.stream-view`)
 - **Hosts**: `JavaFX`, `WPF`
 - **Description & Architectural Design**:
   Decouples `cloview.core.store` (**Control Plane**: low-frequency run lifecycle, active tab,
@@ -933,25 +941,26 @@ and prop schemas are reserved now so host adapters and application specification
        nodes so text selection is never lost while only the trailing active block re-parses),
        zero-compile `CoreWebView2.PostWebMessageAsString` delta push on WPF, and `< 24 px`
        **Smart Follow-Bottom** (pausing auto-scroll whenever the user scrolls up to read).
-- **Proposed Props & Events**:
+- **Props & Events**:
   - `:stream-id` (`keyword` or `string`, required) — key in `cloview.core.stream` registry.
-  - `:registry` (`stream-registry`, optional — defaults to global app stream registry).
+  - `:registry` (`stream-registry`, optional — defaults to `cloview.core.stream/default-registry`).
   - `:format` (`:markdown | :plain | :log`, default `:markdown`).
   - `:follow-bottom?` (`boolean`, default `true`) — smart sticky-bottom threshold (`< 24 px`).
-  - `:max-lines` (`integer`, optional, for `:log` mode ring truncation).
-  - `:design`, `:theme`, `:style`, `:test-id`.
-  - `:on-citation-click`, `:on-link-click` (when `:format :markdown`).
+  - `:max-lines` (`integer`, default `2000`, for `:plain` / `:log` mode ring truncation).
+  - `:width`, `:height`, `:design`, `:theme`, `:style`, `:test-id`.
+  - `:on-citation-click`, `:on-link-click`, `:on-copy-code` (when `:format :markdown`).
   - `:on-follow-change` (`event-vector`, payload `boolean` — e.g. to show a `"Jump to bottom"` pill).
+  - `:on-load`, `:on-error`.
 - **Target Scenarios**: Live Edge/Cloud LLM synthesis streaming, multi-step agent thought/tool
   traces, real-time `.NET` / `bb` sandbox `stdout`/`stderr` consoles, and ingestion progress logs.
 
-### 6.3 `:cloview/task-steps` / `:ui/task-tracker` — Collapsible Multi-State Step & Progress Indicator
+### 6.3 `:cloview/task-steps` — Collapsible Multi-State Step & Progress Indicator
 
-`[Stage 4 Planned — Pre-allocated Contract]`
+`[Stage 4 Implemented — cloview.core.components/task-steps]`
 
-- **Tag / Var**: `cloview.core.components/task-steps` (`:cloview/task-steps`), `:ui/task-tracker`
+- **Tag / Var**: `cloview.core.components/task-steps` (`:cloview/task-steps`)
 - **Module**: `modules/core` (`cloview.core.components`)
-- **Hosts**: `JavaFX`, `WPF` (built from canonical tags; portable across hosts)
+- **Hosts**: `JavaFX`, `WPF`, `Flutter (frozen V1)` (built strictly from canonical `v1-tags`)
 - **Description & Architectural Design**:
   Structured multi-step workflow progress card modeled for long-running analytical pipelines
   and Plan-and-Execute agent runs:
@@ -967,22 +976,22 @@ and prop schemas are reserved now so host adapters and application specification
   - Click-to-inspect step selection (`:selected-step-id` + `:on-select-step`) so clicking any
     completed or active step binds the detail pane's `:ui/stream-view` or `:ui/markdown-view`
     to that step's `:stream-id` or archived output, plus optional inline action buttons.
-- **Proposed Props & Events**:
+- **Props & Events**:
   - `:summary` (`string`, e.g. `"Worked for 13m"`), `:expanded?` (`boolean`, default `true`).
   - `:steps` (`[{:id kw :title "..." :subtitle "..." :status :done|:in-progress|:awaiting-approval|:paused|:pending|:failed|:skipped :duration-text "18s" :stream-id kw}]`).
   - `:selected-step-id` (`any`), `:on-select-step` (`event-vector`, payload `step-id`).
   - `:on-toggle-expand` (`event-vector`, payload `boolean`).
-  - `:trailing-action` (optional cancel/retry button map), `:design`, `:theme`, `:test-id`.
+  - `:trailing-action` (optional cancel/retry button map or hiccup node), `:design`, `:theme`, `:style`, `:test-id`.
 - **Target Scenarios**: Multi-stage literature review & codebase audit pipelines, data
   ingestion + embedding workflows, and reproducible batch job runners.
 
 ### 6.4 `:cloview/approval-banner` (`hitl-gate-card`) — Airspace-Safe Inline Human-in-the-Loop Gate
 
-`[Stage 4 Planned — Pre-allocated Contract]`
+`[Stage 4 Implemented — cloview.core.components/approval-banner]`
 
 - **Tag / Var**: `cloview.core.components/approval-banner` (`:cloview/approval-banner`)
 - **Module**: `modules/core` (`cloview.core.components`)
-- **Hosts**: `JavaFX`, `WPF`
+- **Hosts**: `JavaFX`, `WPF`, `Flutter (frozen V1)` (built strictly from canonical `v1-tags`)
 - **Description & Architectural Design**:
   Native inline confirmation card mounted directly in the workbench layout (deliberately
   **never** using `:ui/modal`, eliminating WPF `WebView2` HWND airspace occlusion when placed
@@ -990,30 +999,31 @@ and prop schemas are reserved now so host adapters and application specification
   exact command/path diff or pre-flight Cloud LLM token & cost estimate, optional context
   checkboxes, and explicit **Approve** (`:primary`), **Modify**, and **Reject** (`:danger` /
   `:secondary`) actions.
-- **Proposed Props & Events**:
+- **Props & Events**:
   - `:gate-id` (`string` / `keyword`), `:kind` (`:sandbox-exec | :file-write | :cloud-escalation | :network-fetch`).
   - `:title`, `:description`, `:details` (`[{:label "Command" :value "bb scripts/parse.clj"} {:label "Est. Tokens" :value "14,200 in / 2,000 out"}]`).
+  - `:approve-label` (default `"Approve"`), `:reject-label` (default `"Reject"`), `:extra-action` (optional button map or hiccup node).
   - `:on-approve` (`event-vector`, payload `gate-id`), `:on-reject` (`event-vector`, payload `gate-id`).
-  - `:tone` (default `:warning`), `:design`, `:theme`, `:test-id`.
+  - `:tone` (default `:warning`), `:design`, `:theme`, `:style`, `:test-id`.
 - **Target Scenarios**: Approving `.NET` / `bb` sandbox writes outside `scratch/`, authorizing
   outbound network requests, and confirming Cloud Frontier LLM token budgets before escalation.
 
-### 6.5 Converged ClojureFX (`AtlantaFX` / `JMetro`) & `iNKORE.UI.WPF.Modern` Desktop Controls
+### 6.5 Portable Drawers, Diff Previews & Planned Desktop Controls
 
-`[Stage 4 Planned — Pre-allocated Contract]`
+`[Partially Implemented — :cloview/collapsible-drawer & :cloview/diff-preview Active; Remaining Controls Planned]`
 
 Cross-host desktop primitives and composites harmonizing rich JavaFX control skins
 (`AtlantaFX` Primer for `:modern`, `JMetro` for `:fluent`) with WinUI-grade
 `iNKORE.UI.WPF.Modern` (`LGPL-2.1-or-later`, dynamically linked) templates on ClojureCLR WPF,
 plus upgraded pill `ToggleSwitch` rendering for existing `:ui/switch`:
 
-| Pre-Allocated Tag / Composite | Host Backing (JavaFX / WPF) | Proposed Props & Target Scenario |
+| Tag / Composite | Status & Host Backing | Props & Target Scenario |
 |---|---|---|
-| `:cloview/collapsible-drawer` / `:ui/expander` | `TitledPane` or animated collapsible `VBox` / `Expander` | `{:title :expanded? :on-toggle :trailing}` — bottom `:log` stream console drawer and collapsible inspector accordions. |
-| `:ui/number-input` | `Spinner<Double>` / `iNKORE` `NumberBox` | `{:value :min :max :step :precision :on-change}` — exact numeric parameter entry (thresholds, token caps, window lengths). |
-| `:ui/tree-view` | `TreeView` / `TreeView` | `{:roots :expanded-ids :selected-id :on-select :on-toggle}` — local repository file explorer, PDF corpus folders, and document heading outlines. |
-| `:ui/file-drop-zone` | Drag-over `StackPane` (`DragEvent`) / `Border` (`AllowDrop` + `Drop`) | `{:accept-extensions ["pdf" "md" "csv"] :label :on-drop}` — drag-and-drop PDF paper and CSV ingestion directly onto the workbench. |
-| `:cloview/breadcrumb-bar` | Portable `:ui/row` composite | `{:segments [{:id :label}] :on-navigate}` — corpus -> collection -> document -> section trail navigation. |
-| `:cloview/command-palette` | Inline overlay search card (airspace-safe) | `{:open? :query :commands :on-query :on-execute :on-dismiss}` — `Ctrl+K` keyboard-driven skill, document, and action launcher. |
-| `:cloview/diff-preview` | Portable monospaced line-diff composite (or `:ui/markdown-view` diff mode) | `{:path :hunks :mode :unified|:split}` — reviewing proposed file edits or prompt/rule revisions before HITL approval. |
-| `:cloview/citation-chip` | Portable `:ui/button` / `:ui/box` pill composite | `{:doc-id :label :year :verified? :on-press}` — compact inline/footnote reference badge jumping directly to local PDF metadata or citation graph neighbors. |
+| `:cloview/collapsible-drawer` | **Implemented** (`cloview.core.components/collapsible-drawer`, pure `v1-tags`) | `{:title :subtitle :expanded? :toggle-label :on-toggle :trailing}` + `& children` — bottom `:log` stream console drawer and collapsible inspector accordions. |
+| `:cloview/diff-preview` | **Implemented** (`cloview.core.components/diff-preview`, pure `v1-tags`) | `{:path :diff :lines :max-height}` — reviewing proposed unified file edits or prompt/rule revisions before HITL approval. |
+| `:ui/number-input` | Planned (`Spinner<Double>` / `iNKORE` `NumberBox`) | `{:value :min :max :step :precision :on-change}` — exact numeric parameter entry (thresholds, token caps, window lengths). |
+| `:ui/tree-view` | Planned (`TreeView` / `TreeView`) | `{:roots :expanded-ids :selected-id :on-select :on-toggle}` — local repository file explorer, PDF corpus folders, and document heading outlines. |
+| `:ui/file-drop-zone` | Planned (`StackPane` `DragEvent` / `Border` `AllowDrop` + `Drop`) | `{:accept-extensions ["pdf" "md" "csv"] :label :on-drop}` — drag-and-drop PDF paper and CSV ingestion directly onto the workbench. |
+| `:cloview/breadcrumb-bar` | Planned (portable `:ui/row` composite) | `{:segments [{:id :label}] :on-navigate}` — corpus -> collection -> document -> section trail navigation. |
+| `:cloview/command-palette` | Planned (inline overlay search card, airspace-safe) | `{:open? :query :commands :on-query :on-execute :on-dismiss}` — `Ctrl+K` keyboard-driven skill, document, and action launcher. |
+| `:cloview/citation-chip` | Planned (portable `:ui/button` / `:ui/box` pill composite) | `{:doc-id :label :year :verified? :on-press}` — compact inline/footnote reference badge jumping directly to local PDF metadata or citation graph neighbors. |

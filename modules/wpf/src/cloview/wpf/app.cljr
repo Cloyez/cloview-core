@@ -23,6 +23,7 @@
   (:require [clojure.string :as str]
             [cloview.core.reconcile :as r]
             [cloview.core.store :as st]
+            [cloview.core.stream :as stream]
             [cloview.core.theme :as core-theme]
             [cloview.wpf.dispatch :as dispatch]
             [cloview.wpf.hostops :as hostops]
@@ -56,6 +57,7 @@
   (file/install! {:app-id app-id})
   (lan-sync/install!)
   (st/reg-fx :file/pick pick-files!)
+  (stream/set-executor! (dispatch/executor (dispatch/current-dispatcher)))
   :installed)
 
 (defn env-fluent-default
@@ -282,6 +284,7 @@
     (.Add (.Children root) overlay-layer)
     (.set_Content ^Window window root)
     (st/set-executor! store (dispatch/executor d))
+    (stream/set-executor! (dispatch/executor d))
     (render!)
     (add-watch (st/app-db store) watch-key (fn [_ _ _ _] (schedule!)))
     {:window window

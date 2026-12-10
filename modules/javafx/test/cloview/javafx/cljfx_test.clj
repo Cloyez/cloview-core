@@ -279,6 +279,38 @@
           "unsized webview grows vertically in a column")
       (is (not (contains? (first (:children unsized-row)) :cloview/on-web-message))
           "absent webview event handlers emit no listener keys")))
+  (testing ":ui/markdown-view and :ui/stream-view pure cljfx descriptions and theme propagation"
+    (let [md-d (binding [cv/*design-spec* {:design :modern :mode :dark}]
+                 (cv/translate [:ui/markdown-view {:test-id "md-doc"
+                                                   :markdown "# Title\n\nSee [doc:p1]."
+                                                   :height 260
+                                                   :on-citation-click [:doc/cite]
+                                                   :on-link-click [:doc/link]
+                                                   :on-copy-code [:doc/copy]
+                                                   :on-load [:doc/loaded]
+                                                   :on-error [:doc/err]}]))
+          st-log (cv/translate [:ui/stream-view {:test-id "st-log"
+                                                 :stream-id :job/stdout
+                                                 :format :log
+                                                 :max-lines 500
+                                                 :follow-bottom? true
+                                                 :on-follow-change [:job/follow]}])
+          st-col (cv/translate [:ui/column [:ui/stream-view {:stream-id :llm/s1}]])]
+      (is (= :cloview/markdown-view (:fx/type md-d)))
+      (is (= "md-doc" (:id md-d)))
+      (is (= 260.0 (:pref-height md-d)))
+      (is (= [:modern :dark true true "# Title\n\nSee [doc:p1]."]
+             ((juxt :design :theme :allow-html? :math? :markdown) (:cloview/markdown-spec md-d))))
+      (is (= {::cv/event [:doc/cite] ::cv/kind :value} (:cloview/on-md-citation-click md-d)))
+      (is (= {::cv/event [:doc/link] ::cv/kind :value} (:cloview/on-md-link-click md-d)))
+      (is (= {::cv/event [:doc/copy] ::cv/kind :value} (:cloview/on-md-copy-code md-d)))
+      (is (= :cloview/stream-view (:fx/type st-log)))
+      (is (= [:job/stdout :log 500 true]
+             ((juxt :stream-id :format :max-lines :follow-bottom?) (:cloview/stream-spec st-log))))
+      (is (= {::cv/event [:job/follow] ::cv/kind :boolean}
+             (:cloview/on-stream-follow-change st-log)))
+      (is (= :always (:v-box/vgrow (first (:children st-col))))
+          "unsized stream-view grows vertically inside a column")))
   (testing "button :variant across designs and explicit :style override"
     (let [p (cv/translate [:ui/button {:label "Save" :variant :primary}])
           cross (cv/translate [:ui/button {:label "Open" :variant :primary :design :gnome}])

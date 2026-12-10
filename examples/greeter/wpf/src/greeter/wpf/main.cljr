@@ -9,19 +9,21 @@
             [cloview.wpf.app :as app]
             [cloview.wpf.dispatch :as dispatch]
             [cloview.wpf.interop :as wpf]
+            [cloview.wpf.stream-view :as stream-view]
             [cloview.wpf.webview :as webview]
             [cloview.core.components :as comp]
             [cloview.core.reconcile :as r]
             [cloview.core.store :as st]
+            [cloview.core.stream :as stream]
             [cloview.verify.report :as report]
             [cloview.verify.test-runner :as test-runner]
             [greeter.core :as g]
             [greeter.kitchen-sink :as ks]))
 
-(import '[System.Windows Window UIElement]
+(import '[System.Windows RoutedEventArgs Window UIElement]
         '[System.Windows.Controls Border Button CheckBox ComboBox Grid Image ProgressBar
           Slider TabControl TextBlock TextBox]
-        '[System.Windows.Controls.Primitives ToggleButton]
+        '[System.Windows.Controls.Primitives ButtonBase ToggleButton]
         '[System.Windows.Input Cursors]
         '[System.Windows.Media.Effects DropShadowEffect]
         '[System.Windows.Shapes Rectangle])
@@ -661,6 +663,259 @@
     (.Close ^Window window)
     (dispatch/pump!)))
 
+(def ^:private stage4-initial-md
+  (str "# Synthesis Report\n\n"
+       "Findings cite [doc:paper-7] and [Spec](docs/spec.md).\n\n"
+       "```clojure\n(+ 1 2)\n```\n\n"
+       "<script>window.__xss = 1;</script><kbd>Ctrl+K</kbd>"))
+
+(def ^:private stage4-handlers
+  {:events-db
+   {:s4/select-step (fn [db [_ id]] (assoc db :selected-step id))
+    :s4/toggle-steps (fn [db [_ open?]] (assoc db :steps-expanded? open?))
+    :s4/approve (fn [db [_ gid]] (update db :approvals conj gid))
+    :s4/reject (fn [db [_ gid]] (update db :rejections conj gid))
+    :s4/toggle-drawer (fn [db [_ open?]] (assoc db :drawer-open? open?))
+    :s4/set-md (fn [db [_ md]] (assoc db :markdown md))
+    :s4/set-theme (fn [db [_ mode]] (assoc db :cloview/theme mode))
+    :s4/set-log-stream (fn [db [_ sid]] (assoc db :log-stream sid))
+    :s4/md-loaded (fn [db [_ p]] (update db :md-loads conj p))
+    :s4/md-cite (fn [db [_ p]] (update db :citations conj p))
+    :s4/md-link (fn [db [_ p]] (update db :links conj p))
+    :s4/md-copy (fn [db [_ p]] (update db :copies conj p))
+    :s4/md-err (fn [db [_ p]] (update db :errors conj p))
+    :s4/stream-loaded (fn [db [_ p]] (update db :stream-loads conj p))}})
+
+(defn- stage4-smoke-view [db]
+  [:ui/column {:gap 8 :style {:padding 10} :test-id "s4-root"}
+   [:cloview/task-steps
+    {:test-id "s4-steps"
+     :summary "Worked for 14s"
+     :expanded? (:steps-expanded? db true)
+     :selected-step-id (:selected-step db :step-1)
+     :on-select-step [:s4/select-step]
+     :on-toggle-expand [:s4/toggle-steps]
+     :steps [{:id :step-1 :title "Ingest corpus" :status :done :duration-text "2s"}
+             {:id :step-2 :title "Stream synthesis" :status :in-progress}
+             {:id :step-3 :title "Export report" :status :awaiting-approval}]}]
+   [:cloview/approval-banner
+    {:test-id "s4-approval"
+     :gate-id "gate-export-1"
+     :kind :file-write
+     :title "Approve report export"
+     :description "Confirm writing outside scratch/."
+     :details [{:label "Target" :value "reports/q4.md"}]
+     :on-approve [:s4/approve]
+     :on-reject [:s4/reject]}]
+   [:cloview/diff-preview
+    {:test-id "s4-diff"
+     :path "src/pipeline.clj"
+     :diff "--- a/src/pipeline.clj\n+++ b/src/pipeline.clj\n@@ -1,2 +1,2 @@\n- (def limit 10)\n+ (def limit 50)"
+     :max-height 120}]
+   [:cloview/collapsible-drawer
+    {:test-id "s4-drawer"
+     :title "Sandbox Log"
+     :expanded? (:drawer-open? db true)
+     :on-toggle [:s4/toggle-drawer]}
+    [:ui/stream-view {:test-id "s4-stream-log"
+                      :stream-id (:log-stream db :s4-wpf/log-a)
+                      :format :log
+                      :max-lines 4
+                      :height 110}]]
+   [:ui/markdown-view
+    {:test-id "s4-md"
+     :markdown (:markdown db)
+     :height 180
+     :on-load [:s4/md-loaded]
+     :on-citation-click [:s4/md-cite]
+     :on-link-click [:s4/md-link]
+     :on-copy-code [:s4/md-copy]
+     :on-error [:s4/md-err]}]
+   [:ui/stream-view
+    {:test-id "s4-stream-md"
+     :stream-id :s4-wpf/md-stream
+     :format :markdown
+     :height 180
+     :on-load [:s4/stream-loaded]
+     :on-citation-click [:s4/md-cite]
+     :on-error [:s4/md-err]}]])
+
+(defn- eval-view-js-sync! [border ^String script]
+  (let [done? (atom false)
+        out (atom nil)]
+    (stream-view/eval-view-js-async!
+     border
+     script
+     (fn [_err val]
+       (reset! out val)
+       (reset! done? true)))
+    (pump-until! #(true? @done?) 8000)
+    @out))
+
+(defn- stage4-checks! [rep]
+  (comp/register!)
+  (st/register-handlers! stage4-handlers)
+  (stream/open! :s4-wpf/log-a {:reset? true})
+  (stream/open! :s4-wpf/log-b {:reset? true})
+  (stream/open! :s4-wpf/md-stream {:reset? true})
+  (try
+    (stream/append! :s4-wpf/log-a "boot-1\n")
+    (stream/append! :s4-wpf/log-b "alt-stream\n")
+    (stream/append! :s4-wpf/md-stream "# Stream Heading\n\nFirst completed block.\n\nActive tail")
+    (let [store (st/create-store {:db {:cloview/design :modern
+                                       :cloview/theme :light
+                                       :steps-expanded? true
+                                       :selected-step :step-1
+                                       :drawer-open? true
+                                       :log-stream :s4-wpf/log-a
+                                       :markdown stage4-initial-md
+                                       :approvals []
+                                       :rejections []
+                                       :md-loads []
+                                       :stream-loads []
+                                       :citations []
+                                       :links []
+                                       :copies []
+                                       :errors []}})
+          {:keys [window rctx unmount!]}
+          (app/mount! {:store store
+                       :view stage4-smoke-view
+                       :title "stage4 wpf smoke"
+                       :width 720
+                       :height 860
+                       :design :modern
+                       :offscreen? true})
+          _ (show! rep window "stage4-smoke")
+          ^Button step2-btn (by-id rctx "s4-steps/step-2")
+          ^Button approve-btn (by-id rctx "s4-approval/approve")
+          ^Border log-el (by-id rctx "s4-stream-log")
+          ^Border md-el (by-id rctx "s4-md")
+          ^Border smd-el (by-id rctx "s4-stream-md")]
+      (report/check! rep "stage4/composites-mounted"
+                     [true true true true]
+                     [(some? (by-id rctx "s4-steps"))
+                      (some? (by-id rctx "s4-approval"))
+                      (some? (by-id rctx "s4-diff/scroll"))
+                      (some? (by-id rctx "s4-drawer"))]
+                     {:critical? false})
+      (when step2-btn
+        (.RaiseEvent step2-btn (RoutedEventArgs. ButtonBase/ClickEvent)))
+      (when approve-btn
+        (.RaiseEvent approve-btn (RoutedEventArgs. ButtonBase/ClickEvent)))
+      (dispatch/pump!)
+      (report/check! rep "stage4/task-steps-and-approval-dispatch"
+                     [:step-2 ["gate-export-1"]]
+                     [(:selected-step (st/db store)) (:approvals (st/db store))]
+                     {:critical? false})
+      ;; :ui/stream-view (:format :log) snapshot, live off-thread append, :max-lines=4 trimming, and :stream-id switch
+      (report/check! rep "stage4/stream-log-initial-snapshot"
+                     "boot-1\n"
+                     (:text (stream-view/view-state log-el))
+                     {:critical? false})
+      (let [bg-done (future
+                      (doseq [ln ["line-2\n" "line-3\n" "line-4\n" "line-5\n"]]
+                        (stream/append! :s4-wpf/log-a ln))
+                      true)]
+        (deref bg-done 5000 nil)
+        (pump-until!
+         #(= "line-2\nline-3\nline-4\nline-5\n"
+             (:text (stream-view/view-state log-el)))
+         4000))
+      (report/check! rep "stage4/stream-log-append-and-max-lines-trim"
+                     "line-2\nline-3\nline-4\nline-5\n"
+                     (:text (stream-view/view-state log-el))
+                     {:critical? false})
+      (st/dispatch! store [:s4/set-log-stream :s4-wpf/log-b])
+      (dispatch/pump!)
+      (stream/append! :s4-wpf/log-a "stale-a\n")
+      (stream/append! :s4-wpf/log-b "live-b\n")
+      (dispatch/pump!)
+      (report/check! rep "stage4/stream-log-id-switch-and-unsubscribe"
+                     "alt-stream\nlive-b\n"
+                     (:text (stream-view/view-state log-el))
+                     {:critical? false})
+      ;; :ui/markdown-view & :ui/stream-view (:format :markdown) via WebView2 + PostWebMessageAsString
+      (pump-until!
+       #(or (:using-fallback? (stream-view/view-state md-el))
+            (and (= 1 (count (:md-loads (st/db store))))
+                 (= 1 (count (:stream-loads (st/db store))))))
+       12000)
+      (when-not (:using-fallback? (stream-view/view-state md-el))
+        (report/check! rep "stage4/markdown-sanitized-and-rendered"
+                       ["undefined" "Ctrl+K"]
+                       [(str (eval-view-js-sync! md-el "typeof window.__xss"))
+                        (str (eval-view-js-sync! md-el "document.querySelector('kbd') ? document.querySelector('kbd').textContent : ''"))]
+                       {:critical? false})
+        (eval-view-js-sync! md-el
+                            "(function(){ document.querySelector('.cv-chip').click(); document.querySelector('a').click(); document.querySelector('.cv-copy-btn').click(); return true; })()")
+        (pump-until!
+         #(and (= 1 (count (:citations (st/db store))))
+               (= 1 (count (:links (st/db store))))
+               (= 1 (count (:copies (st/db store)))))
+         6000)
+        (report/check! rep "stage4/markdown-citation-link-copy-events"
+                       [{:kind :doc :id "paper-7" :href "doc:paper-7"}
+                        ["docs/spec.md" false]
+                        {:lang "clojure" :code "(+ 1 2)"}]
+                       [(first (:citations (st/db store)))
+                        ((juxt :href :external?) (first (:links (st/db store))))
+                        (first (:copies (st/db store)))]
+                       {:critical? false})
+        ;; Zero-reload doc + dark theme update via PostWebMessageAsString
+        (st/dispatch! store [:s4/set-theme :dark])
+        (st/dispatch! store [:s4/set-md "# Updated In Place\n\nZero reload."])
+        (dispatch/pump!)
+        (pump-until!
+         #(= "Updated In Place"
+             (str (eval-view-js-sync! md-el "document.querySelector('h1') ? document.querySelector('h1').textContent : ''")))
+         5000)
+        (let [md-st (stream-view/view-state md-el)]
+          (report/check! rep "stage4/markdown-zero-reload-doc-and-dark-theme"
+                         [1 true "#161B22"]
+                         [(:load-count md-st)
+                          (pos? (:raw-post-count md-st))
+                          (str (eval-view-js-sync!
+                                md-el
+                                "document.documentElement.style.getPropertyValue('--cv-surface').trim()"))]
+                         {:critical? false}))
+        ;; Block-frozen incremental streaming (#cv-frozen DOM immutability across deltas)
+        (pump-until!
+         #(>= (long (or (eval-view-js-sync! smd-el "document.getElementById('cv-frozen').children.length") 0)) 2)
+         6000)
+        (eval-view-js-sync! smd-el "window.__firstFrozen = document.getElementById('cv-frozen').firstElementChild; true;")
+        (stream/append! :s4-wpf/md-stream " continues.\n\nThird block streaming...")
+        (pump-until!
+         #(>= (long (or (eval-view-js-sync! smd-el "document.getElementById('cv-frozen').children.length") 0)) 3)
+         6000)
+        (let [st-st (stream-view/view-state smd-el)]
+          (report/check! rep "stage4/stream-markdown-block-frozen-dom-preserved"
+                         [1 true true "Third block streaming..."]
+                         [(:load-count st-st)
+                          (pos? (:raw-post-count st-st))
+                          (boolean (eval-view-js-sync!
+                                    smd-el
+                                    "window.__firstFrozen === document.getElementById('cv-frozen').firstElementChild"))
+                          (str (eval-view-js-sync!
+                                smd-el
+                                "document.getElementById('cv-tail').textContent.trim()"))]
+                         {:critical? false})))
+      (report/check! rep "stage4/render-errors" [] (:errors (st/db store)) {:critical? false})
+      (unmount!)
+      (dispatch/pump!)
+      (let [ls (stream-view/view-state log-el)
+            ms (stream-view/view-state smd-el)]
+        (report/check! rep "stage4/unsubscribed-and-disposed-on-unmount"
+                       [true false true false]
+                       [(:disposed? ls) (:subscribed? ls)
+                        (:disposed? ms) (:subscribed? ms)]
+                       {:critical? false}))
+      (.Close ^Window window)
+      (dispatch/pump!))
+    (finally
+      (stream/close-and-evict! :s4-wpf/log-a)
+      (stream/close-and-evict! :s4-wpf/log-b)
+      (stream/close-and-evict! :s4-wpf/md-stream))))
+
 (defn run-headless-smoke!
   "Off-screen WPF smoke. Writes JSON to `out-path`; returns 0 when every critical
   Greeter check passed, 1 otherwise."
@@ -689,6 +944,11 @@
       (webview-checks! rep)
       (catch System.Exception e
         (swap! rep update :checks conj {:id "webview/run" :ok false :critical false :actual (str e)})
+        (println (str e))))
+    (try
+      (stage4-checks! rep)
+      (catch System.Exception e
+        (swap! rep update :checks conj {:id "stage4/run" :ok false :critical false :actual (str e)})
         (println (str e))))
     (let [final (report/finish rep started (report/now-ms))]
       (report/write-json! out-path final)

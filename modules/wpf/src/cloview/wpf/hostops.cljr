@@ -36,7 +36,8 @@
             [cloview.wpf.dispatch :as dispatch]
             [cloview.wpf.gif :as gif]
             [cloview.wpf.interop :as wpf]
-            [cloview.wpf.plot-canvas :as plot-canvas]))
+            [cloview.wpf.plot-canvas :as plot-canvas]
+            [cloview.wpf.stream-view :as stream-view]))
 
 (import '[System.ComponentModel DependencyPropertyDescriptor]
         '[System.Windows FrameworkElement UIElement Visibility HorizontalAlignment
@@ -536,6 +537,16 @@
       (swap! ops-state update :webviews (fnil conj #{}) wv)
       wv)
 
+    :ui/markdown-view
+    (let [mv (stream-view/create-markdown-element ops-state emit)]
+      (swap! ops-state update :stream-views (fnil conj #{}) mv)
+      mv)
+
+    :ui/stream-view
+    (let [sv (stream-view/create-stream-element ops-state emit)]
+      (swap! ops-state update :stream-views (fnil conj #{}) sv)
+      sv)
+
     :ui/tabs
     (let [tc (TabControl.)]
       (.add_SelectionChanged tc
@@ -579,7 +590,9 @@
   (when (contains? changed :test-id) (wpf/set-test-id! el (:test-id changed)))
   (when (contains? changed :disabled?) (wpf/set-dp! el "IsEnabled" (when (:disabled? changed) false)))
   (when (contains? changed :style)
-    (when-not (contains? #{:ui/modal :ui/native :ui/button :ui/divider :ui/interactive-plot :ui/webview} tag)
+    (when-not (contains? #{:ui/modal :ui/native :ui/button :ui/divider
+                           :ui/interactive-plot :ui/webview
+                           :ui/markdown-view :ui/stream-view} tag)
       (wpf/apply-style! el (:style changed) (contains? text-bearing tag))))
   (case tag
     (:ui/column :ui/row)
@@ -724,6 +737,12 @@
     :ui/webview
     (@wpf-webview-patch ops-state el changed prev)
 
+    :ui/markdown-view
+    (stream-view/patch-markdown-element! ops-state el changed prev)
+
+    :ui/stream-view
+    (stream-view/patch-stream-element! ops-state el changed prev)
+
     :ui/tabs
     (when (contains? changed :selected)
       (st-swap! el assoc :selected (:selected changed))
@@ -838,6 +857,11 @@
       (swap! ops-state update :webviews disj el)
       (@wpf-webview-destroy el))
 
+    (:ui/markdown-view :ui/stream-view)
+    (do
+      (swap! ops-state update :stream-views disj el)
+      (stream-view/destroy-element! el))
+
     :ui/slider
     (let [{:keys [value-dpd value-handler]} (st el)]
       (when (and value-dpd value-handler)
@@ -864,6 +888,7 @@
                          :buttons #{}
                          :modals #{}
                          :webviews #{}
+                         :stream-views #{}
                          :natives {}})]
     (when theme-state
       (let [watch-k (keyword "cloview.wpf.hostops" (str "theme-" (System.Guid/NewGuid)))]
@@ -875,14 +900,16 @@
                        (when (or (not= next-d (:design cur))
                                  (not= next-t (:theme cur)))
                          (swap! ops-state assoc :design next-d :theme next-t)
-                         (let [{:keys [buttons modals webviews]} @ops-state]
+                         (let [{:keys [buttons modals webviews stream-views]} @ops-state]
                            (doseq [btn buttons]
                              (when (some? (:variant (st btn)))
                                (apply-button-style! ops-state btn)))
                            (doseq [ph modals]
                              (refresh-modal-theme! ops-state ph))
                            (doseq [wv webviews]
-                             (@wpf-webview-refresh-theme ops-state wv)))))))))
+                             (@wpf-webview-refresh-theme ops-state wv))
+                           (doseq [sv stream-views]
+                             (stream-view/refresh-theme! ops-state sv)))))))))
     (reify r/HostOps
       (create-element [_ node emit] (create ops-state (:tag node) node emit))
       (patch-props! [_ el tag changed prev] (patch! ops-state el tag changed prev))
