@@ -1,5 +1,6 @@
-;; cloview bridge (opt-in, Mode 2): a cloview GUI talking to a backend process written in
-;; Java, C#, Dart, ... over JSON-RPC 2.0 on stdio. See docs/POLYGLOT_BACKEND_ARCHITECTURE.md.
+;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
+;; cloview bridge (opt-in, Mode B): a cloview GUI talking to a backend process written in
+;; Java, C#, Dart, ... over JSON-RPC 2.0 on stdio. See docs/02.Reference/30.polyglot-bridge.md.
 ;; Apps that keep their logic in .cljc (Mode 1, the default) do not depend on it.
 {:paths ["src"]
  :deps {cloview/core {:local/root "../core"}

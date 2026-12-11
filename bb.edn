@@ -1,3 +1,4 @@
+;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 ;; cloview-core tasks (babashka). Run from the repo root:  bb tasks  — lists them.
 ;; The fitness app's tasks (bb fitness:test, bb run:fitness:wpf, ...) are in cloview-examples.
 ;; Babashka is optional: verify/run-windows-checks.ps1 needs only PowerShell.
@@ -103,10 +104,25 @@
                (when (pos? (+ fail error))
                  (System/exit 1))))}
 
+  docs:doctor
+  {:doc "Lint the trilingual documentation site in docs/ with clogem-press"
+   :task (apply t/clogem-press! "doctor" *command-line-args*)}
+
+  docs:build
+  {:doc "Build the trilingual documentation site in docs/ to dist-docs/ (read-only)"
+   :task (apply t/clogem-press! "build" "--no-write" "--out" (str (babashka.fs/absolutize "dist-docs")) *command-line-args*)}
+
+  docs:dev
+  {:doc "Serve and live-reload the documentation site in docs/ with clogem-press"
+   :task (apply t/clogem-press! "dev" *command-line-args*)}
+
   clean
-  {:doc "Remove target/, dist-support/ and verify/out/"
+  {:doc "Remove target/, dist-docs/, dist-support/, .clogem-press-engine/ and verify/out/"
    :task (do (babashka.fs/delete-tree "target" {:force true})
+             (babashka.fs/delete-tree "dist-docs" {:force true})
+            (babashka.fs/delete-tree "docs/dist-docs" {:force true})
              (babashka.fs/delete-tree "dist-support" {:force true})
+             (babashka.fs/delete-tree ".clogem-press-engine" {:force true})
              (babashka.fs/delete-tree "verify/out" {:force true})
              (babashka.fs/create-dirs "verify/out")
              (spit "verify/out/.gitkeep" ""))}}}

@@ -1,6 +1,6 @@
 ;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 (ns cloview.licensing.crypto
-  "Host cryptography for offline licence keys (docs/LICENSING.md §4): UTF-8, base64url,
+  "Host cryptography for offline licence keys (docs/02.Reference/50.licensing.md): UTF-8, base64url,
   SHA-256, HMAC-SHA256 and ECDSA P-256 with SHA-256 (\"ES256\").
 
   Byte values are the host's byte arrays (JVM byte[], CLR System.Byte[], Dart

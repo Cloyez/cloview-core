@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
+#
+# Builds the trilingual cloview documentation site in `docs/` with clogem-press
+# (`:base "/cloview-core/"`) and deploys it to GitHub Project Pages via the
+# official Pages artifact workflow.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Singapore
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      # Full history is required for `:theme {:last-updated true}` in docs/site.edn.
+      - name: Checkout cloview-core
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout clogem-press generator
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Cloyez/clogem-press
+          ref: main
+          path: .clogem-press-engine
+          persist-credentials: false
+
+      - name: Setup Babashka
+        uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 # 13.7.0
+        with:
+          bb: latest
+
+      - name: Show versions
+        run: bb --version
+
+      - name: Tool pins
+        id: pins
+        run: |
+          bb --config .clogem-press-engine/bb.edn -e "(require 'clogem.config 'clogem.search 'clogem.tools)
+                 (let [v  (get-in clogem.config/defaults [:tools :pagefind :version])
+                       p  (clogem.search/platform)
+                       cv (get-in clogem.config/defaults [:tools :chroma :version])
+                       cp (clogem.tools/platform clogem.tools/chroma)]
+                   (println (str \"key=tools-v2-pages-pagefind-\" v \"-\" p \"-\" (get-in clogem.search/known-sha256 [v p])
+                                 \"-chroma-\" cv \"-\" cp \"-\" (get-in clogem.tools/chroma [:known-sha256 cv cp]))))" \
+            >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+      - name: Cache the tools directory
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/clogem-press/tools
+          key: ${{ steps.pins.outputs.key }}
+
+      - name: Fetch Pagefind and export CLOGEM_PAGEFIND
+        run: |
+          set -euo pipefail
+          bin=$(bb --config .clogem-press-engine/bb.edn fetch-tool --site-dir docs | tail -n 1)
+          test -x "$bin"
+          "$bin" --version
+          echo "CLOGEM_PAGEFIND=$bin" >> "$GITHUB_ENV"
+
+      - name: Fetch Chroma and export CLOGEM_CHROMA
+        run: |
+          set -euo pipefail
+          bin=$(bb --config .clogem-press-engine/bb.edn fetch-tool --site-dir docs --tool chroma | tail -n 1)
+          test -x "$bin"
+          "$bin" --version
+          echo "CLOGEM_CHROMA=$bin" >> "$GITHUB_ENV"
+
+      - name: Lint documentation site
+        run: bb --config .clogem-press-engine/bb.edn doctor --site-dir docs
+
+      - name: Build documentation site (read-only)
+        run: bb --config .clogem-press-engine/bb.edn build --site-dir docs --no-write --out "$PWD/dist-docs"
+
+      - name: Verify built documentation output
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          test -s dist-docs/index.html                         || fail "missing dist-docs/index.html"
+          test -s dist-docs/zh-Hant/index.html                 || fail "missing dist-docs/zh-Hant/index.html"
+          test -s dist-docs/zh-Hans/index.html                 || fail "missing dist-docs/zh-Hans/index.html"
+          test -s dist-docs/404.html                           || fail "missing dist-docs/404.html"
+          test -s dist-docs/sitemap.xml                        || fail "missing dist-docs/sitemap.xml"
+          test -s dist-docs/selector.html                      || fail "missing dist-docs/selector.html"
+          test -s dist-docs/pagefind/pagefind-component-ui.js  || fail "missing Pagefind bundle in dist-docs"
+          if find dist-docs -type l | grep -q .; then
+            fail "dist-docs/ contains symlinks"
+          fi
+          size=$(du -sm dist-docs | cut -f1)
+          echo "dist-docs/ is ${size} MB ($(find dist-docs -name index.html | wc -l) pages)"
+          if [ "$size" -ge 500 ]; then
+            fail "dist-docs/ is ${size} MB, exceeding the 500 MB budget (GitHub Pages caps sites at 1 GB)"
+          fi
+
+      - name: Setup Pages
+        uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: dist-docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

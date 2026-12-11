@@ -1,5 +1,6 @@
+;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 ;; cloview licensing (opt-in): offline ES256 licence keys, device binding, metered trials
-;; and gated events for direct-distribution apps. See docs/LICENSING.md.
+;; and gated events for direct-distribution apps. See docs/02.Reference/50.licensing.md.
 ;; The seller's key tool (keygen / issue / inspect) lives in tool/ and never ships in an app.
 {:paths ["src"]
  :deps {cloview/core {:local/root "../core"}

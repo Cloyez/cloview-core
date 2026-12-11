@@ -1,6 +1,6 @@
 ;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 (ns cloview.licensing.device
-  "Device binding (docs/LICENSING.md §5): a short code that identifies this machine to
+  "Device binding (docs/02.Reference/50.licensing.md): a short code that identifies this machine to
   the seller without revealing anything about it.
 
     device-code = \"D1-\" + the first 64 bits of HMAC-SHA256(\"cloview-device:\" + product,

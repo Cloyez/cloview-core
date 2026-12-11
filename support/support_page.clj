@@ -343,14 +343,9 @@
 (def english-only
   "Pages that are in English only, whatever the reader's language: on the
   other pages, their links carry hreflang=\"en\" and the page's :en-note."
-  #{"https://github.com/EchoJustus/cloview-core/blob/main/LICENSE"
-    "https://github.com/EchoJustus/cloview-core/blob/main/docs/COMPONENTS.md"
-    "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md"
-    "https://github.com/EchoJustus/cloview-core/blob/main/docs/FLUTTER_TARGET.md"
-    "https://github.com/EchoJustus/cloview-core/blob/main/docs/LICENSING.md"
+  #{"https://github.com/Cloyez/cloview-core/blob/main/LICENSE"
     "https://github.com/EchoJustus/cloview-examples"
     "https://github.com/EchoJustus/cloview-examples/blob/main/LICENSE"
-    "https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html"
     "https://babashka.org/"
     "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"})
 

@@ -1,5 +1,5 @@
 // Reference backend for the cloview bridge, protocol "cloview-bridge/1"
-// (docs/POLYGLOT_BACKEND_ARCHITECTURE.md). C# on .NET 8 or newer, no NuGet packages.
+// (docs/02.Reference/30.polyglot-bridge.md). C# on .NET 8 or newer, no NuGet packages.
 //
 //   dotnet run --project Backend.csproj
 //   dotnet publish Backend.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true

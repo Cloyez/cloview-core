@@ -1,6 +1,6 @@
 ;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 (ns cloview.licensing.trial
-  "Metered trials (docs/LICENSING.md §6): how many times each gated feature was used,
+  "Metered trials (docs/02.Reference/50.licensing.md): how many times each gated feature was used,
   sealed with an HMAC so that editing the stored counts is detected.
 
     state   {:v 1 :uses {\"pro/remove-watermark\" 3}}         (+ :void true, see below)

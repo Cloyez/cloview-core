@@ -4,10 +4,13 @@
 
 **English** | [繁體中文](README.zh-Hant.md) | [简体中文](README.zh-Hans.md)
 
+**[Official Manual](https://cloyez.github.io/cloview-core/)** | **[Host Selector & AI Prompt Builder](https://cloyez.github.io/cloview-core/selector.html)** | **[Support Page](https://cloyez.github.io/_sites/cloview/)** | **[Examples (MIT)][cloview-examples]**
+
 cloview is a declarative UI and application layer written in `.cljc`, rendered natively on
 desktop without bundling a browser for ordinary controls. This repository, **cloview-core**,
-is the framework: host adapters, universal design systems, the polyglot bridge to workers in
-other languages, offline licensing, and the `bb init` project initializer. Production-style
+is the framework: host adapters, universal design systems, native internationalization,
+high-frequency streaming views, interactive plots, the polyglot bridge to workers in other
+languages, offline licensing, and the `bb init` project initializer. Production-style
 reference applications and the showcase gallery live in the companion MIT-licensed repository
 [cloview-examples].
 
@@ -16,10 +19,12 @@ reference applications and the showcase gallery live in the companion MIT-licens
 | JVM · JavaFX | Clojure 1.12 | JavaFX, through [cljfx](https://github.com/cljfx/cljfx) (Windows, macOS, Linux) | `modules/javafx` |
 | CLR · WPF | ClojureCLR 1.12.6 | WPF on `.NET 10` (Windows 10 / 11) | `modules/wpf` |
 
-**Opt-in, feature-frozen target — Flutter (ClojureDart):** `modules/flutter` preserves full V1
-parity (`core`, `fx`, desktop `bridge`, `licensing`, `bb init --target flutter`, `greeter`,
-`fitness`, and `quant`) and stays green on `main`, while Stage 3+ development targets
-**JVM (JavaFX)** and **CLR (WPF)**. Details and commands: [`docs/FLUTTER_TARGET.md`](docs/FLUTTER_TARGET.md).
+**Optional feature-frozen target — Flutter (ClojureDart):** `modules/flutter` covers core
+controls, standard host effects, the Mode B desktop bridge, offline licensing,
+`bb init --target flutter`, `greeter`, `fitness`, and `quant`, and stays green on `main`;
+active desktop feature development focuses on **JVM (JavaFX)** and **CLR (WPF)**. Details and
+commands: **[Flutter Baseline Reference](https://cloyez.github.io/cloview-core/pages/ref-flutter/)**
+([`docs/02.Reference/60.flutter-baseline.md`](docs/02.Reference/60.flutter-baseline.md)).
 
 ## Strategic Desktop Architecture: Why Cloview, and Which Target Host?
 
@@ -131,14 +136,16 @@ Choosing a non-Chromium host accepts bounded UI chrome compared to full Web CSS 
    guard) so zero system-wide JVM installation or Oracle commercial Java license
    exposure ever touches user machines.
 3. **The Vibe-Coding & Turnkey Polyglot Multiplier (Shared by Both):** both hosts share runnable
-   production-grade reference apps (`Fitness`, `Quant`, `Analytics`, `Fund`), maintained composite
-   components, `bb init` templates, and pre-built desktop engineering periphery — **Mode B**
-   JSON-RPC 2.0 stdio bridge for existing **R, Python, Scicloj, Java, or .NET** workloads, Tier 1
-   60-120 fps synchronized interactive charts, Tier 2 bidirectional `WebView`, offline ES256
-   licensing, and Stage 4 hybrid Markdown+HTML, high-frequency streaming, and task-tracker views.
-   In Vibe-Coding workflows, you wrap existing algorithms or experimental research scripts directly
-   into a responsive native desktop GUI without reinventing IPC, plot canvases, WebViews, or
-   licensing from scratch.
+   production-grade reference apps (`Fitness`, `Quant`, `Analytics`, `Fund`, `NetLedger`),
+   maintained composite components, `bb init` templates, and pre-built desktop engineering
+   periphery — **Mode B** JSON-RPC 2.0 stdio bridge for existing **R, Python, Go, Scicloj, Java,
+   or .NET** workloads, Tier 1 60-120 fps synchronized interactive charts, Tier 2 bidirectional
+   `WebView`, offline ES256 licensing, hybrid Markdown+HTML views (`:ui/markdown-view`),
+   high-frequency ring-buffer streaming views (`:ui/stream-view`), and workflow/review composites
+   (`:cloview/task-steps`, `:cloview/approval-banner`, `:cloview/diff-preview`). In Vibe-Coding
+   workflows, you wrap existing algorithms or experimental research scripts directly into a
+   responsive native desktop GUI without reinventing IPC, plot canvases, WebViews, or licensing
+   from scratch.
 
 ![JavaFX vs WPF Strategic Positioning & Scorecard](docs/assets/tradeoff-javafx-vs-wpf-en.svg)
 
@@ -163,7 +170,7 @@ Choosing a non-Chromium host accepts bounded UI chrome compared to full Web CSS 
 2. **Technical professionals, researchers, and learners** building domain workbenches,
    internal utilities, quantitative terminals, or local AI/knowledge tools.
 3. **Polyglot domain applications** whose heavy computation or plotting lives in Clojure /
-   Scicloj, R, Python, Java, or C#/.NET while the UI must feel fast and native.
+   Scicloj, R, Python, Go, Java, or C#/.NET while the UI must feel fast and native.
 
 ## Philosophy
 
@@ -177,7 +184,8 @@ Choosing a non-Chromium host accepts bounded UI chrome compared to full Web CSS 
 - **AI-native verification.** Tags (`cloview.core.tree/all-tags`), events, and effects are
   inspectable data checked statically by `clj -M:static-check` before a window ever opens.
 - **Your logic, where it fits.** Keep logic in `.cljc` in-process (Mode A), or drive decoupled
-  workers in any language over JSON-RPC 2.0 stdio ([Mode B](docs/POLYGLOT_BACKEND_ARCHITECTURE.md)).
+  workers in any language over JSON-RPC 2.0 stdio
+  ([Mode B](https://cloyez.github.io/cloview-core/pages/ref-bridge/)).
 
 ## Quick tour
 
@@ -197,22 +205,22 @@ Choosing a non-Chromium host accepts bounded UI chrome compared to full Web CSS 
    (when-some [g (:greeting db)] [:ui/text {:key :greeting :test-id "greeting" :text g}])])
 ```
 
-| Tier | Representative Tags & Modules |
+| Capability Group | Representative Tags & Modules |
 |---|---|
-| Layout (`v1-tags`) | `:ui/column`, `:ui/row`, `:ui/grid` (`{:fr w}`), `:ui/wrap`, `:ui/scroll`, `:ui/box`, `:ui/align`, `:ui/spacer` |
-| Controls & Shell (`v1-tags`) | `:ui/text`, `:ui/button` (`:variant`), `:ui/text-input`, `:ui/checkbox`, `:ui/switch`, `:ui/toggle`, `:ui/select`, `:ui/image` (`:on-error`), `:ui/split-view`, `:ui/tabs` / `:ui/tab`, `:ui/modal`, `:ui/native` |
-| Desktop Extended (`desktop-tags`) | `:ui/progress`, `:ui/slider`, `:ui/divider`, `:ui/text-area`, `:ui/interactive-plot` (Tier 1 60-120 fps Canvas), `:ui/webview` (Tier 2 `window.cloview`) |
-| Design, Plot & Licensing Composites | `cloview.core.components` (`card`, `stat-card`, `badge`, `callout`, `chip-group`, `month-grid`, `header-bar`, `view-switcher`, `preference-group`, `action-row`), `cloview.bridge.plot` / `plot-r`, `cloview.licensing` |
-| Stage 4 Pre-Allocated *(Planned)* | `:ui/markdown-view` (hybrid Markdown+HTML), `:ui/stream-view` + `cloview.core.stream`, `:cloview/task-steps`, `:cloview/approval-banner`, converged `AtlantaFX`/`JMetro` + `iNKORE.UI.WPF.Modern` controls |
+| Core Controls & Layouts | `:ui/column`, `:ui/row`, `:ui/grid` (`{:fr w}`), `:ui/wrap`, `:ui/scroll`, `:ui/box`, `:ui/align`, `:ui/spacer`, `:ui/text` (`:selectable?`), `:ui/button` (`:variant`), `:ui/text-input`, `:ui/checkbox`, `:ui/switch`, `:ui/toggle`, `:ui/select`, `:ui/image` (`:on-error`), `:ui/split-view`, `:ui/tabs` / `:ui/tab`, `:ui/modal`, `:ui/native`, desktop `:context-menu` |
+| Desktop Extended Controls | `:ui/progress`, `:ui/slider`, `:ui/divider`, `:ui/text-area`, `:ui/interactive-plot` (Tier 1 60-120 fps Canvas), `:ui/webview` (Tier 2 `window.cloview`), `:ui/markdown-view` (hybrid Markdown+HTML), `:ui/stream-view` + `cloview.core.stream` |
+| Design & Navigation Composites | `cloview.core.components` (`card`, `stat-card`, `badge`, `section-header`, `callout`, `chip-group`, `month-grid`, `header-bar`, `view-switcher`, `preference-group`, `action-row`, `locale-switcher`) + `cloview.core.i18n` |
+| Workflow, Review & Domain Modules | `:cloview/task-steps`, `:cloview/approval-banner`, `:cloview/diff-preview`, `:cloview/collapsible-drawer`, `cloview.bridge.plot` / `plot-r`, `cloview.licensing` |
 
-> **Full Developer Guides:** See **[`docs/DEVELOPER_MANUAL.md`](docs/DEVELOPER_MANUAL.md)** for
-> architecture, built-in `:fx` effects, Mode B polyglot guides (`Scicloj`, `R`, `Python`,
-> `Java`, `.NET`), 3-chart synchronized zoom, and `memo-view` `O(1)` responsiveness patterns,
-> and **[`docs/COMPONENTS.md`](docs/COMPONENTS.md)** for the complete component reference.
+> **Full Developer Guides & Reference:** Browse the live **[Official Manual](https://cloyez.github.io/cloview-core/)** — start with
+> **[Getting Started](https://cloyez.github.io/cloview-core/pages/guide-start/)**,
+> **[Hybrid Mode A & Mode B](https://cloyez.github.io/cloview-core/pages/guide-hybrid/)**,
+> **[Themes, i18n & UI Performance](https://cloyez.github.io/cloview-core/pages/guide-ui-ux/)**, and
+> **[Components, Themes & Host Effects](https://cloyez.github.io/cloview-core/pages/ref-components/)**.
 
 ## Choosing your Target Host, OS and Design System
 
-[![Launch Live Target Selector & AI Prompt Builder](docs/assets/selector-badge.svg)](https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html)
+[![Launch Live Target Selector & AI Prompt Builder](docs/assets/selector-badge.svg)](https://cloyez.github.io/cloview-core/selector.html)
 
 ```mermaid
 flowchart TD
@@ -226,8 +234,8 @@ Default: native JavaFX Modena
 Opt-in: :design :modern / :fluent / :gnome or :stylesheets"]
   CrossLook -- "Linux / GNOME HIG first" --> HIG["JavaFX today (:design :gnome + HIG composites)
 Future reference host: JDK Panama · GTK 4 / Libadwaita (modules/gtk)"]
-  Start --> Mobile{"Frozen V1 AOT / mobile baseline?"}
-  Mobile -- "Opt-in only" --> FL["ClojureDart · Flutter (modules/flutter, frozen at V1)"]
+  Start --> Mobile{"Optional feature-frozen AOT / mobile target?"}
+  Mobile -- "Opt-in only" --> FL["ClojureDart · Flutter (modules/flutter, feature-frozen)"]
 ```
 
 ### Per-host default theme vs opt-in universal design systems
@@ -238,8 +246,7 @@ provides three active universal design systems (`:fluent`, `:gnome`, `:modern`, 
 
 1. **ClojureCLR · WPF (`modules/wpf`, Windows-only):** enables built-in `.NET 9 / .NET 10`
    `PresentationFramework.Fluent` `ThemeMode` by default (`:fluent? true`; opt out with
-   `:fluent? false` or `--no-fluent`), plus opt-in `:design :fluent | :gnome | :modern`
-   (`iNKORE.UI.WPF.Modern` templates scheduled in Stage 4).
+   `:fluent? false` or `--no-fluent`), plus opt-in `:design :fluent | :gnome | :modern`.
 2. **Clojure/JVM · JavaFX (`modules/javafx`, Windows / Linux / macOS):** defaults to stock
    JavaFX **`Modena`** with zero unrequested CSS overrides; opt into
    `:design :fluent | :gnome | :modern` (`:theme :light | :dark`) or custom `:stylesheets`.
@@ -267,7 +274,7 @@ provides three active universal design systems (`:fluent`, `:gnome`, `:modern`, 
       <td>Windows, Linux, macOS</td>
       <td><strong>Native <code>Modena</code></strong><br/><sub>(no CSS override unless requested)</sub></td>
       <td>
-        Opt-in: <code>:modern</code> (GitHub Primer / AtlantaFX), <code>:fluent</code> (planned JMetro ref), <code>:gnome</code> (Adwaita HIG), or custom <code>:stylesheets</code>
+        Opt-in: <code>:modern</code> (GitHub Primer / AtlantaFX), <code>:fluent</code>, <code>:gnome</code> (Adwaita HIG), or custom <code>:stylesheets</code>
       </td>
       <td>Clojure 1.12 + <code>cljfx</code> (JDK 21+ recommended)<br/><strong>Active primary</strong></td>
     </tr>
@@ -276,7 +283,7 @@ provides three active universal design systems (`:fluent`, `:gnome`, `:modern`, 
       <td>Windows 10 / 11</td>
       <td><strong>Built-in WPF Fluent</strong><br/><sub>(<code>ThemeMode</code>; opt-out <code>--no-fluent</code>)</sub></td>
       <td>
-        <code>:fluent</code> (default; <code>iNKORE.UI.WPF.Modern</code> scheduled in Stage 4), opt-in <code>:modern</code>, <code>:gnome</code>
+        <code>:fluent</code> (default), opt-in <code>:modern</code>, <code>:gnome</code>
       </td>
       <td>ClojureCLR 1.12.6 + <code>CloViewHost</code> (<code>.NET 10</code>, 9/8 fallback)<br/><strong>Active primary</strong></td>
     </tr>
@@ -292,9 +299,9 @@ provides three active universal design systems (`:fluent`, `:gnome`, `:modern`, 
     <tr>
       <td><strong>ClojureDart · Flutter</strong><br/><sub><code>modules/flutter</code></sub></td>
       <td>Windows, Linux, macOS, Android, iOS</td>
-      <td>Material 3 V1 adapters</td>
-      <td>V1 canonical <code>:style</code> subset only (no Stage 3+ <code>desktop-tags</code>)</td>
-      <td>Flutter &ge; 3.35 + ClojureDart <code>0.9.20261002</code><br/><strong>Opt-in, frozen at V1</strong></td>
+      <td>Material 3 core control adapters</td>
+      <td>Core controls &amp; canonical <code>:style</code> subset (no desktop extended controls)</td>
+      <td>Flutter &ge; 3.35 + ClojureDart <code>0.9.20261002</code><br/><strong>Opt-in, feature-frozen</strong></td>
     </tr>
   </tbody>
 </table>
@@ -304,11 +311,11 @@ provides three active universal design systems (`:fluent`, `:gnome`, `:modern`, 
 Compare target hosts, preview live `:fluent` / `:gnome` / `:modern` Light & Dark colour tokens,
 and generate ready-to-paste `bb init` commands, entry points, and localized AI prompts
 (**Workflow 1: Vibe-Coding 4-Question Interview** and **Workflow 2: Power-User Stack Constraint
-Block**) in English, Français, 简体中文, and 繁體中文:
+Block**) in English, Français, Português, Español, 简体中文, and 繁體中文:
 
-- **In browser:** **[Launch Live Target Selector & AI Prompt Builder](https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html)**
-- **Offline:** open **[`docs/selector.html`](docs/selector.html)** directly in any browser (zero external requests)
-- **Copy-pasteable Markdown prompts & Presets A-D:** **[`docs/DEVELOPER_MANUAL.md` Part 4](docs/DEVELOPER_MANUAL.md#44-ai-prompt-builder-reference-workflows-1--2--stack-presets-a-d)**
+- **In browser:** **[Launch Live Target Selector & AI Prompt Builder](https://cloyez.github.io/cloview-core/selector.html)**
+- **Offline:** open **[`docs/public/selector.html`](docs/public/selector.html)** directly in any browser (zero external requests)
+- **Getting Started & CLI reference:** **[Getting Started Guide](https://cloyez.github.io/cloview-core/pages/guide-start/)**
 
 ## Start a project
 
@@ -337,9 +344,9 @@ bb target:add wpf  # add a second desktop target later when preparing a release
 
 > **Single-Primary-Target Tip:** Develop and iterate on **one** primary GUI target (`javafx` or
 > `wpf`) day-to-day; enable a second target with `bb target:add` only at release time. For
-> manual `:local/root` / `:git/url` `:deps/root` coordinates, `CloViewHost` setup without
-> `bb init`, and full JDK / .NET 10 / R / Python toolchain requirements, see
-> **[`docs/DEVELOPER_MANUAL.md` Part 4](docs/DEVELOPER_MANUAL.md#part-4--manual-module-dependencies-without-bb-init-portability-rules-toolchains--ai-prompt-builder-reference)**.
+> toolchain setup, BellSoft Liberica Full JDK / `.NET 10` configuration, and self-contained
+> desktop packaging, see **[Getting Started](https://cloyez.github.io/cloview-core/pages/guide-start/)**
+> and **[Packaging & JDK Compliance](https://cloyez.github.io/cloview-core/pages/guide-packaging/)**.
 
 ## Featured Success Stories & Showcase
 
@@ -352,6 +359,7 @@ copying patterns or whole modules into commercial or open-source projects is wel
 | **Quant** (Mode B + Licensing) | Quantitative simulation desk pairing a single-file Java JSON-RPC 2.0 engine (`$/progress`, `$/stream` Monte Carlo batches, cancellation) with metered 3-use trials and offline ES256 feature unlock (`cloview.licensing`) | JavaFX, WPF (+ frozen Flutter) | [`apps/quant`][quant] (MIT) |
 | **Analytics** (Mode B Polyglot) | Live-switchable **R** (`ggplot2` + `plotly`), **Scicloj** (`Kindly` Vega-Lite + Java2D), and **Python 3** workers (`:backend/stop` single-process switching), Tier 1 60-120 fps `:ui/interactive-plot` brushing linked to KPIs & OLS regression, and Tier 2 `:ui/webview` islands | JavaFX, WPF | [`apps/analytics`][analytics] (MIT) |
 | **Fund** (Quant Signals & Synced Zoom) | Zero-lookahead 8-step fund/ETF signal engine across **Scicloj**, **R**, and **Python 3**, **3-chart synchronized X-axis date-range zooming** (`:ui/interactive-plot` aligned `coordmap`s + 3-row shared-X `:ui/webview`), multi-source fund/ETF crawlers (Eastmoney/DayFund/`fundgz`/Yahoo/Stooq), and CSV desk | JavaFX, WPF | [`apps/fund`][fund] (MIT) |
+| **NetLedger** (Go Mode B + Workflow Composites) | Domain-level edge-cloud network flow ledger pairing a zero-CGO Go 1.22+ `netledgerd` JSON-RPC 2.0 daemon with live `cloview.core.stream` log inspection, workflow task steps, diff review, and native multilingual i18n | JavaFX, WPF | [`apps/netledger`][netledger] (MIT) |
 | **Greeter** | Minimal complete app plus a kitchen sink of every canonical tag; CI and Windows harness smoke target | JavaFX, WPF (+ frozen Flutter) | [`examples/greeter`](examples/greeter) (EPL-2.0 OR GPL-2.0-or-later) |
 
 Built something with cloview? Add it to the community gallery in
@@ -359,21 +367,24 @@ Built something with cloview? Add it to the community gallery in
 
 ## Documentation map
 
-| Document | What it covers |
-|---|---|
-| **[`docs/DEVELOPER_MANUAL.md`](docs/DEVELOPER_MANUAL.md)** | **Start here:** `apps/analytics` & `apps/fund` walkthroughs, Mode A & Mode B polyglot guide, store/effects architecture, `memo-view` responsiveness cookbook, manual deps, requirements, and AI Prompt Builder presets |
-| **[`docs/COMPONENTS.md`](docs/COMPONENTS.md)** | **Component reference:** every layout container, control, desktop primitive (`:ui/interactive-plot`, `:ui/webview`), design/plot/licensing composite, and Stage 4 pre-allocated component contract |
-| [`docs/selector.html`](docs/selector.html) | Standalone multilingual Target Host × OS × Design System configurator & AI Prompt Builder ([live preview](https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html)) |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Core architecture, reconciler design, vocabulary invariants, portability rules, and verification structure |
-| [`docs/POLYGLOT_BACKEND_ARCHITECTURE.md`](docs/POLYGLOT_BACKEND_ARCHITECTURE.md) | Mode A vs Mode B, `cloview-bridge/1` JSON-RPC 2.0 wire specification, manifests, and process lifecycle |
-| [`docs/R_VISUALIZATION_INTEGRATION.md`](docs/R_VISUALIZATION_INTEGRATION.md) | Mode B & R visualization (`cloview.bridge.plot`, `cloview.bridge.plot-r`), Tier 1 `coordmap` overlays, Tier 2 `htmlwidgets`, and portable R packaging |
-| [`docs/LICENSING.md`](docs/LICENSING.md) | Feature gates, tamper-sealed metered trials, offline ES256 keys, device codes, and store rules |
-| [`docs/ROADMAP_AND_EXTENSIONS.md`](docs/ROADMAP_AND_EXTENSIONS.md) | Shipped Stage 3 baseline, Stage 4 rich-document/streaming/agentic component roadmap, host evaluations, and store packaging |
-| [`docs/FLUTTER_TARGET.md`](docs/FLUTTER_TARGET.md) | Opt-in, feature-frozen V1 Flutter (ClojureDart) target: scope, rationale, and commands |
-| [`docs/STAGE_2_2_DECISIONS.md`](docs/STAGE_2_2_DECISIONS.md) | Architectural decision log across Stages 2-2, 2-2b, and Stage 3+ |
-| [`docs/STAGE_2_1_DESIGN.md`](docs/STAGE_2_1_DESIGN.md) | `CloViewHost` C# bootstrap, `HostOps` headless reconciler, and controlled text input invariants |
-| [`docs/DEVELOPMENT_WORKFLOW.md`](docs/DEVELOPMENT_WORKFLOW.md) | Collaboration workflow across CI, operator agents, Claude Code, and repository maintainers |
-| [`VERIFY_ON_WINDOWS.md`](VERIFY_ON_WINDOWS.md) | Running the Windows desktop + polyglot verification harness (`docs/WINDOWS_VERIFICATION_REPORT.md`) |
+The full trilingual manual is published at **[cloyez.github.io/cloview-core](https://cloyez.github.io/cloview-core/)**
+([English](https://cloyez.github.io/cloview-core/) · [繁體中文](https://cloyez.github.io/cloview-core/zh-Hant/) · [简体中文](https://cloyez.github.io/cloview-core/zh-Hans/)),
+alongside the 5-language **[Support Page](https://cloyez.github.io/_sites/cloview/)**.
+
+| Guide / Reference | Live Manual | Repository Source |
+|---|---|---|
+| **Getting Started** (Host selection, prerequisites, `bb init`, running & testing) | [Guide -> Getting Started](https://cloyez.github.io/cloview-core/pages/guide-start/) | [`docs/01.Guide/10.getting-started.md`](docs/01.Guide/10.getting-started.md) |
+| **Hybrid Mode A & Mode B** (Same-host vs JSON-RPC 2.0 workers in R, Python, Go, Java, C#) | [Guide -> Hybrid Mode A & B](https://cloyez.github.io/cloview-core/pages/guide-hybrid/) | [`docs/01.Guide/20.hybrid-mode-a-and-b.md`](docs/01.Guide/20.hybrid-mode-a-and-b.md) |
+| **Themes, i18n & UI Performance** (`:fluent`/`:gnome`/`:modern`, `cloview.core.i18n`, `memo-view` `O(1)`, 120 Hz) | [Guide -> Themes, i18n & Perf](https://cloyez.github.io/cloview-core/pages/guide-ui-ux/) | [`docs/01.Guide/30.themes-i18n-and-perf.md`](docs/01.Guide/30.themes-i18n-and-perf.md) |
+| **Packaging & JDK Compliance** (`jpackage`, `:liberica-full`, `:oracle-jdk` guard, WPF `.NET` delivery) | [Guide -> Packaging & JDK](https://cloyez.github.io/cloview-core/pages/guide-packaging/) | [`docs/01.Guide/40.packaging-and-jdk.md`](docs/01.Guide/40.packaging-and-jdk.md) |
+| **Core Architecture** (Store, pure view tree, style normalization, JavaFX `cljfx` vs WPF `HostOps`) | [Ref -> Architecture](https://cloyez.github.io/cloview-core/pages/ref-architecture/) | [`docs/02.Reference/10.architecture.md`](docs/02.Reference/10.architecture.md) |
+| **Components, Themes & Host Effects** (All core controls, desktop extended controls, 16 composites, `:fx` effects) | [Ref -> Components](https://cloyez.github.io/cloview-core/pages/ref-components/) | [`docs/02.Reference/20.components.md`](docs/02.Reference/20.components.md) |
+| **Polyglot Bridge (`cloview.bridge`)** (`backend-manifest.json`, NDJSON JSON-RPC 2.0, streams, binary frames) | [Ref -> Polyglot Bridge](https://cloyez.github.io/cloview-core/pages/ref-bridge/) | [`docs/02.Reference/30.polyglot-bridge.md`](docs/02.Reference/30.polyglot-bridge.md) |
+| **Interactive Plots, WebView & Streaming** (`cloview.bridge.plot`, `coordmap`, `window.cloview`, `cloview.core.stream`) | [Ref -> Plots & Stream](https://cloyez.github.io/cloview-core/pages/ref-plots-stream/) | [`docs/02.Reference/40.plots-webview-stream.md`](docs/02.Reference/40.plots-webview-stream.md) |
+| **Offline Licensing (`cloview.licensing`)** (ES256 key format, device codes, metered trials, seller CLI) | [Ref -> Licensing](https://cloyez.github.io/cloview-core/pages/ref-licensing/) | [`docs/02.Reference/50.licensing.md`](docs/02.Reference/50.licensing.md) |
+| **Flutter Target Baseline** (Optional feature-frozen ClojureDart host, static check guards, commands) | [Ref -> Flutter Baseline](https://cloyez.github.io/cloview-core/pages/ref-flutter/) | [`docs/02.Reference/60.flutter-baseline.md`](docs/02.Reference/60.flutter-baseline.md) |
+| **Target Host Selector & AI Prompt Builder** (Standalone offline & online configurator) | [Host Selector](https://cloyez.github.io/cloview-core/selector.html) | [`docs/public/selector.html`](docs/public/selector.html) |
+| **Windows Verification & Historical Archives** (Harness guide and archived engineering decision records) | — | [`VERIFY_ON_WINDOWS.md`](VERIFY_ON_WINDOWS.md) · [`history/README.md`](history/README.md) |
 
 ## Repository layout
 
@@ -382,12 +393,12 @@ cloview-core/
 ├── deps.edn  bb.edn          JVM aliases and babashka tasks (bb tasks lists them)
 ├── modules/
 │   ├── core/       .cljc     tree, store, reconcile (HostOps + keyed reconciler + MockHostOps),
-│   │                         style, theme, color, components, plot, order, memo, text
-│   ├── fx/         .cljc     effect runners for JVM and CLR (+ frozen Dart), CSV/JSON codec
-│   ├── javafx/     .clj      cljfx translation, lifecycles, theme CSS, plot_canvas, webview, app shell
-│   ├── wpf/        .cljr     WPF HostOps, Dispatcher, GIF, plot_canvas, WebView2, app shell
+│   │                         style, theme, color, components, i18n, stream, plot, order, memo, text
+│   ├── fx/         .cljc     effect runners for JVM and CLR (+ frozen Dart), CSV/JSON codec, LAN sync
+│   ├── javafx/     .clj      cljfx translation, lifecycles, theme CSS, plot_canvas, webview, markdown, jpackage
+│   ├── wpf/        .cljr     WPF HostOps, Dispatcher, GIF, plot_canvas, WebView2, markdown, app shell
 │   │   └── host-template/    CloViewHost.csproj + Program.cs ([STAThread] C# host)
-│   ├── flutter/    .cljd     Flutter adapters and app shell (opt-in, feature-frozen; docs/FLUTTER_TARGET.md)
+│   ├── flutter/    .cljd     Flutter adapters and app shell (opt-in, feature-frozen)
 │   ├── bridge/     .cljc     Mode B: protocol, manifest, client, launcher, loopback, plot & plot-r
 │   │   └── backends/         reference backends: Java, C#, R (+ Dart)
 │   └── licensing/  .cljc     gates, trials, ES256 licence keys, device codes, unlock dialog
@@ -395,8 +406,10 @@ cloview-core/
 ├── starter/                  bb init: project generator and templates
 ├── examples/greeter/         minimal smoke app + kitchen sink on JavaFX and WPF (+ frozen Flutter)
 ├── verify/                   run-windows-checks.ps1, static_check.clj, portable test runner, bb tasks
+├── support/                  5-locale static support page generator (cloyez.github.io/_sites/cloview/)
+├── docs/                     trilingual clogem-press manual site (site.edn, content/, assets/, public/)
+├── history/                  archived engineering decision records, feasibility studies, and topic notes
 ├── ops/                      operator job tickets, result recorder, CI summary, bootstrap prompts
-├── docs/                     manuals, component catalog, architecture, contracts, topic records
 ├── CLAUDE.md  AGENTS.md      instructions for Claude Code (developer) and operator agents
 ├── LICENSE                   EPL-2.0, with GPL-2.0-or-later as a Secondary License
 └── VERIFY_ON_WINDOWS.md
@@ -433,47 +446,21 @@ Two routes, in short (a summary, not legal advice):
   stay available as source under the EPL, and your app must say where to get it (EPL-2.0
   §3.1). Each contributor also grants an express patent licence. One caveat: a file that
   `bb init` generated from a template is a modified copy of cloview-core's file, so it
-  falls under the same rule (open question 15 in the decision record).
+  falls under the same rule.
 - **GPL projects: the Secondary License.** The EPL alone is not compatible with the GPL.
   Because of the Exhibit A notice, cloview-core may be distributed under the GPL,
   version 2 or later, when it is combined with GPL-licensed code (EPL-2.0 §3.2 and
   Exhibit A). The Clojure runtimes themselves (Clojure, ClojureCLR, ClojureDart) are
   under EPL-1.0, which the FSF considers incompatible with the GPL, and this notice adds
   no permission to link with them. That kind of permission is what Leiningen's Classpath
-  Exception adds (open question 16 in the decision record).
+  Exception adds.
 
 The example apps and the showcase are in [cloview-examples] under the MIT licence, which
 covers that repository's code only, so their code can be copied freely.
 
 ---
 
-## Project status, roadmap & maintainer / AI notes
-
-### Current Stage 3 -> Stage 4 verification & shipped capabilities
-
-- **Status:** Stage 3 desktop core verified across Linux CI and Windows 11, advancing into
-  Stage 4 rich-document, high-frequency streaming, and agentic desktop components (APIs may
-  still evolve prior to the first tagged public release).
-- **Verified desktop hosts (`JavaFX` on Clojure/JVM & `WPF` on ClojureCLR):**
-  - Portable unit suites, off-screen JavaFX & WPF GUI smokes, `Fitness` (37/37 business
-    oracles), `Quant` (Java Mode B + ES256 licensing), `Analytics` (R / Scicloj / Python live
-    switching + Tier 1 & Tier 2 interactive plots), and `Fund` (zero-lookahead quant oracle +
-    3-chart synchronized X-axis zoom + multi-source crawlers);
-  - Frozen V1 Flutter (`modules/flutter`): `greeter`, `fitness` (47 Dart tests + 37 oracles),
-    and `quant` verified on Windows ([`docs/FLUTTER_TARGET.md`](docs/FLUTTER_TARGET.md)).
-- **Shipped capabilities:** `bb init` starter & `bb target:add`; universal design systems
-  (`:fluent`, `:gnome`, `:modern` in `:light`/`:dark`); `modules/bridge` (`cloview-bridge/1`);
-  language-agnostic Mode B visualization (`cloview.bridge.plot`) + R companion
-  (`cloview.bridge.plot-r`) across `:ui/interactive-plot` (60-120 fps native Canvas) and
-  `:ui/webview` (`window.cloview`); `O(1)` `cloview.core.memo/memo-view` subtree fast-path,
-  `120 Hz` JavaFX pulse, and Scene CSS `.cloview-btn-*` button variants; and offline ES256
-  `modules/licensing`.
-- **Next roadmap tracks ([`docs/ROADMAP_AND_EXTENSIONS.md`](docs/ROADMAP_AND_EXTENSIONS.md)):**
-  Stage 4 pre-allocated components (`:ui/markdown-view`, `:ui/stream-view` +
-  `cloview.core.stream`, `:cloview/task-steps`, `:cloview/approval-banner`, converged
-  `AtlantaFX`/`JMetro` + `iNKORE.UI.WPF.Modern` controls) paired with `apps/nexus` in
-  `cloview-examples`, Avalonia 12 architectural evaluation, and post-Stage-4 JDK Panama
-  GTK 4 / `Libadwaita` (`modules/gtk`).
+## Contributing & verification
 
 ### Working on cloview itself
 
@@ -482,7 +469,10 @@ clj -M:test                          # JVM unit tests: portable suites, key tool
 clj -M:static-check                  # var/arity, architecture, and cross-host portability checks (5 passes)
 clj -M:smoke-javafx                  # off-screen JavaFX smoke -> verify/out/03-jvm-cljfx-smoke.json
 clj -M:run-javafx                    # interactive Greeter + kitchen sink on JavaFX
-clj -M:license keygen --kid 2026-1   # seller ES256 licence signing keys (docs/LICENSING.md §9)
+clj -M:license keygen --kid 2026-1   # seller ES256 licence signing keys
+bb docs:doctor                       # lint trilingual clogem-press manual site
+bb docs:build                        # build manual site into dist-docs/
+bb support-page && bb test:support-page
 ```
 
 With babashka, `bb tasks` also exposes `bb test:clr`, `bb smoke:wpf`, and `bb run:wpf`. On
@@ -495,14 +485,13 @@ powershell -ExecutionPolicy Bypass -File .\verify\run-windows-checks.ps1 -SkipFl
 ### Repository rules for maintainers and AI sessions
 
 Claude Code reads [`CLAUDE.md`](CLAUDE.md); operator agents executing job tickets read
-[`AGENTS.md`](AGENTS.md). Collaboration and commit-delivery rules (sessions leave edits clean
-on disk and never commit or push directly): [`docs/DEVELOPMENT_WORKFLOW.md`](docs/DEVELOPMENT_WORKFLOW.md),
-[`docs/DELIVERY_DESIGN.md`](docs/DELIVERY_DESIGN.md), and [`docs/COLLABORATION.md`](docs/COLLABORATION.md).
+[`AGENTS.md`](AGENTS.md). Archived collaboration protocols, historical architectural
+decisions, and Windows verification reports live in [`history/README.md`](history/README.md).
 
-- **Portability invariants (`docs/ARCHITECTURE.md` §6, `docs/DEVELOPER_MANUAL.md` §4.2):**
+- **Portability invariants ([Core Architecture](https://cloyez.github.io/cloview-core/pages/ref-architecture/)):**
   no `compare-and-set!` with literal values (use `swap-vals!`), ordinal string comparison via
   `cloview.core.order`, no `str` on doubles in UI/JSON, ASCII identifier case helpers via
-  `cloview.core.text`, and no type hints on value-type `struct` locals in `.cljr`. Frozen V1
+  `cloview.core.text`, and no type hints on value-type `struct` locals in `.cljr`. Shared core
   modules (`core`, `fx`, `flutter`, `bridge`, `licensing`), `starter/templates`, and
   `examples/greeter` additionally obey ClojureDart symbol/reader-conditional checks
   (`verify/cljd/cljd-publics.edn`).
@@ -518,3 +507,4 @@ on disk and never commit or push directly): [`docs/DEVELOPMENT_WORKFLOW.md`](doc
 [quant]: https://github.com/echojustus/cloview-examples/tree/main/apps/quant
 [analytics]: https://github.com/echojustus/cloview-examples/tree/main/apps/analytics
 [fund]: https://github.com/echojustus/cloview-examples/tree/main/apps/fund
+[netledger]: https://github.com/echojustus/cloview-examples/tree/main/apps/netledger

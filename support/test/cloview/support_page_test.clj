@@ -537,7 +537,7 @@
         (is (str/includes? h (str "<section aria-labelledby=\"" id "-title\" id=\"" id "\"><h2 id=\"" id "-title\"><a class=\"anchor\" href=\"#" id "\">" (esc title) "</a></h2>"))
             id))
       (let [{:keys [href label]} (:docs page)]
-        (is (= "https://cloyez.github.io/_sites/cloview-core/" href))
+        (is (= "https://cloyez.github.io/cloview-core/" href))
         (is (re-find (re-pattern (str "<a class=\"button hero-docs\" href=\"" (Pattern/quote href) "\"><svg[^>]*>.*?</svg>" (Pattern/quote (esc label)) "<span aria-hidden=\"true\">→</span></a>"))
                      h)))
       (let [levels (map #(parse-long (second %)) (re-seq #"<h([1-6])\b" h))]
@@ -691,7 +691,7 @@
                          ["unknown block :div"            #(assoc-in % [:sections 0 :blocks 0] [:div "x"]) "en"]
                          ["https:// or mailto:"           #(assoc-in % [:sections 0 :blocks 0] [:p [:a "javascript:alert(1)" "x"]]) "en"]
                          [":url must be"                  #(assoc % :url "http://cloyez.github.io/_sites/cloview/") "en"]
-                         [":docs must be"                 #(assoc % :docs {:href "http://cloyez.github.io/_sites/cloview-core/" :label "Manual"}) "en"]
+                         [":docs must be"                 #(assoc % :docs {:href "http://cloyez.github.io/cloview-core/" :label "Manual"}) "en"]
                          [":en-note must be text"         #(dissoc % :en-note) "pt-BR"]
                          [":lang-gloss must hold {{name}}" #(assoc % :lang-gloss " (name)") "en"]
                          [":footer :font"                 #(update % :footer dissoc :font) "en"]

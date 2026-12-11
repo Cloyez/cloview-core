@@ -12,7 +12,7 @@
   `cloview.javafx.app/map-event-handler` turns the JavaFX event into the canonical payload.
 
   Extension: `->desc` is a multimethod on the canonical tag; host-specific or user
-  components add a method (see docs/STAGE_2_1_DESIGN.md §6)."
+  components add a method (see history/STAGE_2_1_DESIGN.md §6)."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [cloview.core.color :as color]

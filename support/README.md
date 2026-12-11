@@ -22,11 +22,11 @@ clojure -M:test support     # runs cloview.support-page-test on the JVM (also in
 
 | Language | Address | Built file | Size |
 | --- | --- | --- | --- |
-| English (default) | [`cloview/`](https://cloyez.github.io/_sites/cloview/) | `cloview/index.html` | 41,219 bytes |
-| 繁體中文 (Traditional Chinese, Taiwan wording) | [`cloview/zh-Hant/`](https://cloyez.github.io/_sites/cloview/zh-Hant/) | `cloview/zh-Hant/index.html` | 42,763 bytes |
-| 简体中文 (Simplified Chinese) | [`cloview/zh-Hans/`](https://cloyez.github.io/_sites/cloview/zh-Hans/) | `cloview/zh-Hans/index.html` | 42,682 bytes |
-| Português (Brasil) | [`cloview/pt-BR/`](https://cloyez.github.io/_sites/cloview/pt-BR/) | `cloview/pt-BR/index.html` | 42,079 bytes |
-| Español (España) | [`cloview/es-ES/`](https://cloyez.github.io/_sites/cloview/es-ES/) | `cloview/es-ES/index.html` | 42,385 bytes |
+| English (default) | [`cloview/`](https://cloyez.github.io/_sites/cloview/) | `cloview/index.html` | 41,191 bytes |
+| 繁體中文 (Traditional Chinese, Taiwan wording) | [`cloview/zh-Hant/`](https://cloyez.github.io/_sites/cloview/zh-Hant/) | `cloview/zh-Hant/index.html` | 42,384 bytes |
+| 简体中文 (Simplified Chinese) | [`cloview/zh-Hans/`](https://cloyez.github.io/_sites/cloview/zh-Hans/) | `cloview/zh-Hans/index.html` | 42,273 bytes |
+| Português (Brasil) | [`cloview/pt-BR/`](https://cloyez.github.io/_sites/cloview/pt-BR/) | `cloview/pt-BR/index.html` | 41,697 bytes |
+| Español (España) | [`cloview/es-ES/`](https://cloyez.github.io/_sites/cloview/es-ES/) | `cloview/es-ES/index.html` | 42,046 bytes |
 
 - **Source of words and markup**: all translatable prose lives in
   `support/i18n/<tag>.edn` (`en.edn`, `zh-Hant.edn`, `zh-Hans.edn`,
@@ -74,7 +74,7 @@ clojure -M:test support     # runs cloview.support-page-test on the JVM (also in
   following `CLAUDE.md` in `cloyez/_sites`). Only `<header>`'s `.lead` keeps
   its own hero deck measure.
 - **Output budget**: built pages are written to `dist-support/cloview/`
-  (git-ignored and cleaned by `bb clean`), totalling **211,128 bytes** in all,
+  (git-ignored and cleaned by `bb clean`), totalling **209,591 bytes** in all,
   with every page held under the 64 KB (`65,536`-byte) per-page budget.
 - **Publishing workflow**: `.github/workflows/support-page.yml` runs on pushes
   to `main` touching `support/**`, `.github/workflows/support-page.yml`, or

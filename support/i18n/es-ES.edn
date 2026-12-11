@@ -15,7 +15,7 @@
  :subtitle    "UI de escritorio nativa como datos Clojure"
  :icon-alt    "El icono de cloview: ventanas de escritorio en azul océano superpuestas tras un panel dividido"
  :lead        "Un framework declarativo de UI y aplicaciones en Clojure (.cljc) que convierte datos puros (state -> hiccup) en controles de escritorio nativos reales, sin Chromium, sobre JVM · JavaFX (Windows, macOS, Linux) y CLR · WPF (Windows 10/11 en .NET 10). Combina lógica Clojure en el mismo proceso con un puente JSON-RPC Mode B para procesos en Go, R, Python, Scicloj, Java y .NET."
- :docs        {:href "https://cloyez.github.io/_sites/cloview-core/" :label "Manual"}
+ :docs        {:href "https://cloyez.github.io/cloview-core/" :label "Manual"}
  :jump-label  "En esta página"
  :lang-name   "Español (España)"
  :lang-label  "Idioma:"
@@ -32,7 +32,7 @@
                :light  ["Claro" "Siempre claro"]
                :dark   ["Oscuro" "Siempre oscuro"]}
  :footer      {:licence ["cloview-core es software libre bajo "
-                         [:a "https://github.com/EchoJustus/cloview-core/blob/main/LICENSE" "EPL-2.0 OR GPL-2.0-or-later"]
+                         [:a "https://github.com/Cloyez/cloview-core/blob/main/LICENSE" "EPL-2.0 OR GPL-2.0-or-later"]
                          "."]
                :note    "Esta página no instala cookies ni carga nada de otros sitios."}
 
@@ -48,11 +48,11 @@
              " de RAM residente en CLR · WPF y entre "
              [:code "100-220 MB"]
              " en JVM · JavaFX."]
-            [:p "Cada tecnología de escritorio responde a equilibrios de ingeniería distintos. Chromium y Electron siguen siendo la mejor opción cuando necesitas todo el ecosistema CSS/DOM de la Web, animaciones Web avanzadas o compartir directamente el código frontend con un producto SaaS Web. cloview destaca cuando necesitas utilidades residentes ligeras, ejecutables Windows .NET sin JVM para intranets corporativas estrictas, o estaciones de trabajo científicas y de ingeniería multiplataforma sobre la JVM y varios lenguajes. El adaptador V1 para Flutter ("
+            [:p "Cada tecnología de escritorio responde a equilibrios de ingeniería distintos. Chromium y Electron siguen siendo la mejor opción cuando necesitas todo el ecosistema CSS/DOM de la Web, animaciones Web avanzadas o compartir directamente el código frontend con un producto SaaS Web. cloview destaca cuando necesitas utilidades residentes ligeras, ejecutables Windows .NET sin JVM para intranets corporativas estrictas, o estaciones de trabajo científicas y de ingeniería multiplataforma sobre la JVM y varios lenguajes. El destino opcional con funcionalidad congelada para Flutter ("
              [:code "ClojureDart"]
-             ") se mantiene en verde y con funcionalidad congelada ("
-             [:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/FLUTTER_TARGET.md" "docs/FLUTTER_TARGET.md"]
-             "), mientras que el desarrollo de Stage 3+ se centra en JavaFX y WPF."]
+             ") cubre los controles básicos, los efectos estándar de plataforma, el puente Mode B y las licencias sin conexión ("
+             [:a "https://cloyez.github.io/cloview-core/pages/ref-flutter/" "referencia del destino Flutter"]
+             "), mientras que el desarrollo activo de nuevas funciones de escritorio se centra en JVM (JavaFX) y CLR (WPF)."]
             [:p "La lógica de tu aplicación admite dos modos de ejecución sin tocar las vistas: "
              [:strong "Mode A"]
              " ejecuta Clojure puro dentro del mismo proceso en la JVM o en ClojureCLR, mientras que "
@@ -69,10 +69,10 @@
 
   {:id     "status"
    :title  "Qué hace hoy"
-   :blocks [[:p "El núcleo de escritorio de Stage 3 y las primitivas de streaming, documentos enriquecidos, i18n y flujos asistidos de Stage 4 se verifican en Linux CI y Windows 11 en la rama "
+   :blocks [[:p "Los controles básicos y diseños, los controles de escritorio extendidos, el streaming de alta frecuencia, las vistas híbridas Markdown+HTML, el i18n nativo y los componentes compuestos de flujo de trabajo y revisión se verifican en Linux CI y Windows 11 en la rama "
              [:code "main"]
              " de "
-             [:a "https://github.com/EchoJustus/cloview-core" "cloview-core"]
+             [:a "https://github.com/Cloyez/cloview-core" "cloview-core"]
              "."]
             [:cards
              {:chip  "Plataformas"
@@ -151,13 +151,13 @@
              "), o utiliza "
              [:code "clojure -M:init"]
              " directamente si solo necesitas la CLI de Clojure:"]
-            [:pre "git clone https://github.com/EchoJustus/cloview-core.git\ncd cloview-core\nbb init ../my-app --target javafx --logic same-host   # or --target wpf, --logic backend\nbb run:javafx                                         # run Greeter on JavaFX (or bb run:wpf on Windows .NET)\nbb package:javafx                                     # bundle a self-contained desktop app image"]
+            [:pre "git clone https://github.com/Cloyez/cloview-core.git\ncd cloview-core\nbb init ../my-app --target javafx --logic same-host   # or --target wpf, --logic backend\nbb run:javafx                                         # run Greeter on JavaFX (or bb run:wpf on Windows .NET)\nbb package:javafx                                     # bundle a self-contained desktop app image"]
             [:ul
-             [[:a "https://cloyez.github.io/_sites/cloview-core/" "Manual oficial"] ": guías, arquitectura, referencia de componentes, puente políglota Mode B y empaquetado de escritorio."]
-             [[:a "https://github.com/EchoJustus/cloview-core#readme" "El README"] ": comparativa estratégica entre plataformas, matriz de arquitectura e inicio rápido (también disponible en chino tradicional y simplificado en el repositorio)."]
-             [[:a "https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html" "Selector Interactivo de Plataforma y Generador de Prompts"] ": compara JavaFX y WPF, previsualiza los sistemas de diseño y genera comandos y prompts listos para pegar."]
-             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "docs/DEVELOPER_MANUAL.md"] ": guía de desarrollo híbrido Mode A y Mode B, ciclo de estado y efectos, y patrones de fluidez."]
-             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/COMPONENTS.md" "docs/COMPONENTS.md"] ": referencia completa de etiquetas UI canónicas, componentes compuestos, i18n, portapapeles, streaming y efectos."]
+             [[:a "https://cloyez.github.io/cloview-core/" "Manual oficial"] ": guías, arquitectura, referencia de componentes, puente políglota Mode B y empaquetado de escritorio."]
+             [[:a "https://github.com/Cloyez/cloview-core#readme" "El README"] ": comparativa estratégica entre plataformas, matriz de arquitectura e inicio rápido (también disponible en chino tradicional y simplificado en el repositorio)."]
+             [[:a "https://cloyez.github.io/cloview-core/selector.html" "Selector Interactivo de Plataforma y Generador de Prompts"] ": compara JavaFX y WPF, previsualiza los sistemas de diseño y genera comandos y prompts listos para pegar."]
+             [[:a "https://cloyez.github.io/cloview-core/pages/guide-hybrid/" "Guía híbrida Mode A y Mode B"] ": lógica en el mismo proceso frente a procesos externos JSON-RPC 2.0, ciclo de estado y efectos, y patrones de fluidez."]
+             [[:a "https://cloyez.github.io/cloview-core/pages/ref-components/" "Referencia de componentes, temas y efectos"] ": controles básicos, controles de escritorio extendidos, componentes compuestos, i18n, portapapeles, streaming y efectos."]
              [[:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples"] ": cinco aplicaciones de escritorio completas con licencia MIT que puedes descargar, inspeccionar y reutilizar libremente."]]]}
 
   {:id     "help"
@@ -210,16 +210,16 @@
   {:id     "source"
    :title  "Licencia y código fuente"
    :blocks [[:p "cloview-core es software libre con doble licencia bajo la "
-             [:a "https://github.com/EchoJustus/cloview-core/blob/main/LICENSE" "Eclipse Public License 2.0 o GNU General Public License v2.0 o posterior"]
+             [:a "https://github.com/Cloyez/cloview-core/blob/main/LICENSE" "Eclipse Public License 2.0 o GNU General Public License v2.0 o posterior"]
              " (" [:code "EPL-2.0"] " o " [:code "GPL-2.0-or-later"]
              "), y el repositorio complementario de ejemplos se publica bajo la "
              [:a "https://github.com/EchoJustus/cloview-examples/blob/main/LICENSE" "Licencia MIT"]
              " (" [:code "MIT"] ")."]
             [:ul
-             [[:a "https://cloyez.github.io/_sites/cloview-core/" "Manual oficial"]]
-             [[:a "https://github.com/EchoJustus/cloview-core" "cloview-core en GitHub"]]
+             [[:a "https://cloyez.github.io/cloview-core/" "Manual oficial"]]
+             [[:a "https://github.com/Cloyez/cloview-core" "cloview-core en GitHub"]]
              [[:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples (aplicaciones de referencia MIT)"]]
-             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "Manual para desarrolladores (docs/DEVELOPER_MANUAL.md)"]]
-             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/COMPONENTS.md" "Referencia de componentes (docs/COMPONENTS.md)"]]
-             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/LICENSING.md" "Guía de licencias sin conexión (docs/LICENSING.md)"]] ]
+             [[:a "https://cloyez.github.io/cloview-core/pages/guide-hybrid/" "Guía de desarrollo híbrido Mode A y Mode B"]]
+             [[:a "https://cloyez.github.io/cloview-core/pages/ref-components/" "Referencia de componentes, temas y efectos"]]
+             [[:a "https://cloyez.github.io/cloview-core/pages/ref-licensing/" "Referencia de licencias sin conexión"]] ]
             [:p "Los nombres cloview y Clogem, y el icono, son marcas de su proyecto: las licencias cubren el código y el dibujo, no el uso de los nombres como marcas."]]}]}

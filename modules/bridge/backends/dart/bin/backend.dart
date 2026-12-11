@@ -1,5 +1,5 @@
 // Reference backend for the cloview bridge, protocol "cloview-bridge/1"
-// (docs/POLYGLOT_BACKEND_ARCHITECTURE.md). Dart 3, no packages.
+// (docs/02.Reference/30.polyglot-bridge.md). Dart 3, no packages.
 //
 //   dart run bin/backend.dart
 //   dart compile exe bin/backend.dart -o backend      (one executable for the manifest)

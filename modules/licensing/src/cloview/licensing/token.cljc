@@ -1,6 +1,6 @@
 ;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 (ns cloview.licensing.token
-  "Offline licence keys (docs/LICENSING.md §3).
+  "Offline licence keys (docs/02.Reference/50.licensing.md).
 
     CLV1.<payload>.<signature>
 

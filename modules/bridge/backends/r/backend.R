@@ -1,7 +1,7 @@
 # Reference R backend for the cloview bridge, protocol "cloview-bridge/1": renders plots
 # to PNG/SVG files + coordmaps (:ui/image, :ui/interactive-plot) and interactive htmlwidgets
 # to HTML bundles (:ui/webview) via cloview.bridge.plot and cloview.bridge.plot-r
-# (docs/R_VISUALIZATION_INTEGRATION.md).
+# (docs/02.Reference/40.plots-webview-stream.md).
 #
 #   Rscript --vanilla backend.R [plots.R ...]      (default: plots.R next to this file)
 #

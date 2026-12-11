@@ -13,7 +13,7 @@
     <!-- Top Executive Header -->
     <rect x="24" y="14" width="324" height="20" rx="4" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1"/>
     <text x="34" y="27.5" font-size="10.2" font-weight="700" fill="#1E3A8A" letter-spacing="0.4">决策 02 · 非 CHROMIUM 原生桌面宿主定位矩阵</text>
-    <text x="936" y="27.5" text-anchor="end" font-size="10.2" font-weight="600" fill="#64748B">Cloview Stage 3+ 主力活跃原生桌面宿主</text>
+    <text x="936" y="27.5" text-anchor="end" font-size="10.2" font-weight="600" fill="#64748B">Cloview 主力活跃原生桌面宿主</text>
 
     <text x="24" y="52" font-size="17" font-weight="700" fill="#0F172A">JavaFX (JVM) vs. WPF (ClojureCLR)：跨平台覆盖、企业内网合规与 Vibe-Coding 杠杆</text>
     <text x="24" y="72" font-size="11.6" fill="#475569">~85-90% 共享 .cljc + 开箱即用 Mode B 多语言桥接（R / Python / Scicloj / Java / .NET）— 单一宿主快速原型，随时切换（bb target:add）。</text>
@@ -93,7 +93,7 @@
     <text x="78" y="456" text-anchor="start" font-size="9.8" fill="#475569">&lt;- 自包含独立运行时打包 (jpackage)</text>
     <text x="504" y="456" text-anchor="end" font-size="9.8" font-weight="600" fill="#047857">Windows 预装级 .NET 原生 -&gt;</text>
     <text x="291" y="479" text-anchor="middle" font-size="11.3" font-weight="700" fill="#0F172A">企业 Windows 内网准入与零 JVM 商业审计友好度</text>
-    <text x="76" y="503" font-size="9.2" fill="#64748B">注：可选功能冻结的 V1 ClojureDart/Flutter 仍在 main 分支持续保留（docs/FLUTTER_TARGET.md）。</text>
+    <text x="76" y="503" font-size="9.2" fill="#64748B">注：可选功能冻结的 ClojureDart/Flutter 仍在 main 分支持续保留（pages/ref-flutter/）。</text>
 
     <!-- Right 5-Axis Executive Scorecard: x = 530..936 (w=406), y = 98..496 (h=398) -->
     <rect x="530" y="98" width="406" height="398" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>

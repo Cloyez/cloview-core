@@ -16,7 +16,7 @@
  :subtitle    "以 Clojure 資料建構原生桌面介面"
  :icon-alt    "cloview 的圖示：層疊的海青色桌面視窗與分割側邊欄檢視畫面"
  :lead        "一套以 Clojure（.cljc）撰寫的宣告式桌面介面與應用框架，將純資料（state -> hiccup）渲染為 JVM · JavaFX（Windows、macOS、Linux）與 CLR · WPF（Windows 10/11，基於 .NET 10）上的真正非 Chromium 原生控制項。可搭配同行程 Clojure 邏輯，或透過 Mode B JSON-RPC 跨語言橋接驅動 Go、R、Python、Scicloj、Java 與 .NET 背景工作行程。"
- :docs        {:href "https://cloyez.github.io/_sites/cloview-core/" :label "手冊"}
+ :docs        {:href "https://cloyez.github.io/cloview-core/" :label "手冊"}
  :jump-label  "本頁內容"
  :lang-name   "繁體中文"
  :lang-label  "語言："
@@ -33,7 +33,7 @@
                :light  ["淺色" "一律使用淺色"]
                :dark   ["深色" "一律使用深色"]}
  :footer      {:licence ["cloview-core 是自由軟體，採用 "
-                         [:a "https://github.com/EchoJustus/cloview-core/blob/main/LICENSE" "EPL-2.0 OR GPL-2.0-or-later"]
+                         [:a "https://github.com/Cloyez/cloview-core/blob/main/LICENSE" "EPL-2.0 OR GPL-2.0-or-later"]
                          " 雙重授權。"]
                :note    "本頁不設定 Cookie，也不從其他網站載入任何內容。"
                :font    ["內文字型："
@@ -52,11 +52,11 @@
              "，在 JVM · JavaFX 約為 "
              [:code "100-220 MB"]
              "。"]
-            [:p "不同桌面技術棧各有其工程取捨：當應用程式高度依賴無上限的 Web CSS/DOM 生態系、消費級網頁動態效果，或需與 Web SaaS 產品直接共用前端程式碼時，Chromium 與 Electron 依然是更合適的選擇；而當你需要低記憶體常駐桌面小工具、符合企業內網免安裝 JVM 規範的 Windows .NET 原生執行檔，或跨平台 JVM 與多語言科學運算及工程工作站時，正是 cloview 發揮所長之處。V1 的 Flutter（"
+            [:p "不同桌面技術棧各有其工程取捨：當應用程式高度依賴無上限的 Web CSS/DOM 生態系、消費級網頁動態效果，或需與 Web SaaS 產品直接共用前端程式碼時，Chromium 與 Electron 依然是更合適的選擇；而當你需要低記憶體常駐桌面小工具、符合企業內網免安裝 JVM 規範的 Windows .NET 原生執行檔，或跨平台 JVM 與多語言科學運算及工程工作站時，正是 cloview 發揮所長之處。可選用的功能凍結目標——Flutter（"
              [:code "ClojureDart"]
-             "）配接器維持測試全綠與功能凍結（見 "
-             [:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/FLUTTER_TARGET.md" "docs/FLUTTER_TARGET.md"]
-             "），Stage 3+ 的開發重點則聚焦於 JavaFX 與 WPF。"]
+             "）涵蓋核心基礎控制項、標準宿主副作用、Mode B 橋接與離線授權（見 "
+             [:a "https://cloyez.github.io/cloview-core/pages/ref-flutter/" "Flutter 凍結目標參考"]
+             "）；目前桌面新特性的持續開發則聚焦於 JVM（JavaFX）與 CLR（WPF）。"]
             [:p "無須改動檢視層程式碼，應用邏輯即可採用兩種清晰的執行模式："
              [:strong "Mode A"]
              " 在同一行程內直接執行 JVM 或 ClojureCLR 上的純 Clojure 邏輯；"
@@ -73,8 +73,8 @@
 
   {:id     "status"
    :title  "目前能做什麼"
-   :blocks [[:p "Stage 3 桌面核心以及 Stage 4 串流、富文件、多語系與人機協作介面元件，均已在 "
-             [:a "https://github.com/EchoJustus/cloview-core" "cloview-core"]
+   :blocks [[:p "核心佈局與基礎控制項、桌面擴充與富互動控制項、高頻串流、混合 Markdown+HTML 檢視、原生多語系與工作流程審批複合元件，均已在 "
+             [:a "https://github.com/Cloyez/cloview-core" "cloview-core"]
              " 的 "
              [:code "main"]
              " 分支通過 Linux CI 與 Windows 11 實機驗證。"]
@@ -155,13 +155,13 @@
              "）建立新專案或直接執行範例；若未安裝 bb，也可直接使用 Clojure CLI 的 "
              [:code "clojure -M:init"]
              "："]
-            [:pre "git clone https://github.com/EchoJustus/cloview-core.git\ncd cloview-core\nbb init ../my-app --target javafx --logic same-host   # or --target wpf, --logic backend\nbb run:javafx                                         # run Greeter on JavaFX (or bb run:wpf on Windows .NET)\nbb package:javafx                                     # bundle a self-contained desktop app image"]
+            [:pre "git clone https://github.com/Cloyez/cloview-core.git\ncd cloview-core\nbb init ../my-app --target javafx --logic same-host   # or --target wpf, --logic backend\nbb run:javafx                                         # run Greeter on JavaFX (or bb run:wpf on Windows .NET)\nbb package:javafx                                     # bundle a self-contained desktop app image"]
             [:ul
-             [[:a "https://cloyez.github.io/_sites/cloview-core/" "官方手冊"] "：入門指南、架構說明、元件參考、Mode B 跨語言橋接與桌面封裝文件。"]
-             [[:a "https://github.com/EchoJustus/cloview-core#readme" "README"] "：桌面宿主技術選型權衡、架構對照矩陣與快速上手（儲存庫內同時提供英文、繁體中文與簡體中文版）。"]
-             [[:a "https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html" "互動式宿主選型器與 AI 提示詞產生器"] "：線上比較 JavaFX 與 WPF 取捨、預覽設計系統配色，並產生可直接貼上的初始化指令與提示詞。"]
-             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "docs/DEVELOPER_MANUAL.md"] "：Mode A 與 Mode B 混合架構開發手冊、狀態與副作用生命週期，以及高流暢度最佳實務。"]
-             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/COMPONENTS.md" "docs/COMPONENTS.md"] "：標準 UI 標籤、通用設計複合元件、i18n、剪貼簿、串流與副作用完整參考。"]
+             [[:a "https://cloyez.github.io/cloview-core/" "官方手冊"] "：入門指南、架構說明、元件參考、Mode B 跨語言橋接與桌面封裝文件。"]
+             [[:a "https://github.com/Cloyez/cloview-core#readme" "README"] "：桌面宿主技術選型權衡、架構對照矩陣與快速上手（儲存庫內同時提供英文、繁體中文與簡體中文版）。"]
+             [[:a "https://cloyez.github.io/cloview-core/selector.html" "互動式宿主選型器與 AI 提示詞產生器"] "：線上比較 JavaFX 與 WPF 取捨、預覽設計系統配色，並產生可直接貼上的初始化指令與提示詞。"]
+             [[:a "https://cloyez.github.io/cloview-core/pages/guide-hybrid/" "Mode A 與 Mode B 混合開發指南"] "：同行程邏輯與跨語言 JSON-RPC 2.0 背景工作行程、狀態與副作用生命週期，以及高流暢度最佳實務。"]
+             [[:a "https://cloyez.github.io/cloview-core/pages/ref-components/" "元件、主題與宿主副作用參考"] "：核心基礎控制項、桌面擴充控制項、通用設計複合元件、i18n、剪貼簿、串流與副作用完整參考。"]
              [[:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples"] "：五款採用 MIT 授權的實戰級桌面參考應用程式，可自由執行、搜尋對照與複製修改。"]]]}
 
   {:id     "help"
@@ -214,16 +214,16 @@
   {:id     "source"
    :title  "授權與原始碼"
    :blocks [[:p "cloview-core 是自由軟體，採用 "
-             [:a "https://github.com/EchoJustus/cloview-core/blob/main/LICENSE" "Eclipse Public License 2.0 或 GNU General Public License v2.0（含後續版本）"]
+             [:a "https://github.com/Cloyez/cloview-core/blob/main/LICENSE" "Eclipse Public License 2.0 或 GNU General Public License v2.0（含後續版本）"]
              "（" [:code "EPL-2.0"] " 或 " [:code "GPL-2.0-or-later"]
              "）雙重授權；配套的範例儲存庫則採用 "
              [:a "https://github.com/EchoJustus/cloview-examples/blob/main/LICENSE" "MIT 授權條款"]
              "（" [:code "MIT"] "）。"]
             [:ul
-             [[:a "https://cloyez.github.io/_sites/cloview-core/" "官方手冊"]]
-             [[:a "https://github.com/EchoJustus/cloview-core" "GitHub 上的 cloview-core"]]
+             [[:a "https://cloyez.github.io/cloview-core/" "官方手冊"]]
+             [[:a "https://github.com/Cloyez/cloview-core" "GitHub 上的 cloview-core"]]
              [[:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples（MIT 參考應用程式）"]]
-             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "開發者手冊（docs/DEVELOPER_MANUAL.md）"]]
-             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/COMPONENTS.md" "元件參考手冊（docs/COMPONENTS.md）"]]
-             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/LICENSING.md" "離線授權指南（docs/LICENSING.md）"]]]
+             [[:a "https://cloyez.github.io/cloview-core/pages/guide-hybrid/" "Mode A 與 Mode B 混合開發指南"]]
+             [[:a "https://cloyez.github.io/cloview-core/pages/ref-components/" "元件、主題與宿主副作用參考"]]
+             [[:a "https://cloyez.github.io/cloview-core/pages/ref-licensing/" "離線授權參考指南"]]]
             [:p "cloview 與 Clogem 這兩個名稱以及圖示，是其所屬專案的商標：授權涵蓋程式碼與圖形，但不涵蓋把這些名稱作為商標使用。"]]}]}
