@@ -559,6 +559,17 @@
     (is (not (re-find #"©|Jiapeng" (slurp-utf8 (str "support/i18n/" l ".edn")))) l))
   (is (str/includes? (slurp-utf8 "support/README.md") "`© 2026 EchoJustus (Jiapeng Ji). cloview.`")))
 
+(deftest main-prose-fills-the-page-width
+  ;; Standing rule in cloyez/_sites CLAUDE.md: .page (62rem) is the sole width
+  ;; bound inside <main>; direct section prose must never be capped flush-left
+  ;; narrower than .cards, pre, and footer.
+  (doseq [l langs :let [s (style-of (html l))]]
+    (testing l
+      (is (re-find #"(?:^|[}\n])main\{[^}]*grid-template-columns:minmax\(0,1fr\)" s))
+      (is (re-find #"(?:^|[}\n])section\{[^}]*min-width:0" s))
+      (is (not (re-find #"(?:^|[}\n])[^{}]*section>(?:p|ul|ol|h3)[^{}]*\{[^}]*max-width:" s))
+          "no narrower max-width cap on direct <main> <section> prose blocks"))))
+
 ;; ---------------------------------------------------------------------------
 ;; Cross-language parity, English-only notes, language varieties & escaping
 
