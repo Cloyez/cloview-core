@@ -1,15 +1,15 @@
 ;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 ;;
 ;; The Traditional Chinese words of cloview's support page,
-;; https://echojustus.github.io/clogem-support/cloview/zh-Hant/ —
+;; https://cloyez.github.io/_sites/cloview/zh-Hant/ —
 ;; Taiwan wording and punctuation: 軟體、程式碼、檔案、資料夾、網路、連結、
 ;; 預設、設定、介面、記憶體、執行緒、剪貼簿、原始碼、授權、搜尋、資訊；
 ;; full-width ，。：；「」（）. A translation of en.edn, of its exact shape:
 ;; the build refuses it if its sections, blocks, link targets, code or
 ;; commands differ from English's.
 
-{:url         "https://echojustus.github.io/clogem-support/cloview/zh-Hant/"
- :hub         "https://echojustus.github.io/clogem-support/"
+{:url         "https://cloyez.github.io/_sites/cloview/zh-Hant/"
+ :hub         "https://cloyez.github.io/_sites/"
  :title       "cloview：說明與原始碼"
  :description "cloview 是一套開放原始碼的 Clojure（.cljc）宣告式原生桌面介面框架，支援 JVM JavaFX 與 CLR WPF 非 Chromium 原生控制項，並提供連接 Go、R、Python、Scicloj、Java 與 .NET 的 Mode B 跨語言橋接。"
  :eyebrow     "Clogem · 開放原始碼"

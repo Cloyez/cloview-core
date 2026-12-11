@@ -1,7 +1,7 @@
 ;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 ;;
 ;; The English words of cloview's page on the Clogem support site,
-;; https://echojustus.github.io/clogem-support/cloview/ — built by
+;; https://cloyez.github.io/_sites/cloview/ — built by
 ;; `bb support-page` (support/support_page.clj), published by
 ;; .github/workflows/support-page.yml (support/README.md).
 ;;
@@ -27,8 +27,8 @@
 ;;   [:cards {:chip :title :text [piece ...] :href :action} ...]
 ;;                                cards; :href and :action are optional, together
 
-{:url         "https://echojustus.github.io/clogem-support/cloview/"
- :hub         "https://echojustus.github.io/clogem-support/"
+{:url         "https://cloyez.github.io/_sites/cloview/"
+ :hub         "https://cloyez.github.io/_sites/"
  :title       "cloview: help and source"
  :description "cloview is an open-source declarative Clojure (.cljc) UI framework for native non-Chromium desktop applications on JVM JavaFX and CLR WPF, with a Mode B polyglot bridge for Go, R, Python, Scicloj, Java and .NET."
  :eyebrow     "Clogem · Open source"

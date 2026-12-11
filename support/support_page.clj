@@ -27,7 +27,7 @@
 ;;   SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 (ns support-page
   "cloview's page on the Clogem support site,
-  https://echojustus.github.io/clogem-support/cloview/ (support/README.md),
+  https://cloyez.github.io/_sites/cloview/ (support/README.md),
   in five languages: English there, the others in folders inside it named
   by their BCP 47 tags (zh-Hant/, zh-Hans/, pt-BR/, es-ES/).
 
@@ -71,7 +71,7 @@
 
 (def base-url
   "The English page's address; the others are folders inside it."
-  "https://echojustus.github.io/clogem-support/cloview/")
+  "https://cloyez.github.io/_sites/cloview/")
 
 (def languages
   "The page's languages, in the switcher's order: English, the default,
@@ -349,7 +349,7 @@
     "https://github.com/EchoJustus/cloview-examples/blob/main/LICENSE"
     "https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html"
     "https://babashka.org/"
-    "https://echojustus.github.io/clogem-support/"
+    "https://cloyez.github.io/_sites/"
     "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"})
 
 (def ^:private ^:dynamic *en-note*

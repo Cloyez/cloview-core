@@ -54,7 +54,7 @@
   then Traditional Chinese before Simplified."
   ["en" "zh-Hant" "zh-Hans" "pt-BR" "es-ES"])
 
-(def base "https://echojustus.github.io/clogem-support/cloview/")
+(def base "https://cloyez.github.io/_sites/cloview/")
 (defn- url-of [lang] (if (= lang "en") base (str base lang "/")))
 (defn- path-of [lang] (if (= lang "en") "index.html" (str lang "/index.html")))
 (def ^:private translations (rest langs))
@@ -550,7 +550,7 @@
       (is (str/starts-with? footer "<p>© 2026 <span class=\"nw\">EchoJustus (Jiapeng Ji)</span>. <span class=\"nw\">cloview</span>.</p>"))
       (is (= 1 (count (re-seq #"©" h))))
       (is (every? #{" (Jiapeng Ji)"} (map second (re-seq #"EchoJustus(.{0,13})" vis))))
-      (is (re-find #"<a href=\"https://echojustus.github.io/clogem-support/\"[^>]*>Clogem Support</a>" footer))
+      (is (re-find #"<a href=\"https://cloyez.github.io/_sites/\"[^>]*>Clogem Support</a>" footer))
       (if fname
         (do (is (str/includes? footer (str "<a href=\"https://github.com/lxgw/LxgwWenKai\">" fname "</a>")))
             (is (str/includes? footer "SIL Open Font License 1.1")))
@@ -672,7 +672,7 @@
                          ["unknown piece :script"         #(assoc-in % [:sections 0 :blocks 0] [:p [:script "x"]]) "en"]
                          ["unknown block :div"            #(assoc-in % [:sections 0 :blocks 0] [:div "x"]) "en"]
                          ["https:// or mailto:"           #(assoc-in % [:sections 0 :blocks 0] [:p [:a "javascript:alert(1)" "x"]]) "en"]
-                         [":url must be"                  #(assoc % :url "http://echojustus.github.io/clogem-support/cloview/") "en"]
+                         [":url must be"                  #(assoc % :url "http://cloyez.github.io/_sites/cloview/") "en"]
                          [":en-note must be text"         #(dissoc % :en-note) "pt-BR"]
                          [":lang-gloss must hold {{name}}" #(assoc % :lang-gloss " (name)") "en"]
                          [":footer :font"                 #(update % :footer dissoc :font) "en"]
@@ -778,7 +778,7 @@
       (is (str/includes? build-part "path: dist-support/cloview/")))
     (testing "publish job runs zero third-party code, checks fonts, stages cloview/ alone, and never force-pushes"
       (is (str/includes? pub-part "needs: build"))
-      (is (str/includes? pub-part "URL: https://echojustus.github.io/clogem-support/cloview/"))
+      (is (str/includes? pub-part "URL: https://cloyez.github.io/_sites/cloview/"))
       (doseq [x [#"\bpip3?\b" #"pyftsubset" #"(?m)^\s*(?:run:\s*)?(?:bash\s+|\./)?support/fonts\.sh" #"lxgw" #"python" #"actions/checkout" #"setup-clojure" #"\bbb "]]
         (is (not (re-find x (str/replace pub-part #"#.+" ""))) (str x)))
       (is (re-find #"ls dist-support/cloview/fonts/\*\.woff2[^\n]*\|\|\s*\{[^\n]*::error::[^\n]*exit 1" pub-run))

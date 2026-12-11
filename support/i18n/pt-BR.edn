@@ -1,14 +1,14 @@
 ;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 ;;
 ;; The Portuguese words of cloview's support page,
-;; https://echojustus.github.io/clogem-support/cloview/pt-BR/ —
+;; https://cloyez.github.io/_sites/cloview/pt-BR/ —
 ;; Brazilian Portuguese, consistently (você; arquivo, pasta, baixar,
 ;; aplicativo, compartilhar), and the page for Portuguese in general
 ;; (hreflang pt-BR and pt). Set in the system's sans fonts, so :footer has
 ;; no :font key. A translation of en.edn, of its exact shape.
 
-{:url         "https://echojustus.github.io/clogem-support/cloview/pt-BR/"
- :hub         "https://echojustus.github.io/clogem-support/"
+{:url         "https://cloyez.github.io/_sites/cloview/pt-BR/"
+ :hub         "https://cloyez.github.io/_sites/"
  :title       "cloview: ajuda e código-fonte"
  :description "O cloview é um framework declarativo de código aberto em Clojure (.cljc) para aplicativos desktop nativos sem Chromium em JVM JavaFX e CLR WPF, com ponte poliglota Mode B para Go, R, Python, Scicloj, Java e .NET."
  :eyebrow     "Clogem · Código aberto"

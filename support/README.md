@@ -1,7 +1,7 @@
 # Support Page
 
 cloview's page on the Clogem support site,
-**https://echojustus.github.io/clogem-support/cloview/**: what cloview is,
+**https://cloyez.github.io/_sites/cloview/**: what cloview is,
 what it does today, how to get started, where to ask for help, its privacy
 policy, and its source licences, in five languages.
 
@@ -22,11 +22,11 @@ clojure -M:test support     # runs cloview.support-page-test on the JVM (also in
 
 | Language | Address | Built file | Size |
 | --- | --- | --- | --- |
-| English (default) | [`cloview/`](https://echojustus.github.io/clogem-support/cloview/) | `cloview/index.html` | 39,496 bytes |
-| 繁體中文 (Traditional Chinese, Taiwan wording) | [`cloview/zh-Hant/`](https://echojustus.github.io/clogem-support/cloview/zh-Hant/) | `cloview/zh-Hant/index.html` | 41,108 bytes |
-| 简体中文 (Simplified Chinese) | [`cloview/zh-Hans/`](https://echojustus.github.io/clogem-support/cloview/zh-Hans/) | `cloview/zh-Hans/index.html` | 41,018 bytes |
-| Português (Brasil) | [`cloview/pt-BR/`](https://echojustus.github.io/clogem-support/cloview/pt-BR/) | `cloview/pt-BR/index.html` | 40,417 bytes |
-| Español (España) | [`cloview/es-ES/`](https://echojustus.github.io/clogem-support/cloview/es-ES/) | `cloview/es-ES/index.html` | 40,717 bytes |
+| English (default) | [`cloview/`](https://cloyez.github.io/_sites/cloview/) | `cloview/index.html` | 39,496 bytes |
+| 繁體中文 (Traditional Chinese, Taiwan wording) | [`cloview/zh-Hant/`](https://cloyez.github.io/_sites/cloview/zh-Hant/) | `cloview/zh-Hant/index.html` | 41,108 bytes |
+| 简体中文 (Simplified Chinese) | [`cloview/zh-Hans/`](https://cloyez.github.io/_sites/cloview/zh-Hans/) | `cloview/zh-Hans/index.html` | 41,018 bytes |
+| Português (Brasil) | [`cloview/pt-BR/`](https://cloyez.github.io/_sites/cloview/pt-BR/) | `cloview/pt-BR/index.html` | 40,417 bytes |
+| Español (España) | [`cloview/es-ES/`](https://cloyez.github.io/_sites/cloview/es-ES/) | `cloview/es-ES/index.html` | 40,717 bytes |
 
 - **Source of words and markup**: all translatable prose lives in
   `support/i18n/<tag>.edn` (`en.edn`, `zh-Hant.edn`, `zh-Hans.edn`,

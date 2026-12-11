@@ -1,14 +1,14 @@
 ;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 ;;
 ;; The Simplified Chinese words of cloview's support page,
-;; https://echojustus.github.io/clogem-support/cloview/zh-Hans/ —
+;; https://cloyez.github.io/_sites/cloview/zh-Hans/ —
 ;; generic Simplified Chinese, mainland-neutral wording and full-width
 ;; punctuation. A translation of en.edn, of its exact shape: the build refuses
 ;; it if its sections, blocks, link targets, code or commands differ from
 ;; English's.
 
-{:url         "https://echojustus.github.io/clogem-support/cloview/zh-Hans/"
- :hub         "https://echojustus.github.io/clogem-support/"
+{:url         "https://cloyez.github.io/_sites/cloview/zh-Hans/"
+ :hub         "https://cloyez.github.io/_sites/"
  :title       "cloview：帮助与源代码"
  :description "cloview 是一个开源的 Clojure（.cljc）声明式原生桌面 UI 框架，支持 JVM JavaFX 与 CLR WPF 非 Chromium 原生控件，并提供连接 Go、R、Python、Scicloj、Java 与 .NET 的 Mode B 跨语言桥接。"
  :eyebrow     "Clogem · 开源"
