@@ -1,0 +1,246 @@
+;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
+;;
+;; The English words of cloview's page on the Clogem support site,
+;; https://echojustus.github.io/clogem-support/cloview/ — built by
+;; `bb support-page` (support/support_page.clj), published by
+;; .github/workflows/support-page.yml (support/README.md).
+;;
+;; English is the default and reference: the four translations beside this
+;; file (zh-Hant.edn, zh-Hans.edn, pt-BR.edn, es-ES.edn) share its exact
+;; shape, and the build refuses any translation whose sections, blocks, link
+;; targets, inline code or commands differ from these.
+;;
+;; Every word on the page is here; the generator adds markup only, and all
+;; text is HTML-escaped. Inside a paragraph, a list item or a card's :text,
+;; a piece is a string or one of:
+;;
+;;   [:a "https://..." "words"]   a link (https:// or mailto: only)
+;;   [:code "bb init"]            code
+;;   [:strong "words"]            emphasis
+;;
+;; A section's :blocks are, in order, any of:
+;;
+;;   [:p piece ...]               a paragraph
+;;   [:ul [piece ...] ...]        a list, one vector per item
+;;   [:pre "line\nline"]          commands, as written
+;;   [:h3 "words"]                a heading within the section
+;;   [:cards {:chip :title :text [piece ...] :href :action} ...]
+;;                                cards; :href and :action are optional, together
+
+{:url         "https://echojustus.github.io/clogem-support/cloview/"
+ :hub         "https://echojustus.github.io/clogem-support/"
+ :title       "cloview: help and source"
+ :description "cloview is an open-source declarative Clojure (.cljc) UI framework for native non-Chromium desktop applications on JVM JavaFX and CLR WPF, with a Mode B polyglot bridge for Go, R, Python, Scicloj, Java and .NET."
+ :eyebrow     "Clogem · Open source"
+ :name        "cloview"
+ :subtitle    "Native desktop UI as Clojure data"
+ :icon-alt    "The cloview icon: layered ocean-teal desktop windows behind a split-pane view"
+ :lead        "A declarative Clojure (.cljc) UI and application framework that renders pure data (state -> hiccup) as genuine non-Chromium native controls on JVM · JavaFX (Windows, macOS, Linux) and CLR · WPF (Windows 10/11 on .NET 10). Pair same-host Clojure logic with a polyglot Mode B JSON-RPC bridge for Go, R, Python, Scicloj, Java, and .NET workers."
+ :jump-label  "On this page"
+ :lang-name   "English"
+ :lang-label  "Language:"
+ :langs-label "Languages"
+ :lang-gloss  " ({{name}})"
+ :lang-names  {"en"      "English"
+               "zh-Hant" "Traditional Chinese"
+               "zh-Hans" "Simplified Chinese"
+               "pt-BR"   "Portuguese"
+               "es-ES"   "Spanish"}
+ :theme       {:legend "Colour theme"
+               :system ["Auto" "Follow your system's setting"]
+               :light  ["Light" "Always light"]
+               :dark   ["Dark" "Always dark"]}
+ :footer      {:hub     "Clogem Support"
+               :licence ["cloview-core is free software under "
+                         [:a "https://github.com/EchoJustus/cloview-core/blob/main/LICENSE" "EPL-2.0 OR GPL-2.0-or-later"]
+                         "."]
+               :note    "This page sets no cookies and loads nothing from other sites."
+               :font    ["Text set in "
+                         [:a "https://github.com/lxgw/LxgwWenKai" "LXGW WenKai"]
+                         " (SIL Open Font License 1.1)."]}
+
+ :sections
+ [{:id     "about"
+   :title  "What cloview is"
+   :blocks [[:p "cloview lets you write desktop views once as pure Clojure data ("
+             [:code "state -> hiccup"]
+             ") driven by unidirectional "
+             [:code "cloview.core.store"]
+             " events, effects, and subscriptions. Instead of bundling a full browser engine for ordinary controls, each target host renders real native widgets—typically "
+             [:code "40-120 MB"]
+             " of resident RAM on CLR · WPF and "
+             [:code "100-220 MB"]
+             " on JVM · JavaFX."]
+            [:p "Desktop stacks make different engineering trade-offs. Chromium and Electron remain the stronger fit when an application depends on the unbounded Web CSS/DOM ecosystem, consumer Web animations, or direct frontend code sharing with a Web SaaS product. cloview shines when you want low-memory resident desktop utilities, zero-JVM Windows .NET executables for strict corporate intranets, or cross-platform JVM and polyglot scientific or engineering workstations. The V1 Flutter ("
+             [:code "ClojureDart"]
+             ") adapter remains green and feature-frozen ("
+             [:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/FLUTTER_TARGET.md" "docs/FLUTTER_TARGET.md"]
+             "), while Stage 3+ development focuses on JavaFX and WPF."]
+            [:p "Application logic fits two clean execution modes without changing your views: "
+             [:strong "Mode A"]
+             " runs pure Clojure in the same process on the JVM or ClojureCLR, while "
+             [:strong "Mode B"]
+             " ("
+             [:code "cloview.bridge"]
+             ") connects over newline-delimited JSON-RPC 2.0 on stdio—complete with "
+             [:code "$/progress"]
+             ", "
+             [:code "$/stream"]
+             ", and "
+             [:code "$/cancel"]
+             "—to out-of-process workers written in Go, R, Python, Scicloj, Java, or .NET."]]}
+
+  {:id     "status"
+   :title  "What it does today"
+   :blocks [[:p "The Stage 3 desktop core and Stage 4 streaming, rich-document, i18n, and agentic UI primitives are verified across Linux CI and Windows 11 on the "
+             [:code "main"]
+             " branch of "
+             [:a "https://github.com/EchoJustus/cloview-core" "cloview-core"]
+             "."]
+            [:cards
+             {:chip  "Desktop hosts"
+              :title "JVM · JavaFX and CLR · WPF"
+              :text  ["Three universal design systems ("
+                      [:code ":fluent"]
+                      ", "
+                      [:code ":gnome"]
+                      ", and "
+                      [:code ":modern"]
+                      ") in Light and Dark modes alongside native host themes, "
+                      [:code "O(1)"]
+                      " "
+                      [:code "memo-view"]
+                      " subtree diffing, "
+                      [:code "120 Hz"]
+                      " JavaFX pulse tuning, self-contained "
+                      [:code "jpackage"]
+                      " bundling ("
+                      [:code "bb package:javafx"]
+                      "), and optional Oracle JDK runtime audit guards."]}
+             {:chip  "Mode B & streaming"
+              :title "Polyglot bridge, plots and streams"
+              :text  ["Tier 1 native 60-120 fps cross-chart brush sync ("
+                      [:code ":ui/interactive-plot"]
+                      ") and Tier 2 offline WebView htmlwidgets and Plotly islands ("
+                      [:code ":ui/webview"]
+                      "), Data-Plane "
+                      [:code "cloview.core.stream"]
+                      " decoupling ("
+                      [:code ":ui/stream-view"]
+                      ", "
+                      [:code ":ui/markdown-view"]
+                      "), and airspace-safe human-in-the-loop workflows ("
+                      [:code ":cloview/task-steps"]
+                      ", "
+                      [:code ":cloview/approval-banner"]
+                      ", "
+                      [:code ":cloview/diff-preview"]
+                      ")."]}
+             {:chip  "i18n & host effects"
+              :title "Native i18n, clipboard and licensing"
+              :text  ["Built-in BCP 47 multi-language catalogs ("
+                      [:code "cloview.core.i18n"]
+                      ", "
+                      [:code ":cloview/locale-switcher"]
+                      "), system clipboard ("
+                      [:code ":clipboard/copy"]
+                      "), selectable text and desktop right-click context menus, timers, HTTP, local storage, file pickers, LAN sync, and offline "
+                      [:code "ES256"]
+                      " cryptographic software verification ("
+                      [:code "cloview.licensing"]
+                      ")."]}
+             {:chip  "Reference apps · MIT"
+              :title "Five full-stack apps in cloview-examples"
+              :text  ["Five runnable desktop apps in "
+                      [:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples"]
+                      ": "
+                      [:code "fitness"]
+                      " (offline workout log), "
+                      [:code "quant"]
+                      " (Java Monte Carlo simulation desk), "
+                      [:code "analytics"]
+                      " (switchable R, Scicloj, and Python workbench), "
+                      [:code "fund"]
+                      " (3-panel synced NAV signal desk), and "
+                      [:code "netledger"]
+                      " (zero-CGO Go edge-cloud domain flow ledger)."]}]]}
+
+  {:id     "start"
+   :title  "Getting started"
+   :blocks [[:p "Clone the repository and scaffold or run an application with "
+             [:a "https://babashka.org/" "babashka"]
+             " ("
+             [:code "bb"]
+             "), or use "
+             [:code "clojure -M:init"]
+             " directly with the Clojure CLI:"]
+            [:pre "git clone https://github.com/EchoJustus/cloview-core.git\ncd cloview-core\nbb init ../my-app --target javafx --logic same-host   # or --target wpf, --logic backend\nbb run:javafx                                         # run Greeter on JavaFX (or bb run:wpf on Windows .NET)\nbb package:javafx                                     # bundle a self-contained desktop app image"]
+            [:ul
+             [[:a "https://github.com/EchoJustus/cloview-core#readme" "The README"] ": strategic host trade-offs, architecture matrix, and quick start (also available in Traditional and Simplified Chinese in the repository)."]
+             [[:a "https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html" "Interactive Target Host Selector & AI Prompt Builder"] ": compare JavaFX and WPF trade-offs, preview design systems, and generate ready-to-run commands and prompts."]
+             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "docs/DEVELOPER_MANUAL.md"] ": Mode A and Mode B hybrid development guide, store and effects lifecycle, and responsiveness patterns."]
+             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/COMPONENTS.md" "docs/COMPONENTS.md"] ": canonical UI tags, universal design composites, i18n, clipboard, streaming, and effects reference."]
+             [[:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples"] ": five MIT-licensed production-style desktop applications you can run, inspect, and copy freely."]]]}
+
+  {:id     "help"
+   :title  "Help and feedback"
+   :blocks [[:p "Everything below happens on GitHub, in the open. Write in any of the languages this page is offered in; replies may come in English."]
+            [:cards
+             {:chip   "Bug"
+              :title  "Report a problem"
+              :text   ["Something in cloview-core doesn't work as described. Note your OS, host runtime (JavaFX or WPF), commit, and what you ran."]
+              :href   "https://github.com/EchoJustus/cloview-core/issues"
+              :action "Open an issue"}
+             {:chip   "Code"
+              :title  "Propose a change"
+              :text   ["A fix or an improvement to the framework modules, verification suite, or documentation."]
+              :href   "https://github.com/EchoJustus/cloview-core/pulls"
+              :action "Pull requests"}
+             {:chip   "Q&A"
+              :title  "Ask a question"
+              :text   ["How to structure an app with cloview, choose between JavaFX and WPF, or wire a Mode B worker."]
+              :href   "https://github.com/EchoJustus/clogem-support/discussions/new?category=q-a"
+              :action "Ask in Discussions"}
+             {:chip   "Idea"
+              :title  "Share an idea"
+              :text   ["Something cloview could support, simplify, or document more clearly."]
+              :href   "https://github.com/EchoJustus/clogem-support/discussions/new?category=ideas"
+              :action "Share in Discussions"}]
+            [:p "Issues, pull requests, and discussions are public: anyone can read them. Leave out personal details, private keys, and confidential data from your applications."]
+            [:h3 "Something that shouldn't be public"]
+            [:p "A security problem, a question about your data, or a legal notice: write to "
+             [:a "mailto:EchoJustus.Studio@outlook.com?subject=cloview" "EchoJustus.Studio@outlook.com"] "."]]}
+
+  {:id     "privacy"
+   :title  "Privacy"
+   :blocks [[:h3 "This page"]
+            [:p "This page sets no cookies, runs no script, and loads nothing from other sites: its styles and its icon are inside this one file, and its fonts come from this same site. GitHub Pages, which serves it, keeps its own logs of the requests it receives, as described in "
+             [:a "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" "GitHub's privacy statement"]
+             ". Links to GitHub take you to GitHub under its own terms."]
+            [:h3 "The framework and tools"]
+            [:p [:code "cloview-core"] " and " [:code "bb init"]
+             " run locally on your machine with no account, no telemetry, and no update checks. Network requests occur only when standard build tools ("
+             [:code "clojure"] ", " [:code "dotnet"] ", " [:code "bb"] ", or CI's " [:code "support/fonts.sh"]
+             ") download pinned dependencies, or when application code you run explicitly uses "
+             [:code ":http"] " effects or opens external addresses in " [:code ":ui/webview"] "."]
+            [:h3 "The apps you build"]
+            [:p "Applications built with cloview store their files locally under your chosen application directory ("
+             [:code "cloview.fx.storage"] " and " [:code "cloview.fx.file"]
+             "). Optional " [:code "cloview.licensing"] " " [:code "ES256"]
+             " cryptographic verification runs completely offline with zero network phone-home."]]}
+
+  {:id     "source"
+   :title  "Licence and source"
+   :blocks [[:p "cloview-core is free software dual-licensed under the "
+             [:a "https://github.com/EchoJustus/cloview-core/blob/main/LICENSE" "Eclipse Public License 2.0 or GNU General Public License v2.0 or later"]
+             " (" [:code "EPL-2.0"] " or " [:code "GPL-2.0-or-later"]
+             "), and the companion examples repository is under the "
+             [:a "https://github.com/EchoJustus/cloview-examples/blob/main/LICENSE" "MIT License"]
+             " (" [:code "MIT"] ")."]
+            [:ul
+             [[:a "https://github.com/EchoJustus/cloview-core" "cloview-core on GitHub"]]
+             [[:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples (MIT reference apps)"]]
+             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "Developer manual (docs/DEVELOPER_MANUAL.md)"]]
+             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/COMPONENTS.md" "Component reference (docs/COMPONENTS.md)"]]
+             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/LICENSING.md" "Offline licensing guide (docs/LICENSING.md)"]] ]
+            [:p "The names cloview and Clogem, and the icon, are marks of their project: the licences cover the code and the drawing, not the use of the names as marks."]]}]}

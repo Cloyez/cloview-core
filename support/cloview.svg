@@ -1,0 +1,57 @@
+<!-- SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later -->
+<!-- cloview icon, 48 master -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48" fill="none">
+<defs>
+<linearGradient id="cv-back" x1="17" y1="4" x2="43" y2="33" gradientUnits="userSpaceOnUse">
+  <stop stop-color="#5CD3F3"/>
+  <stop offset="0.55" stop-color="#19A5C9"/>
+  <stop offset="1" stop-color="#0E87A8"/>
+</linearGradient>
+<linearGradient id="cv-mid" x1="11.5" y1="8.5" x2="37.5" y2="38" gradientUnits="userSpaceOnUse">
+  <stop stop-color="#1BA6CA"/>
+  <stop offset="0.5" stop-color="#0E87A8"/>
+  <stop offset="1" stop-color="#075970"/>
+</linearGradient>
+<linearGradient id="cv-front" x1="5.5" y1="13" x2="32" y2="43.5" gradientUnits="userSpaceOnUse">
+  <stop stop-color="#F3FCFF"/>
+  <stop offset="1" stop-color="#CBEAF4"/>
+</linearGradient>
+<linearGradient id="cv-hdr" x1="5.5" y1="13" x2="32.5" y2="19.5" gradientUnits="userSpaceOnUse">
+  <stop stop-color="#0E87A8"/>
+  <stop offset="1" stop-color="#075970"/>
+</linearGradient>
+<linearGradient id="cv-mark" x1="20.5" y1="22" x2="29.5" y2="34" gradientUnits="userSpaceOnUse">
+  <stop stop-color="#0E87A8"/>
+  <stop offset="1" stop-color="#075970"/>
+</linearGradient>
+<linearGradient id="cv-top" x1="0" y1="0" x2="0" y2="1">
+  <stop stop-color="#FFFFFF" stop-opacity="0.34"/>
+  <stop offset="0.28" stop-color="#FFFFFF" stop-opacity="0"/>
+</linearGradient>
+<radialGradient id="cv-glow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(10 19) rotate(35) scale(19 14)">
+  <stop stop-color="#FFFFFF" stop-opacity="0.65"/>
+  <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<rect x="17" y="4" width="25.5" height="28.5" rx="4.5" fill="url(#cv-back)"/>
+<rect x="17" y="4" width="25.5" height="28.5" rx="4.5" fill="url(#cv-top)"/>
+<rect x="11.5" y="8.5" width="26" height="29.5" rx="4.5" fill="#075970" fill-opacity="0.24"/>
+<rect x="11.2" y="8.2" width="26" height="29.5" rx="4.5" fill="url(#cv-mid)"/>
+<rect x="11.2" y="8.2" width="26" height="29.5" rx="4.5" fill="url(#cv-top)" opacity="0.8"/>
+<rect x="6" y="14.2" width="26.5" height="30" rx="4.5" fill="#075970" fill-opacity="0.26"/>
+<rect x="5.5" y="13" width="26.5" height="30" rx="4.5" fill="url(#cv-front)" stroke="#0E87A8" stroke-width="1.2"/>
+<rect x="6.1" y="13.6" width="25.3" height="28.8" rx="3.9" fill="url(#cv-glow)"/>
+<path d="M6.1 17.5C6.1 15.35 7.85 13.6 10 13.6H27.5C29.65 13.6 31.4 15.35 31.4 17.5V19.2H6.1V17.5Z" fill="url(#cv-hdr)"/>
+<circle cx="9.2" cy="16.4" r="1.05" fill="#F3FCFF" fill-opacity="0.92"/>
+<circle cx="12.3" cy="16.4" r="1.05" fill="#5CD3F3" fill-opacity="0.92"/>
+<circle cx="15.4" cy="16.4" r="1.05" fill="#CBEAF4" fill-opacity="0.72"/>
+<rect x="8" y="21.4" width="5.6" height="19" rx="1.6" fill="#0E87A8" fill-opacity="0.2"/>
+<rect x="9" y="22.8" width="3.6" height="2.4" rx="1" fill="#075970"/>
+<rect x="9" y="26.8" width="3.6" height="2" rx="1" fill="#0E87A8" fill-opacity="0.75"/>
+<rect x="9" y="30.4" width="3.6" height="2" rx="1" fill="#0E87A8" fill-opacity="0.55"/>
+<rect x="15.8" y="22" width="13.6" height="2.4" rx="1.2" fill="#0E87A8"/>
+<path d="M19.8 27.2C17.9 28.9 17.9 32.3 19.8 34" stroke="url(#cv-mark)" stroke-width="2" stroke-linecap="round"/>
+<path d="M25.8 27.2C27.7 28.9 27.7 32.3 25.8 34" stroke="url(#cv-mark)" stroke-width="2" stroke-linecap="round"/>
+<circle cx="22.8" cy="30.6" r="1.9" fill="#075970"/>
+<rect x="15.8" y="37.2" width="11.2" height="2.2" rx="1.1" fill="#0E87A8" fill-opacity="0.8"/>
+</svg>

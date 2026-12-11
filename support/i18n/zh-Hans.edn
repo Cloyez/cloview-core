@@ -1,0 +1,227 @@
+;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
+;;
+;; The Simplified Chinese words of cloview's support page,
+;; https://echojustus.github.io/clogem-support/cloview/zh-Hans/ —
+;; generic Simplified Chinese, mainland-neutral wording and full-width
+;; punctuation. A translation of en.edn, of its exact shape: the build refuses
+;; it if its sections, blocks, link targets, code or commands differ from
+;; English's.
+
+{:url         "https://echojustus.github.io/clogem-support/cloview/zh-Hans/"
+ :hub         "https://echojustus.github.io/clogem-support/"
+ :title       "cloview：帮助与源代码"
+ :description "cloview 是一个开源的 Clojure（.cljc）声明式原生桌面 UI 框架，支持 JVM JavaFX 与 CLR WPF 非 Chromium 原生控件，并提供连接 Go、R、Python、Scicloj、Java 与 .NET 的 Mode B 跨语言桥接。"
+ :eyebrow     "Clogem · 开源"
+ :name        "cloview"
+ :subtitle    "用 Clojure 数据构建原生桌面应用"
+ :icon-alt    "cloview 的图标：层叠的海青色桌面窗口与分栏侧边栏视图"
+ :lead        "一套使用 Clojure（.cljc）编写的声明式桌面 UI 与应用框架，将纯数据（state -> hiccup）渲染为 JVM · JavaFX（Windows、macOS、Linux）与 CLR · WPF（Windows 10/11，基于 .NET 10）上的真正非 Chromium 原生控件。既可运行同进程 Clojure 逻辑，也可通过 Mode B JSON-RPC 跨语言桥接驱动 Go、R、Python、Scicloj、Java 与 .NET 后台工作进程。"
+ :jump-label  "本页内容"
+ :lang-name   "简体中文"
+ :lang-label  "语言："
+ :langs-label "语言"
+ :lang-gloss  "（{{name}}）"
+ :lang-names  {"en"      "英文"
+               "zh-Hant" "繁体中文"
+               "zh-Hans" "简体中文"
+               "pt-BR"   "葡萄牙文"
+               "es-ES"   "西班牙文"}
+ :en-note     "（英文）"
+ :theme       {:legend "配色主题"
+               :system ["自动" "跟随系统设置"]
+               :light  ["浅色" "始终使用浅色"]
+               :dark   ["深色" "始终使用深色"]}
+ :footer      {:hub     "Clogem Support"
+               :licence ["cloview-core 是自由软件，采用 "
+                         [:a "https://github.com/EchoJustus/cloview-core/blob/main/LICENSE" "EPL-2.0 OR GPL-2.0-or-later"]
+                         " 双重许可证。"]
+               :note    "本页不设置 Cookie，也不从其他网站加载任何内容。"
+               :font    ["正文字体："
+                         [:a "https://github.com/lxgw/LxgwWenKai" "霞鹜文楷"]
+                         "（SIL Open Font License 1.1）。"]}
+
+ :sections
+ [{:id     "about"
+   :title  "cloview 是什么"
+   :blocks [[:p "cloview 让你用纯 Clojure 数据（"
+             [:code "state -> hiccup"]
+             "）编写一次桌面界面，配合单向数据流的 "
+             [:code "cloview.core.store"]
+             " 事件、副作用与订阅机制。常规控件无需捆绑庞大的浏览器内核，每个目标宿主都直接渲染为操作系统底层工具包的原生控件——常驻内存在 CLR · WPF 上通常仅约 "
+             [:code "40-120 MB"]
+             "，在 JVM · JavaFX 上约为 "
+             [:code "100-220 MB"]
+             "。"]
+            [:p "不同桌面技术栈各有清晰的工程取舍：当应用强依赖无上限的 Web CSS/DOM 组件生态、消费级网页动效，或需要与 Web SaaS 产品直接共享前端代码时，Chromium 与 Electron 依然是更匹配的选择；而当你需要低内存常驻桌面工具、满足企业内网免装 JVM 规范的 Windows .NET 原生程序，或跨平台 JVM 与多语言科学计算及工程工作站时，正是 cloview 的优势所在。V1 的 Flutter（"
+             [:code "ClojureDart"]
+             "）适配器保持测试全绿与特性冻结（见 "
+             [:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/FLUTTER_TARGET.md" "docs/FLUTTER_TARGET.md"]
+             "），Stage 3+ 的演进重点聚焦于 JavaFX 与 WPF。"]
+            [:p "无需改动视图层代码，业务逻辑即可按需采用两种执行模式："
+             [:strong "Mode A"]
+             " 在同一进程内直接运行 JVM 或 ClojureCLR 上的纯 Clojure 逻辑；"
+             [:strong "Mode B"]
+             "（"
+             [:code "cloview.bridge"]
+             "）则通过标准输入输出上的按行分隔 JSON-RPC 2.0 协议——内置 "
+             [:code "$/progress"]
+             "、"
+             [:code "$/stream"]
+             " 与 "
+             [:code "$/cancel"]
+             "——连接由 Go、R、Python、Scicloj、Java 或 .NET 编写的独立后台工作进程。"]]}
+
+  {:id     "status"
+   :title  "目前能做什么"
+   :blocks [[:p "Stage 3 桌面核心以及 Stage 4 流式输出、富文档、多语言与人机协同界面原语，均已在 "
+             [:a "https://github.com/EchoJustus/cloview-core" "cloview-core"]
+             " 的 "
+             [:code "main"]
+             " 分支通过 Linux CI 与 Windows 11 实机验证。"]
+            [:cards
+             {:chip  "桌面宿主"
+              :title "JVM · JavaFX 与 CLR · WPF"
+              :text  ["除各宿主原生主题外，内置三套通用设计系统（"
+                      [:code ":fluent"]
+                      "、"
+                      [:code ":gnome"]
+                      " 与 "
+                      [:code ":modern"]
+                      "）的浅色与深色模式，提供 "
+                      [:code "O(1)"]
+                      " 的 "
+                      [:code "memo-view"]
+                      " 子树差异比对、"
+                      [:code "120 Hz"]
+                      " JavaFX 脉冲帧率调优、自带运行时的 "
+                      [:code "jpackage"]
+                      " 独立打包（"
+                      [:code "bb package:javafx"]
+                      "），以及可选的 Oracle JDK 运行时合规审计守卫。"]}
+             {:chip  "Mode B 与流式渲染"
+              :title "多语言桥接、图表与数据流"
+              :text  ["支持 Tier 1 原生 60-120 fps 跨图表框选联动（"
+                      [:code ":ui/interactive-plot"]
+                      "）与 Tier 2 离线 WebView htmlwidgets / Plotly 交互孤岛（"
+                      [:code ":ui/webview"]
+                      "）、数据平面解耦的 "
+                      [:code "cloview.core.stream"]
+                      " 高频流（"
+                      [:code ":ui/stream-view"]
+                      "、"
+                      [:code ":ui/markdown-view"]
+                      "），以及无空域遮挡的人机审批工作流（"
+                      [:code ":cloview/task-steps"]
+                      "、"
+                      [:code ":cloview/approval-banner"]
+                      "、"
+                      [:code ":cloview/diff-preview"]
+                      "）。"]}
+             {:chip  "多语言与宿主能力"
+              :title "原生 i18n、剪贴板与离线授权"
+              :text  ["内置 BCP 47 多语言词库引擎（"
+                      [:code "cloview.core.i18n"]
+                      "、"
+                      [:code ":cloview/locale-switcher"]
+                      "）、系统剪贴板（"
+                      [:code ":clipboard/copy"]
+                      "）、可选中文本与桌面右键上下文菜单、定时器、HTTP、本地存储、文件选择器、局域网同步，以及离线 "
+                      [:code "ES256"]
+                      " 密码学软件授权校验（"
+                      [:code "cloview.licensing"]
+                      "）。"]}
+             {:chip  "参考应用 · MIT"
+              :title "cloview-examples 五款完整应用"
+              :text  ["配套仓库 "
+                      [:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples"]
+                      " 提供五款可直接运行的桌面应用："
+                      [:code "fitness"]
+                      "（离线训练日志）、"
+                      [:code "quant"]
+                      "（Java 蒙特卡洛模拟工作台）、"
+                      [:code "analytics"]
+                      "（可实时切换 R、Scicloj 与 Python 的分析工作台）、"
+                      [:code "fund"]
+                      "（三图联动净值信号台）与 "
+                      [:code "netledger"]
+                      "（零 CGO Go 端云域名流量账本）。"]}]]}
+
+  {:id     "start"
+   :title  "快速上手"
+   :blocks [[:p "克隆仓库后，即可使用 "
+             [:a "https://babashka.org/" "babashka"]
+             "（"
+             [:code "bb"]
+             "）初始化新应用或运行示例；如果未安装 bb，也可以直接通过 Clojure CLI 运行 "
+             [:code "clojure -M:init"]
+             "："]
+            [:pre "git clone https://github.com/EchoJustus/cloview-core.git\ncd cloview-core\nbb init ../my-app --target javafx --logic same-host   # or --target wpf, --logic backend\nbb run:javafx                                         # run Greeter on JavaFX (or bb run:wpf on Windows .NET)\nbb package:javafx                                     # bundle a self-contained desktop app image"]
+            [:ul
+             [[:a "https://github.com/EchoJustus/cloview-core#readme" "README"] "：桌面宿主选型权衡、架构对比矩阵与快速开始（仓库内同时提供英文、繁体中文与简体中文版）。"]
+             [[:a "https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html" "交互式目标宿主选型器与 AI 提示词生成器"] "：在线对比 JavaFX 与 WPF 取舍、预览设计系统配色，并生成可直接粘贴的脚手架命令与提示词。"]
+             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "docs/DEVELOPER_MANUAL.md"] "：Mode A 与 Mode B 混合开发手册、状态与副作用生命周期，以及高帧率响应模式。"]
+             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/COMPONENTS.md" "docs/COMPONENTS.md"] "：标准 UI 标签、通用设计复合组件、i18n、剪贴板、流式视图与副作用完整参考。"]
+             [[:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples"] "：五款采用 MIT 许可证的实战级桌面参考应用，可自由运行、对照学习与复制复用。"]]]}
+
+  {:id     "help"
+   :title  "帮助与反馈"
+   :blocks [[:p "以下一切都在 GitHub 上公开进行。你可以用本页提供的任何一种语言来写，回复可能是英文。"]
+            [:cards
+             {:chip   "缺陷"
+              :title  "报告问题"
+              :text   ["cloview-core 的某项行为与描述不符。请注明操作系统、宿主运行时（JavaFX 或 WPF）、提交哈希以及运行命令。"]
+              :href   "https://github.com/EchoJustus/cloview-core/issues"
+              :action "提交 issue"}
+             {:chip   "代码"
+              :title  "提出修改"
+              :text   ["对框架模块、验证测试套件或文档的修复与改进。"]
+              :href   "https://github.com/EchoJustus/cloview-core/pulls"
+              :action "查看 pull request"}
+             {:chip   "问答"
+              :title  "提出问题"
+              :text   ["如何组织 cloview 应用结构、在 JavaFX 与 WPF 之间做选择，或接入 Mode B 后台工作进程。"]
+              :href   "https://github.com/EchoJustus/clogem-support/discussions/new?category=q-a"
+              :action "在 Discussions 中提问"}
+             {:chip   "想法"
+              :title  "分享想法"
+              :text   ["cloview 可以支持、简化或进一步写清楚的功能与建议。"]
+              :href   "https://github.com/EchoJustus/clogem-support/discussions/new?category=ideas"
+              :action "在 Discussions 中分享"}]
+            [:p "Issue、pull request 和讨论都是公开的：任何人都能看到。请不要写入个人信息、私钥，或你应用中的机密数据。"]
+            [:h3 "不宜公开的事"]
+            [:p "安全问题、关于你的数据的问题，或者法律通知：请发邮件至 "
+             [:a "mailto:EchoJustus.Studio@outlook.com?subject=cloview" "EchoJustus.Studio@outlook.com"] "。"]]}
+
+  {:id     "privacy"
+   :title  "隐私"
+   :blocks [[:h3 "本页"]
+            [:p "本页不设置 Cookie，不运行任何脚本，也不从其他网站加载任何内容：它的样式和图标都在这一个文件里，字体也来自本站。为本页提供服务的 GitHub Pages 会为它收到的请求保留自己的日志，详见 "
+             [:a "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" "GitHub 隐私声明"]
+             "。指向 GitHub 的链接会带你前往 GitHub，适用 GitHub 自己的条款。"]
+            [:h3 "框架与工具链"]
+            [:p [:code "cloview-core"] " 与 " [:code "bb init"]
+             " 完全在你自己的电脑本地运行，没有账户、没有遥测，也不会检查更新。网络请求仅在标准构建工具（"
+             [:code "clojure"] "、" [:code "dotnet"] "、" [:code "bb"] " 或 CI 中的 " [:code "support/fonts.sh"]
+             "）下载固定版本的依赖包时发生，或者在你运行的应用代码显式使用 "
+             [:code ":http"] " 副作用、在 " [:code ":ui/webview"] " 中打开外部地址时发生。"]
+            [:h3 "你构建的应用"]
+            [:p "基于 cloview 构建的应用会将文件保存在你选定的本地应用目录下（"
+             [:code "cloview.fx.storage"] " 与 " [:code "cloview.fx.file"]
+             "）；可选的 " [:code "cloview.licensing"] " " [:code "ES256"]
+             " 密码学授权校验全程在本地离线完成，没有任何联网回传行为。"]]}
+
+  {:id     "source"
+   :title  "许可证与源代码"
+   :blocks [[:p "cloview-core 是自由软件，采用 "
+             [:a "https://github.com/EchoJustus/cloview-core/blob/main/LICENSE" "Eclipse Public License 2.0 或 GNU General Public License v2.0（及更高版本）"]
+             "（" [:code "EPL-2.0"] " 或 " [:code "GPL-2.0-or-later"]
+             "）双重许可证；配套的示例仓库采用 "
+             [:a "https://github.com/EchoJustus/cloview-examples/blob/main/LICENSE" "MIT 许可证"]
+             "（" [:code "MIT"] "）。"]
+            [:ul
+             [[:a "https://github.com/EchoJustus/cloview-core" "GitHub 上的 cloview-core"]]
+             [[:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples（MIT 参考应用）"]]
+             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "开发者手册（docs/DEVELOPER_MANUAL.md）"]]
+             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/COMPONENTS.md" "组件参考手册（docs/COMPONENTS.md）"]]
+             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/LICENSING.md" "离线授权指南（docs/LICENSING.md）"]]]
+            [:p "cloview 和 Clogem 这两个名称以及图标，是其所属项目的商标：许可证涵盖代码和图形，但不涵盖把这些名称作为商标使用。"]]}]}

@@ -40,6 +40,7 @@
    :javafx '[cloview.javafx.cljfx-test
              cloview.javafx.jdk-test
              cloview.javafx.package-test]
+   :support #?(:clj '[cloview.support-page-test] :default [])
    :verify '[cloview.verify.static-check-test]})
 
 (def portable-suites
@@ -48,7 +49,7 @@
 
 (def jvm-only-suites
   "Suites the JVM runs in addition to the portable ones."
-  ["licensing-tool" "starter" "javafx" "verify"])
+  ["licensing-tool" "starter" "javafx" "support" "verify"])
 
 (defn- run-ns [ns-sym]
   (try

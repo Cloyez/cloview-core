@@ -26,6 +26,7 @@
                        "modules/licensing/src" "modules/licensing/test" "modules/licensing/tool"
                        "starter/src" "starter/test"
                        "modules/javafx/src" "modules/javafx/test"
+                       "support" "support/test"
                        "verify/src" "verify/test"]
          :main-opts ["-m" "cloview.verify.test-runner"]}
 

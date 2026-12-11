@@ -1,0 +1,224 @@
+;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
+;;
+;; The Portuguese words of cloview's support page,
+;; https://echojustus.github.io/clogem-support/cloview/pt-BR/ —
+;; Brazilian Portuguese, consistently (você; arquivo, pasta, baixar,
+;; aplicativo, compartilhar), and the page for Portuguese in general
+;; (hreflang pt-BR and pt). Set in the system's sans fonts, so :footer has
+;; no :font key. A translation of en.edn, of its exact shape.
+
+{:url         "https://echojustus.github.io/clogem-support/cloview/pt-BR/"
+ :hub         "https://echojustus.github.io/clogem-support/"
+ :title       "cloview: ajuda e código-fonte"
+ :description "O cloview é um framework declarativo de código aberto em Clojure (.cljc) para aplicativos desktop nativos sem Chromium em JVM JavaFX e CLR WPF, com ponte poliglota Mode B para Go, R, Python, Scicloj, Java e .NET."
+ :eyebrow     "Clogem · Código aberto"
+ :name        "cloview"
+ :subtitle    "UI desktop nativa como dados Clojure"
+ :icon-alt    "O ícone do cloview: janelas desktop azul-petróleo em camadas atrás de um painel dividido"
+ :lead        "Um framework declarativo de UI e aplicativos em Clojure (.cljc) que transforma dados puros (state -> hiccup) em controles desktop nativos reais, sem Chromium, em JVM · JavaFX (Windows, macOS, Linux) e CLR · WPF (Windows 10/11 no .NET 10). Combine lógica Clojure no mesmo processo com uma ponte JSON-RPC Mode B para processos em Go, R, Python, Scicloj, Java e .NET."
+ :jump-label  "Nesta página"
+ :lang-name   "Português (Brasil)"
+ :lang-label  "Idioma:"
+ :langs-label "Idiomas"
+ :lang-gloss  " ({{name}})"
+ :lang-names  {"en"      "inglês"
+               "zh-Hant" "chinês tradicional"
+               "zh-Hans" "chinês simplificado"
+               "pt-BR"   "português"
+               "es-ES"   "espanhol"}
+ :en-note     " (em inglês)"
+ :theme       {:legend "Tema de cores"
+               :system ["Automático" "Seguir a configuração do sistema"]
+               :light  ["Claro" "Sempre claro"]
+               :dark   ["Escuro" "Sempre escuro"]}
+ :footer      {:hub     "Clogem Support"
+               :licence ["O cloview-core é software livre sob "
+                         [:a "https://github.com/EchoJustus/cloview-core/blob/main/LICENSE" "EPL-2.0 OR GPL-2.0-or-later"]
+                         "."]
+               :note    "Esta página não define cookies e não carrega nada de outros sites."}
+
+ :sections
+ [{:id     "about"
+   :title  "O que é o cloview"
+   :blocks [[:p "O cloview permite escrever interfaces desktop uma única vez como dados Clojure puros ("
+             [:code "state -> hiccup"]
+             "), guiados por eventos, efeitos e assinaturas unidirecionais em "
+             [:code "cloview.core.store"]
+             ". Em vez de embutir um navegador inteiro para controles comuns, cada host renderiza widgets nativos reais—tipicamente "
+             [:code "40-120 MB"]
+             " de RAM residente em CLR · WPF e "
+             [:code "100-220 MB"]
+             " em JVM · JavaFX."]
+            [:p "Cada plataforma desktop faz escolhas claras de engenharia. Chromium e Electron continuam sendo a melhor escolha quando você precisa de todo o ecossistema CSS/DOM da Web, animações Web complexas ou compartilhamento direto de código frontend com um SaaS Web. O cloview se destaca quando você quer utilitários residentes leves, executáveis Windows .NET sem JVM para intranets corporativas restritas, ou estações de trabalho científicas e de engenharia multiplataforma na JVM e em múltiplas linguagens. O adaptador V1 para Flutter ("
+             [:code "ClojureDart"]
+             ") permanece verde e com escopo congelado ("
+             [:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/FLUTTER_TARGET.md" "docs/FLUTTER_TARGET.md"]
+             "), enquanto o desenvolvimento do Stage 3+ foca em JavaFX e WPF."]
+            [:p "A lógica do aplicativo opera em dois modos limpos sem alterar as suas views: o "
+             [:strong "Mode A"]
+             " executa Clojure puro no mesmo processo na JVM ou no ClojureCLR, enquanto o "
+             [:strong "Mode B"]
+             " ("
+             [:code "cloview.bridge"]
+             ") conversa via JSON-RPC 2.0 delimitado por linhas em stdio—com suporte a "
+             [:code "$/progress"]
+             ", "
+             [:code "$/stream"]
+             " e "
+             [:code "$/cancel"]
+             "—com processos externos em Go, R, Python, Scicloj, Java ou .NET."]]}
+
+  {:id     "status"
+   :title  "O que ele faz hoje"
+   :blocks [[:p "O núcleo desktop do Stage 3 e os componentes de streaming, documentos ricos, i18n e fluxos assistidos do Stage 4 são verificados no CI em Linux e no Windows 11 no branch "
+             [:code "main"]
+             " do "
+             [:a "https://github.com/EchoJustus/cloview-core" "cloview-core"]
+             "."]
+            [:cards
+             {:chip  "Hosts desktop"
+              :title "JVM · JavaFX e CLR · WPF"
+              :text  ["Três sistemas de design universais ("
+                      [:code ":fluent"]
+                      ", "
+                      [:code ":gnome"]
+                      " e "
+                      [:code ":modern"]
+                      ") nos modos claro e escuro ao lado dos temas nativos de cada host, diff de subárvores "
+                      [:code "O(1)"]
+                      " com "
+                      [:code "memo-view"]
+                      ", pulso JavaFX ajustado a "
+                      [:code "120 Hz"]
+                      ", empacotamento autônomo via "
+                      [:code "jpackage"]
+                      " ("
+                      [:code "bb package:javafx"]
+                      ") e guardas opcionais contra auditoria de runtime do Oracle JDK."]}
+             {:chip  "Mode B e streaming"
+              :title "Ponte poliglota, gráficos e streams"
+              :text  ["Sincronização nativa Tier 1 a 60-120 fps entre gráficos ("
+                      [:code ":ui/interactive-plot"]
+                      ") e ilhas WebView offline Tier 2 para htmlwidgets e Plotly ("
+                      [:code ":ui/webview"]
+                      "), desacoplamento de fluxo de dados em "
+                      [:code "cloview.core.stream"]
+                      " ("
+                      [:code ":ui/stream-view"]
+                      ", "
+                      [:code ":ui/markdown-view"]
+                      ") e componentes de aprovação humana sem conflito de camadas ("
+                      [:code ":cloview/task-steps"]
+                      ", "
+                      [:code ":cloview/approval-banner"]
+                      ", "
+                      [:code ":cloview/diff-preview"]
+                      ")."]}
+             {:chip  "i18n e efeitos nativos"
+              :title "i18n nativo, área de transferência e licenças"
+              :text  ["Catálogos multilíngues BCP 47 integrados ("
+                      [:code "cloview.core.i18n"]
+                      ", "
+                      [:code ":cloview/locale-switcher"]
+                      "), área de transferência do sistema ("
+                      [:code ":clipboard/copy"]
+                      "), texto selecionável e menus de contexto com clique direito, timers, HTTP, armazenamento local, seletores de arquivo, sincronização em LAN e verificação criptográfica offline "
+                      [:code "ES256"]
+                      " ("
+                      [:code "cloview.licensing"]
+                      ")."]}
+             {:chip  "Apps de referência · MIT"
+              :title "Cinco aplicativos completos em cloview-examples"
+              :text  ["Cinco aplicativos desktop prontos para rodar em "
+                      [:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples"]
+                      ": "
+                      [:code "fitness"]
+                      " (registro de treinos offline), "
+                      [:code "quant"]
+                      " (simulador Monte Carlo em Java), "
+                      [:code "analytics"]
+                      " (bancada alternável entre R, Scicloj e Python), "
+                      [:code "fund"]
+                      " (mesa de sinais NAV com 3 painéis sincronizados) e "
+                      [:code "netledger"]
+                      " (livro-razão de fluxo de domínios em Go puro sem CGO)."]}]]}
+
+  {:id     "start"
+   :title  "Primeiros passos"
+   :blocks [[:p "Clone o repositório e crie ou execute um aplicativo com o "
+             [:a "https://babashka.org/" "babashka"]
+             " ("
+             [:code "bb"]
+             "), ou use "
+             [:code "clojure -M:init"]
+             " diretamente com a CLI do Clojure:"]
+            [:pre "git clone https://github.com/EchoJustus/cloview-core.git\ncd cloview-core\nbb init ../my-app --target javafx --logic same-host   # or --target wpf, --logic backend\nbb run:javafx                                         # run Greeter on JavaFX (or bb run:wpf on Windows .NET)\nbb package:javafx                                     # bundle a self-contained desktop app image"]
+            [:ul
+             [[:a "https://github.com/EchoJustus/cloview-core#readme" "O README"] ": comparativo estratégico entre hosts, matriz de arquitetura e início rápido (disponível também em chinês tradicional e simplificado no repositório)."]
+             [[:a "https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html" "Seletor Interativo de Host e Gerador de Prompts"] ": compare JavaFX e WPF, visualize os sistemas de design e gere comandos e prompts prontos para usar."]
+             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "docs/DEVELOPER_MANUAL.md"] ": guia de desenvolvimento híbrido Mode A e Mode B, ciclo de estado e efeitos, e padrões de desempenho."]
+             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/COMPONENTS.md" "docs/COMPONENTS.md"] ": referência completa de tags canônicas de UI, componentes compostos, i18n, área de transferência, streaming e efeitos."]
+             [[:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples"] ": cinco aplicativos desktop completos sob licença MIT que você pode baixar, estudar e copiar livremente."]]]}
+
+  {:id     "help"
+   :title  "Ajuda e feedback"
+   :blocks [[:p "Tudo o que está abaixo acontece no GitHub, de forma aberta. Você pode escrever em qualquer um dos idiomas desta página; as respostas podem vir em inglês."]
+            [:cards
+             {:chip   "Bug"
+              :title  "Relatar um problema"
+              :text   ["Algo no cloview-core não funciona como descrito. Informe o sistema operacional, o host (JavaFX ou WPF), o commit e o comando executado."]
+              :href   "https://github.com/EchoJustus/cloview-core/issues"
+              :action "Abrir uma issue"}
+             {:chip   "Código"
+              :title  "Propor uma mudança"
+              :text   ["Uma correção ou melhoria nos módulos do framework, na suíte de verificação ou na documentação."]
+              :href   "https://github.com/EchoJustus/cloview-core/pulls"
+              :action "Ver os pull requests"}
+             {:chip   "Dúvida"
+              :title  "Fazer uma pergunta"
+              :text   ["Como estruturar um aplicativo com o cloview, escolher entre JavaFX e WPF ou conectar um processo Mode B."]
+              :href   "https://github.com/EchoJustus/clogem-support/discussions/new?category=q-a"
+              :action "Perguntar no GitHub"}
+             {:chip   "Ideia"
+              :title  "Compartilhar uma ideia"
+              :text   ["Algo que o cloview poderia suportar, simplificar ou documentar melhor."]
+              :href   "https://github.com/EchoJustus/clogem-support/discussions/new?category=ideas"
+              :action "Sugerir no GitHub"}]
+            [:p "Issues, pull requests e discussões são públicos: qualquer pessoa pode lê-los. Não inclua dados pessoais, chaves privadas nem informações confidenciais dos seus aplicativos."]
+            [:h3 "Algo que não deveria ser público"]
+            [:p "Um problema de segurança, uma dúvida sobre os seus dados ou uma notificação legal: escreva para "
+             [:a "mailto:EchoJustus.Studio@outlook.com?subject=cloview" "EchoJustus.Studio@outlook.com"] "."]]}
+
+  {:id     "privacy"
+   :title  "Privacidade"
+   :blocks [[:h3 "Esta página"]
+            [:p "Esta página não define cookies, não executa nenhum script e não carrega nada de outros sites: os seus estilos e o seu ícone estão dentro deste único arquivo. O GitHub Pages, que a serve, mantém os seus próprios registros das solicitações que recebe, conforme descrito na "
+             [:a "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" "declaração de privacidade do GitHub"]
+             ". Os links para o GitHub levam você ao GitHub, sob os termos dele."]
+            [:h3 "O framework e as ferramentas"]
+            [:p "O " [:code "cloview-core"] " e o " [:code "bb init"]
+             " rodam localmente no seu computador, sem conta, sem telemetria e sem verificação de atualizações. Requisições de rede ocorrem apenas quando ferramentas padrão de build ("
+             [:code "clojure"] ", " [:code "dotnet"] ", " [:code "bb"] " ou o " [:code "support/fonts.sh"]
+             " no CI) baixam dependências fixadas, ou quando o código do aplicativo que você executa usa explicitamente efeitos "
+             [:code ":http"] " ou abre endereços externos em " [:code ":ui/webview"] "."]
+            [:h3 "Os aplicativos que você cria"]
+            [:p "Aplicativos criados com o cloview guardam os seus arquivos localmente na pasta que você escolher ("
+             [:code "cloview.fx.storage"] " e " [:code "cloview.fx.file"]
+             "). A verificação criptográfica opcional " [:code "ES256"] " de " [:code "cloview.licensing"]
+             " roda totalmente offline, sem nenhuma chamada de rede."]]}
+
+  {:id     "source"
+   :title  "Licença e código-fonte"
+   :blocks [[:p "O cloview-core é software livre com licenciamento duplo sob a "
+             [:a "https://github.com/EchoJustus/cloview-core/blob/main/LICENSE" "Eclipse Public License 2.0 ou GNU General Public License v2.0 ou posterior"]
+             " (" [:code "EPL-2.0"] " ou " [:code "GPL-2.0-or-later"]
+             "), e o repositório complementar de exemplos está sob a "
+             [:a "https://github.com/EchoJustus/cloview-examples/blob/main/LICENSE" "Licença MIT"]
+             " (" [:code "MIT"] ")."]
+            [:ul
+             [[:a "https://github.com/EchoJustus/cloview-core" "cloview-core no GitHub"]]
+             [[:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples (aplicativos de referência MIT)"]]
+             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "Manual do desenvolvedor (docs/DEVELOPER_MANUAL.md)"]]
+             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/COMPONENTS.md" "Referência de componentes (docs/COMPONENTS.md)"]]
+             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/LICENSING.md" "Guia de licenciamento offline (docs/LICENSING.md)"]] ]
+            [:p "Os nomes cloview e Clogem, e o ícone, são marcas do seu projeto: as licenças cobrem o código e o desenho, não o uso dos nomes como marcas."]]}]}

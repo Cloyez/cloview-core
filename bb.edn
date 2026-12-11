@@ -84,9 +84,29 @@
    :task (apply shell "powershell" "-NoProfile" "-ExecutionPolicy" "Bypass"
                 "-File" "verify/run-windows-checks.ps1" *command-line-args*)}
 
+  support-page
+  {:doc "Build the 5-language support page into dist-support/cloview/ (--out DIR elsewhere)"
+   :task (do (load-file "support/support_page.clj")
+             (apply (resolve 'support-page/-main) *command-line-args*))}
+
+  support-fonts
+  {:doc "Print the support page LXGW WenKai subset plan for support/fonts.sh"
+   :task (do (load-file "support/support_page.clj")
+             ((resolve 'support-page/print-font-plan)))}
+
+  test:support-page
+  {:doc "Run the support page contract and workflow publishing tests"
+   :task (do (require 'clojure.test)
+             (load-file "support/support_page.clj")
+             (load-file "support/test/cloview/support_page_test.clj")
+             (let [{:keys [fail error]} (clojure.test/run-tests 'cloview.support-page-test)]
+               (when (pos? (+ fail error))
+                 (System/exit 1))))}
+
   clean
-  {:doc "Remove target/ and verify/out/"
+  {:doc "Remove target/, dist-support/ and verify/out/"
    :task (do (babashka.fs/delete-tree "target" {:force true})
+             (babashka.fs/delete-tree "dist-support" {:force true})
              (babashka.fs/delete-tree "verify/out" {:force true})
              (babashka.fs/create-dirs "verify/out")
              (spit "verify/out/.gitkeep" ""))}}}
