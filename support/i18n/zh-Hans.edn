@@ -8,14 +8,14 @@
 ;; English's.
 
 {:url         "https://cloyez.github.io/_sites/cloview/zh-Hans/"
- :hub         "https://cloyez.github.io/_sites/"
  :title       "cloview：帮助与源代码"
  :description "cloview 是一个开源的 Clojure（.cljc）声明式原生桌面 UI 框架，支持 JVM JavaFX 与 CLR WPF 非 Chromium 原生控件，并提供连接 Go、R、Python、Scicloj、Java 与 .NET 的 Mode B 跨语言桥接。"
- :eyebrow     "Clogem · 开源"
+ :eyebrow     "Eclipse Public License 2.0 OR GNU General Public License v2.0 or later"
  :name        "cloview"
  :subtitle    "用 Clojure 数据构建原生桌面应用"
  :icon-alt    "cloview 的图标：层叠的海青色桌面窗口与分栏侧边栏视图"
  :lead        "一套使用 Clojure（.cljc）编写的声明式桌面 UI 与应用框架，将纯数据（state -> hiccup）渲染为 JVM · JavaFX（Windows、macOS、Linux）与 CLR · WPF（Windows 10/11，基于 .NET 10）上的真正非 Chromium 原生控件。既可运行同进程 Clojure 逻辑，也可通过 Mode B JSON-RPC 跨语言桥接驱动 Go、R、Python、Scicloj、Java 与 .NET 后台工作进程。"
+ :docs        {:href "https://cloyez.github.io/cloview-core/" :label "手册"}
  :jump-label  "本页内容"
  :lang-name   "简体中文"
  :lang-label  "语言："
@@ -31,8 +31,7 @@
                :system ["自动" "跟随系统设置"]
                :light  ["浅色" "始终使用浅色"]
                :dark   ["深色" "始终使用深色"]}
- :footer      {:hub     "Clogem Support"
-               :licence ["cloview-core 是自由软件，采用 "
+ :footer      {:licence ["cloview-core 是自由软件，采用 "
                          [:a "https://github.com/EchoJustus/cloview-core/blob/main/LICENSE" "EPL-2.0 OR GPL-2.0-or-later"]
                          " 双重许可证。"]
                :note    "本页不设置 Cookie，也不从其他网站加载任何内容。"
@@ -157,6 +156,7 @@
              "："]
             [:pre "git clone https://github.com/EchoJustus/cloview-core.git\ncd cloview-core\nbb init ../my-app --target javafx --logic same-host   # or --target wpf, --logic backend\nbb run:javafx                                         # run Greeter on JavaFX (or bb run:wpf on Windows .NET)\nbb package:javafx                                     # bundle a self-contained desktop app image"]
             [:ul
+             [[:a "https://cloyez.github.io/cloview-core/" "官方手册"] "：入门指南、架构说明、组件参考、Mode B 多语言桥接与桌面打包文档。"]
              [[:a "https://github.com/EchoJustus/cloview-core#readme" "README"] "：桌面宿主选型权衡、架构对比矩阵与快速开始（仓库内同时提供英文、繁体中文与简体中文版）。"]
              [[:a "https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html" "交互式目标宿主选型器与 AI 提示词生成器"] "：在线对比 JavaFX 与 WPF 取舍、预览设计系统配色，并生成可直接粘贴的脚手架命令与提示词。"]
              [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "docs/DEVELOPER_MANUAL.md"] "：Mode A 与 Mode B 混合开发手册、状态与副作用生命周期，以及高帧率响应模式。"]
@@ -180,12 +180,12 @@
              {:chip   "问答"
               :title  "提出问题"
               :text   ["如何组织 cloview 应用结构、在 JavaFX 与 WPF 之间做选择，或接入 Mode B 后台工作进程。"]
-              :href   "https://github.com/EchoJustus/clogem-support/discussions/new?category=q-a"
+              :href   "https://github.com/Cloyez/cloview-core/discussions/new?category=q-a"
               :action "在 Discussions 中提问"}
              {:chip   "想法"
               :title  "分享想法"
               :text   ["cloview 可以支持、简化或进一步写清楚的功能与建议。"]
-              :href   "https://github.com/EchoJustus/clogem-support/discussions/new?category=ideas"
+              :href   "https://github.com/Cloyez/cloview-core/discussions/new?category=ideas"
               :action "在 Discussions 中分享"}]
             [:p "Issue、pull request 和讨论都是公开的：任何人都能看到。请不要写入个人信息、私钥，或你应用中的机密数据。"]
             [:h3 "不宜公开的事"]
@@ -219,6 +219,7 @@
              [:a "https://github.com/EchoJustus/cloview-examples/blob/main/LICENSE" "MIT 许可证"]
              "（" [:code "MIT"] "）。"]
             [:ul
+             [[:a "https://cloyez.github.io/cloview-core/" "官方手册"]]
              [[:a "https://github.com/EchoJustus/cloview-core" "GitHub 上的 cloview-core"]]
              [[:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples（MIT 参考应用）"]]
              [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "开发者手册（docs/DEVELOPER_MANUAL.md）"]]

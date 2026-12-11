@@ -1,11 +1,11 @@
 # Support Page
 
-cloview's page on the Clogem support site,
+cloview's support page,
 **https://cloyez.github.io/_sites/cloview/**: what cloview is,
 what it does today, how to get started, where to ask for help, its privacy
 policy, and its source licences, in five languages.
 
-Each page follows the Clogem Support Hub architecture: one self-contained HTML
+Each page follows the `Cloyez/_sites` static page architecture: one self-contained HTML
 file per language, zero JavaScript, zero cookies, nothing loaded from external
 sites, a strict SHA-256 `Content-Security-Policy` allowing only its own inline
 stylesheet, `data:` SVG images, and (on the three pages set in LXGW WenKai)
@@ -22,11 +22,11 @@ clojure -M:test support     # runs cloview.support-page-test on the JVM (also in
 
 | Language | Address | Built file | Size |
 | --- | --- | --- | --- |
-| English (default) | [`cloview/`](https://cloyez.github.io/_sites/cloview/) | `cloview/index.html` | 39,363 bytes |
-| 繁體中文 (Traditional Chinese, Taiwan wording) | [`cloview/zh-Hant/`](https://cloyez.github.io/_sites/cloview/zh-Hant/) | `cloview/zh-Hant/index.html` | 40,975 bytes |
-| 简体中文 (Simplified Chinese) | [`cloview/zh-Hans/`](https://cloyez.github.io/_sites/cloview/zh-Hans/) | `cloview/zh-Hans/index.html` | 40,885 bytes |
-| Português (Brasil) | [`cloview/pt-BR/`](https://cloyez.github.io/_sites/cloview/pt-BR/) | `cloview/pt-BR/index.html` | 40,284 bytes |
-| Español (España) | [`cloview/es-ES/`](https://cloyez.github.io/_sites/cloview/es-ES/) | `cloview/es-ES/index.html` | 40,584 bytes |
+| English (default) | [`cloview/`](https://cloyez.github.io/_sites/cloview/) | `cloview/index.html` | 41,198 bytes |
+| 繁體中文 (Traditional Chinese, Taiwan wording) | [`cloview/zh-Hant/`](https://cloyez.github.io/_sites/cloview/zh-Hant/) | `cloview/zh-Hant/index.html` | 42,742 bytes |
+| 简体中文 (Simplified Chinese) | [`cloview/zh-Hans/`](https://cloyez.github.io/_sites/cloview/zh-Hans/) | `cloview/zh-Hans/index.html` | 42,661 bytes |
+| Português (Brasil) | [`cloview/pt-BR/`](https://cloyez.github.io/_sites/cloview/pt-BR/) | `cloview/pt-BR/index.html` | 42,058 bytes |
+| Español (España) | [`cloview/es-ES/`](https://cloyez.github.io/_sites/cloview/es-ES/) | `cloview/es-ES/index.html` | 42,364 bytes |
 
 - **Source of words and markup**: all translatable prose lives in
   `support/i18n/<tag>.edn` (`en.edn`, `zh-Hant.edn`, `zh-Hans.edn`,
@@ -74,7 +74,7 @@ clojure -M:test support     # runs cloview.support-page-test on the JVM (also in
   following `CLAUDE.md` in `cloyez/_sites`). Only `<header>`'s `.lead` keeps
   its own hero deck measure.
 - **Output budget**: built pages are written to `dist-support/cloview/`
-  (git-ignored and cleaned by `bb clean`), totalling **202,091 bytes** in all,
+  (git-ignored and cleaned by `bb clean`), totalling **211,023 bytes** in all,
   with every page held under the 64 KB (`65,536`-byte) per-page budget.
 - **Publishing workflow**: `.github/workflows/support-page.yml` runs on pushes
   to `main` touching `support/**`, `.github/workflows/support-page.yml`, or

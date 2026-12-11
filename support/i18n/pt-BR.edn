@@ -8,14 +8,14 @@
 ;; no :font key. A translation of en.edn, of its exact shape.
 
 {:url         "https://cloyez.github.io/_sites/cloview/pt-BR/"
- :hub         "https://cloyez.github.io/_sites/"
  :title       "cloview: ajuda e código-fonte"
  :description "O cloview é um framework declarativo de código aberto em Clojure (.cljc) para aplicativos desktop nativos sem Chromium em JVM JavaFX e CLR WPF, com ponte poliglota Mode B para Go, R, Python, Scicloj, Java e .NET."
- :eyebrow     "Clogem · Código aberto"
+ :eyebrow     "Eclipse Public License 2.0 OR GNU General Public License v2.0 or later"
  :name        "cloview"
  :subtitle    "UI desktop nativa como dados Clojure"
  :icon-alt    "O ícone do cloview: janelas desktop azul-petróleo em camadas atrás de um painel dividido"
  :lead        "Um framework declarativo de UI e aplicativos em Clojure (.cljc) que transforma dados puros (state -> hiccup) em controles desktop nativos reais, sem Chromium, em JVM · JavaFX (Windows, macOS, Linux) e CLR · WPF (Windows 10/11 no .NET 10). Combine lógica Clojure no mesmo processo com uma ponte JSON-RPC Mode B para processos em Go, R, Python, Scicloj, Java e .NET."
+ :docs        {:href "https://cloyez.github.io/cloview-core/" :label "Manual"}
  :jump-label  "Nesta página"
  :lang-name   "Português (Brasil)"
  :lang-label  "Idioma:"
@@ -31,8 +31,7 @@
                :system ["Automático" "Seguir a configuração do sistema"]
                :light  ["Claro" "Sempre claro"]
                :dark   ["Escuro" "Sempre escuro"]}
- :footer      {:hub     "Clogem Support"
-               :licence ["O cloview-core é software livre sob "
+ :footer      {:licence ["O cloview-core é software livre sob "
                          [:a "https://github.com/EchoJustus/cloview-core/blob/main/LICENSE" "EPL-2.0 OR GPL-2.0-or-later"]
                          "."]
                :note    "Esta página não define cookies e não carrega nada de outros sites."}
@@ -154,6 +153,7 @@
              " diretamente com a CLI do Clojure:"]
             [:pre "git clone https://github.com/EchoJustus/cloview-core.git\ncd cloview-core\nbb init ../my-app --target javafx --logic same-host   # or --target wpf, --logic backend\nbb run:javafx                                         # run Greeter on JavaFX (or bb run:wpf on Windows .NET)\nbb package:javafx                                     # bundle a self-contained desktop app image"]
             [:ul
+             [[:a "https://cloyez.github.io/cloview-core/" "Manual oficial"] ": guias, arquitetura, referência de componentes, ponte poliglota Mode B e empacotamento desktop."]
              [[:a "https://github.com/EchoJustus/cloview-core#readme" "O README"] ": comparativo estratégico entre hosts, matriz de arquitetura e início rápido (disponível também em chinês tradicional e simplificado no repositório)."]
              [[:a "https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html" "Seletor Interativo de Host e Gerador de Prompts"] ": compare JavaFX e WPF, visualize os sistemas de design e gere comandos e prompts prontos para usar."]
              [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "docs/DEVELOPER_MANUAL.md"] ": guia de desenvolvimento híbrido Mode A e Mode B, ciclo de estado e efeitos, e padrões de desempenho."]
@@ -177,12 +177,12 @@
              {:chip   "Dúvida"
               :title  "Fazer uma pergunta"
               :text   ["Como estruturar um aplicativo com o cloview, escolher entre JavaFX e WPF ou conectar um processo Mode B."]
-              :href   "https://github.com/EchoJustus/clogem-support/discussions/new?category=q-a"
+              :href   "https://github.com/Cloyez/cloview-core/discussions/new?category=q-a"
               :action "Perguntar no GitHub"}
              {:chip   "Ideia"
               :title  "Compartilhar uma ideia"
               :text   ["Algo que o cloview poderia suportar, simplificar ou documentar melhor."]
-              :href   "https://github.com/EchoJustus/clogem-support/discussions/new?category=ideas"
+              :href   "https://github.com/Cloyez/cloview-core/discussions/new?category=ideas"
               :action "Sugerir no GitHub"}]
             [:p "Issues, pull requests e discussões são públicos: qualquer pessoa pode lê-los. Não inclua dados pessoais, chaves privadas nem informações confidenciais dos seus aplicativos."]
             [:h3 "Algo que não deveria ser público"]
@@ -216,6 +216,7 @@
              [:a "https://github.com/EchoJustus/cloview-examples/blob/main/LICENSE" "Licença MIT"]
              " (" [:code "MIT"] ")."]
             [:ul
+             [[:a "https://cloyez.github.io/cloview-core/" "Manual oficial"]]
              [[:a "https://github.com/EchoJustus/cloview-core" "cloview-core no GitHub"]]
              [[:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples (aplicativos de referência MIT)"]]
              [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "Manual do desenvolvedor (docs/DEVELOPER_MANUAL.md)"]]

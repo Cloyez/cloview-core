@@ -26,7 +26,7 @@
 ;;   TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 ;;   SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 (ns support-page
-  "cloview's page on the Clogem support site,
+  "cloview's support page at
   https://cloyez.github.io/_sites/cloview/ (support/README.md),
   in five languages: English there, the others in folders inside it named
   by their BCP 47 tags (zh-Hant/, zh-Hans/, pt-BR/, es-ES/).
@@ -37,12 +37,12 @@
   The words are support/i18n/<tag>.edn's, the icon support/cloview.svg;
   this file adds markup only, with zero external Maven dependencies so it
   runs identically under both Babashka and `clojure -M:test`. Each page is
-  built as the hub's own pages are (clogem-support's scripts/portal.clj):
+  built as the site's own pages are (Cloyez/_sites's scripts/portal.clj):
   one self-contained file, no JavaScript, nothing loaded from another site,
   a Content-Security-Policy that allows only its own style (by its SHA-256),
   data: images and (on WenKai pages) same-origin font subsets, light and dark
   after the system or the header's switcher.
-  .github/workflows/support-page.yml publishes it to clogem-support's
+  .github/workflows/support-page.yml publishes it to Cloyez/_sites's
   gh-pages, in cloview/ alone."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
@@ -246,9 +246,9 @@
 (defn check-page
   "A language's words' problems, in words."
   ([page] (check-page page "en"))
-  ([{:keys [url hub sections theme footer] :as page} tag]
+  ([{:keys [url sections theme footer] :as page} tag]
    (concat
-    (for [k (cond-> [:url :hub :title :description :eyebrow :name :subtitle :icon-alt :lead :jump-label
+    (for [k (cond-> [:url :title :description :eyebrow :name :subtitle :icon-alt :lead :jump-label
                      :lang-name :lang-label :langs-label :lang-gloss]
               (not= tag "en") (conj :en-note))
           :when (not (text? (get page k)))]
@@ -260,13 +260,15 @@
         [(str ":lang-names must name each of " (str/join ", " tags) " in text")]))
     (when-not (= url (page-url tag))
       [(str ":url must be " (page-url tag) ", its page's address")])
-    (when-not (and (string? hub) (str/starts-with? hub "https://") (str/ends-with? hub "/"))
-      [":hub must be https and end with /"])
     (when-not (and (text? (:legend theme))
                    (every? #(and (vector? (get theme %)) (= 2 (count (get theme %))) (every? text? (get theme %)))
                            [:system :light :dark]))
       [":theme needs :legend, and :system, :light and :dark as [label title]"])
-    (when-not (and (text? (:hub footer)) (text? (:note footer))) [":footer needs :hub and :note"])
+    (let [docs (:docs page)]
+      (when-not (and (map? docs) (= #{:href :label} (set (keys docs)))
+                     (href? (:href docs)) (text? (:label docs)))
+        [":docs must be {:href \"https://...\" :label \"words\"}"]))
+    (when-not (text? (:note footer)) [":footer needs :note"])
     (pieces-problems ":footer :licence" (:licence footer))
     (if (wenkai-page? (font-plan) tag)
       (let [repo (get-in (font-plan) [:fonts :wenkai :repo])]
@@ -313,9 +315,10 @@
   [page]
   (into {"its keys"       (set (keys (dissoc page :en-note :url)))
          ":theme's keys"  (set (keys (:theme page)))
+         ":docs"          [(:href (:docs page)) (set (keys (:docs page)))]
          ;; :font only where the page is set in WenKai (check-page)
          ":footer"        [(set (keys (dissoc (:footer page) :font))) (fixed (get-in page [:footer :licence]))]
-         ":hub and :name" (select-keys page [:hub :name])
+         ":eyebrow and :name" (select-keys page [:eyebrow :name])
          "its sections"   (mapv :id (:sections page))}
         (for [{:keys [id blocks] :as s} (:sections page)]
           [(str "section " (pr-str id)) [(set (keys s)) (mapv block-shape blocks)]])))
@@ -349,7 +352,6 @@
     "https://github.com/EchoJustus/cloview-examples/blob/main/LICENSE"
     "https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html"
     "https://babashka.org/"
-    "https://cloyez.github.io/_sites/"
     "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"})
 
 (def ^:private ^:dynamic *en-note*
@@ -499,9 +501,9 @@
   "[lang weight text] for each run of `node`'s text set in WenKai, as the
   stylesheet sets it: Medium (500) for <strong>, the chips, the buttons,
   the eyebrow, the theme switcher's labels, the language summary and its
-  links and the jump links; Regular (400) for the rest. The chips and the
-  eyebrow are shown in capitals (text-transform), so their runs carry
-  their capitals too."
+  links and the jump links; Regular (400) for the rest. The chips are
+  shown in capitals (text-transform), so their runs carry their capitals
+  too."
   [node {:keys [lang medium? upper? in] :as ctx}]
   (cond
     (string? node) [[lang (if medium? 500 400) (if upper? (str node (str/upper-case node)) node)]]
@@ -514,7 +516,7 @@
                                       (cls "langs") (conj :langs)
                                       (cls "jump")  (conj :jump))
                          ctx'       {:lang    (or (:lang attrs) lang)
-                                     :upper?  (boolean (or upper? (some cls ["chip" "eyebrow"])))
+                                     :upper?  (boolean (or upper? (some cls ["chip"])))
                                      :in      in'
                                      :medium? (boolean (or medium? (= tag "strong") (some cls ["chip" "button" "eyebrow"])
                                                            (and (= tag "label") (in :theme))
@@ -667,8 +669,10 @@
        ".hero{display:grid;grid-template-columns:minmax(0,1fr);gap:1.4rem}"
        ".top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:1rem 1.5rem}"
        ".brand{flex:1 1 min-content;display:flex;align-items:center;gap:clamp(.9rem,2.5vw,1.25rem);min-width:0}"
+       ".brand>div{min-width:0}"
        ".mark{flex:none;display:block;width:clamp(3.75rem,10vw,5.5rem);height:auto}"
-       (str ".eyebrow{margin:0 0 .2rem;font-size:.78rem;font-weight:" (w "700") ";letter-spacing:.16em;text-transform:uppercase;color:var(--chip-ink)}")
+       (str ".eyebrow{display:inline-flex;align-items:flex-start;gap:.38rem;max-width:100%;margin:0 0 .28rem;font-size:.82rem;line-height:1.35;font-weight:" (w "600") ";letter-spacing:.01em;color:var(--chip-ink)}")
+       ".eyebrow svg{flex:none;width:.92rem;height:.92rem;margin-top:.14rem;opacity:.85}"
        "h1{margin:0;font-size:clamp(1.85rem,5.2vw,3.3rem);line-height:1.05;letter-spacing:-.025em;font-weight:700;overflow-wrap:anywhere}"
        "@media (min-width:30rem){h1{white-space:nowrap}}"
        ".sub{margin:.35rem 0 0;font-size:1.08rem;color:var(--muted)}"
@@ -705,6 +709,9 @@
        ".theme svg{flex:none;width:1rem;height:1rem}"
        "@media (max-width:30rem){.tools{flex-basis:100%}.theme{flex-wrap:wrap}.theme svg{display:none}.theme label{padding:.42rem .62rem}}"
        "@supports not selector(:has(*)){.theme{display:none}}"
+       ".hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem}"
+       ".hero-docs{margin-top:0;box-shadow:var(--shadow)}"
+       ".hero-docs svg{flex:none;width:1rem;height:1rem}"
        ".jump ul{display:flex;flex-wrap:wrap;gap:.6rem;margin:0;padding:0;list-style:none}"
        (str ".jump a{display:inline-block;padding:.5rem 1.05rem;border-radius:999px;border:1px solid var(--control);"
             "background:var(--surface);color:var(--text);font-weight:" (w "600") ";font-size:.92rem;text-decoration:none;box-shadow:var(--shadow)}")
@@ -714,6 +721,10 @@
        "main{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(3.25rem,8vw,5rem);margin-top:clamp(3rem,7vw,4.5rem)}"
        "section{scroll-margin-top:1.5rem;min-width:0}"
        "h2{margin:0 0 1.1rem;font-size:clamp(1.45rem,3.2vw,1.8rem);letter-spacing:-.015em}"
+       "h2 a.anchor{color:inherit;text-decoration:none}"
+       "h2 a.anchor::after{content:\"#\";margin-left:.4rem;font-weight:400;color:var(--link);opacity:0;transition:opacity .15s ease}"
+       "h2 a.anchor:hover::after,h2 a.anchor:focus-visible::after{opacity:.85}"
+       "@media (hover:none){h2 a.anchor::after{opacity:.45}}"
        (str "h2::after{content:\"\";display:block;width:2.6rem;height:3px;margin-top:.65rem;border-radius:3px;background:" rule "}")
        "section>h3{margin:1.6rem 0 .4rem;font-size:1.1rem}"
        "section>p{margin:0 0 1rem}"
@@ -741,11 +752,11 @@
        (str "footer{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.4rem 1.5rem;margin-top:clamp(3.5rem,9vw,5.5rem);"
             "padding-top:1.4rem;border-top:1px solid var(--border);font-size:.88rem;color:var(--muted)}")
        "footer p{margin:0}"
-       "@media (prefers-reduced-motion:reduce){:root,.theme label,.chev,.button span{transition:none}.button:hover span{transform:none}}"
+       "@media (prefers-reduced-motion:reduce){:root,.theme label,.chev,.button span,h2 a.anchor::after{transition:none}.button:hover span{transform:none}}"
        (let [ink (str "{color-scheme:light;--bg:#fff;--surface:#fff;--surface-2:#fff;--text:#000;--muted:#000;--heading:#000;--link:#000;"
                       "--chip:#fff;--chip-ink:#000;--border:#999;--control:#999;--shadow:none;transition:none}")]
          (str "@media print{:root" ink ":root:has(#theme-system:checked,#theme-light:checked,#theme-dark:checked)" ink
-              "body{background:#fff;color:#000}.jump,.theme,.langs,.card::before,.button span{display:none}"
+              "body{background:#fff;color:#000}.jump,.theme,.langs,.card::before,.button span,h2 a.anchor::after{display:none}"
               "h2::after,.rule{background:#000}.card,pre{break-inside:avoid}}"))]))))
 
 (defn csp
@@ -783,6 +794,12 @@
 (def ^:private chevron
   "<svg class=\"chev\" viewBox=\"0 0 16 16\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m4 6 4 4 4-4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>")
 
+(def ^:private licence-icon
+  "<svg viewBox=\"0 0 16 16\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M8 2v11.5M4.75 13.5h6.5M3 4.75h10M3 4.75 1.5 9h3L3 4.75Zm10 0L11.5 9h3L13 4.75Z\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.25\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>")
+
+(def ^:private docs-icon
+  "<svg viewBox=\"0 0 16 16\" aria-hidden=\"true\" focusable=\"false\"><path d=\"M8 4.2c-1.5-1.1-3.6-1.4-5.7-.9v9.1c2.1-.5 4.2-.2 5.7.9m0-9.1c1.5-1.1 3.6-1.4 5.7-.9v9.1c-2.1-.5-4.2-.2-5.7.9m0-9.1v9.1\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>")
+
 (defn- language-switcher
   "The five versions as plain links in a <details> dropdown: the browser
   opens and closes it, so no script, and no redirect by the browser's
@@ -813,7 +830,7 @@
 
 (def copyright-holder
   "The publisher in the footer's copyright notice, in full: never left out,
-  shortened or split (clogem-support's CLAUDE.md, \"Footer copyright notices\")."
+  shortened or split (Cloyez/_sites's CLAUDE.md, \"Footer copyright notices\")."
   "EchoJustus (Jiapeng Ji)")
 
 (def ^:private copyright
@@ -838,22 +855,25 @@
            [:div.brand
             [:img.mark {:src icon :alt (:icon-alt page) :width "48" :height "48"}]
             [:div
-             [:p.eyebrow (:eyebrow page)]
+             [:p.eyebrow (raw licence-icon) [:span (:eyebrow page)]]
              [:h1 (:name page)]
              [:p.sub (:subtitle page)]]]
            [:div.tools (theme-switcher theme) (language-switcher pages tag)]]
           [:div.rule]
           [:p.lead (:lead page)]
+          [:div.hero-actions
+           (let [{:keys [href label]} (:docs page)]
+             [:a.button.hero-docs {:href href} (raw docs-icon) label [:span {:aria-hidden "true"} "→"]])]
           [:nav.jump {:aria-label (:jump-label page)}
            [:ul (for [{:keys [id title]} sections] [:li [:a {:href (str "#" id)} title]])]]]
          [:main
           (for [{:keys [id title blocks]} sections]
             [:section {:id id :aria-labelledby (str id "-title")}
-             [:h2 {:id (str id "-title")} title]
+             [:h2 {:id (str id "-title")} [:a.anchor {:href (str "#" id)} title]]
              (map block blocks)])]
          [:footer
           copyright
-          [:p (link (:hub page) (:hub footer)) " · " (pieces (:licence footer))]
+          [:p (pieces (:licence footer))]
           [:p (:note footer)]
           (when (:font footer) [:p (pieces (:font footer))])]]]))))
 

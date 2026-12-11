@@ -25,7 +25,7 @@
 #   TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 #   SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 #
-# cloview's page on the Clogem support site,
+# cloview's support page at
 # https://cloyez.github.io/_sites/cloview/ (support/README.md).
 #
 # The site is the gh-pages branch of cloyez/_sites. Each product
@@ -107,7 +107,7 @@ jobs:
           name: support-page
           path: dist-support/cloview
 
-      - name: Publish cloview/ to clogem-support's gh-pages
+      - name: Publish cloview/ to Cloyez/_sites gh-pages
         id: publish
         env:
           DEPLOY_KEY: ${{ secrets.CLOGEM_SUPPORT_DEPLOY_KEY }}
@@ -128,8 +128,8 @@ jobs:
             { echo "::error::The built folder has no fonts/ (support/fonts.sh); nothing was pushed."; exit 1; }
 
           # The key and the host keys, in files only this job can read.
-          key="$RUNNER_TEMP/clogem-support-deploy-key"
-          hosts="$RUNNER_TEMP/clogem-support-known-hosts"
+          key="$RUNNER_TEMP/sites-deploy-key"
+          hosts="$RUNNER_TEMP/sites-known-hosts"
           trap 'rm -f "$key"' EXIT
           (umask 077; printf '%s\n' "$DEPLOY_KEY" > "$key")
           chmod 600 "$key"
@@ -158,7 +158,7 @@ jobs:
             git -C pages commit --quiet -m "Publish cloview's support page" || return 1
             git -C pages push --quiet origin HEAD:gh-pages || return 1
             echo "published=true" >> "${GITHUB_OUTPUT:-/dev/null}"
-            echo "::notice::Published cloview/ to clogem-support's gh-pages."
+            echo "::notice::Published cloview/ to Cloyez/_sites gh-pages."
           }
 
           for attempt in 1 2 3; do

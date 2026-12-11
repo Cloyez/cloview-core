@@ -27,7 +27,7 @@
 (ns cloview.support-page-test
   "The support page (support/README.md): `bb support-page`
   (support/support_page.clj) from support/i18n/*.edn, five pages in five
-  languages, each held to the Clogem Support Hub rules: no script, nothing
+  languages, each held to the site's publishing rules: no script, nothing
   loaded from elsewhere, exact SHA-256 CSP, pure-CSS theme and pure-HTML
   language switchers, WCAG-AA Ocean Teal-Cyan contrast, section order,
   standing copyright footer, per-page byte budget, 100% cross-language
@@ -449,7 +449,7 @@
                       (if (some tags ["h1" "h2" "h3" "code" "pre"])
                         out
                         (let [t (unescape text)
-                              t (if (in? #(some (:class %) ["chip" "eyebrow"])) (str t (str/upper-case t)) t)]
+                              t (if (in? #(some (:class %) ["chip"])) (str t (str/upper-case t)) t)]
                           (conj out [(some :lang (rseq stack)) medium t])))))
         (seq close) (recur more (pop stack) out)
         (void-tags tag) (recur more stack out)
@@ -533,6 +533,13 @@
     (testing l
       (is (= sections (map second (re-seq #"<section aria-labelledby=\"[^\"]+\" id=\"([^\"]+)\">" h))))
       (is (= sections (map :id (:sections page))))
+      (doseq [{:keys [id title]} (:sections page)]
+        (is (str/includes? h (str "<section aria-labelledby=\"" id "-title\" id=\"" id "\"><h2 id=\"" id "-title\"><a class=\"anchor\" href=\"#" id "\">" (esc title) "</a></h2>"))
+            id))
+      (let [{:keys [href label]} (:docs page)]
+        (is (= "https://cloyez.github.io/cloview-core/" href))
+        (is (re-find (re-pattern (str "<a class=\"button hero-docs\" href=\"" (Pattern/quote href) "\"><svg[^>]*>.*?</svg>" (Pattern/quote (esc label)) "<span aria-hidden=\"true\">→</span></a>"))
+                     h)))
       (let [levels (map #(parse-long (second %)) (re-seq #"<h([1-6])\b" h))]
         (is (= 1 (count (filter #{1} levels))))
         (is (= 1 (first levels)))
@@ -550,7 +557,7 @@
       (is (str/starts-with? footer "<p>© 2026 <span class=\"nw\">EchoJustus (Jiapeng Ji)</span>. <span class=\"nw\">cloview</span>.</p>"))
       (is (= 1 (count (re-seq #"©" h))))
       (is (every? #{" (Jiapeng Ji)"} (map second (re-seq #"EchoJustus(.{0,13})" vis))))
-      (is (re-find #"<a href=\"https://cloyez.github.io/_sites/\"[^>]*>Clogem Support</a>" footer))
+      (is (str/includes? footer "EPL-2.0 OR GPL-2.0-or-later"))
       (if fname
         (do (is (str/includes? footer (str "<a href=\"https://github.com/lxgw/LxgwWenKai\">" fname "</a>")))
             (is (str/includes? footer "SIL Open Font License 1.1")))
@@ -588,7 +595,7 @@
                (frequencies (hrefs-of (content (html l))))))
         (is (= (re-seq #"(?s)<pre>.*?</pre>" (html "en"))
                (re-seq #"(?s)<pre>.*?</pre>" (html l)))))
-      (doseq [k [:title :description :lead :subtitle :eyebrow :icon-alt :jump-label :langs-label :lang-label :lang-name]]
+      (doseq [k [:title :description :lead :subtitle :icon-alt :jump-label :langs-label :lang-label :lang-name]]
         (is (not= (en k) (page k)) (str k)))
       (doseq [[{a :title} {b :title}] (map vector (:sections en) (:sections page))]
         (is (not= a b) a))))
@@ -654,8 +661,8 @@
     (doseq [l langs :let [hrefs (set (hrefs-of (html l)))]]
       (is (hrefs "https://github.com/EchoJustus/cloview-core/issues"))
       (is (hrefs "https://github.com/EchoJustus/cloview-core/pulls"))
-      (is (hrefs "https://github.com/EchoJustus/clogem-support/discussions/new?category=q-a"))
-      (is (hrefs "https://github.com/EchoJustus/clogem-support/discussions/new?category=ideas"))
+      (is (hrefs "https://github.com/Cloyez/cloview-core/discussions/new?category=q-a"))
+      (is (hrefs "https://github.com/Cloyez/cloview-core/discussions/new?category=ideas"))
       (is (hrefs "mailto:EchoJustus.Studio@outlook.com?subject=cloview"))))
   (testing "zero emoji across all support files and workflow"
     (doseq [f (concat ["support/cloview.svg" "support/fonts.edn" "support/fonts.sh"
@@ -684,6 +691,7 @@
                          ["unknown block :div"            #(assoc-in % [:sections 0 :blocks 0] [:div "x"]) "en"]
                          ["https:// or mailto:"           #(assoc-in % [:sections 0 :blocks 0] [:p [:a "javascript:alert(1)" "x"]]) "en"]
                          [":url must be"                  #(assoc % :url "http://cloyez.github.io/_sites/cloview/") "en"]
+                         [":docs must be"                 #(assoc % :docs {:href "http://cloyez.github.io/cloview-core/" :label "Manual"}) "en"]
                          [":en-note must be text"         #(dissoc % :en-note) "pt-BR"]
                          [":lang-gloss must hold {{name}}" #(assoc % :lang-gloss " (name)") "en"]
                          [":footer :font"                 #(update % :footer dissoc :font) "en"]
@@ -871,7 +879,7 @@
     (.mkdirs work)
     (git! root "init" "--quiet" "--bare" "--initial-branch" "gh-pages" (str remote))
     (git! root "init" "--quiet" "--initial-branch" "gh-pages" (str seed))
-    (spit (io/file seed "index.html") "<!doctype html>\n<title>Clogem Support</title>\n" :encoding "UTF-8")
+    (spit (io/file seed "index.html") "<!doctype html>\n<title>Cloyez</title>\n" :encoding "UTF-8")
     (spit (io/file seed "404.html") "<!doctype html>\n<title>Page not found</title>\n" :encoding "UTF-8")
     (spit (io/file seed ".nojekyll") "" :encoding "UTF-8")
     (.mkdirs (io/file seed "clogem-press"))
