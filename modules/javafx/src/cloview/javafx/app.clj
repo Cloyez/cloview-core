@@ -12,10 +12,12 @@
     :lan/* and the JavaFX-specific :file/pick."
   (:require [cljfx.defaults :as defaults]
             [cljfx.lifecycle :as lifecycle]
+            [cloview.core.i18n :as i18n]
             [cloview.core.store :as st]
             [cloview.core.stream :as stream]
             [cloview.core.theme :as core-theme]
             [cloview.core.tree :as t]
+            [cloview.fx.clipboard :as clipboard]
             [cloview.fx.file :as file]
             [cloview.fx.http :as http]
             [cloview.fx.lan-sync :as lan-sync]
@@ -26,8 +28,10 @@
             [cloview.javafx.lifecycles :as lc]
             [cloview.javafx.theme :as jfx-theme])
   (:import [javafx.application Platform]
-           [javafx.event Event]
-           [javafx.scene.control TextInputControl]
+           [javafx.event Event EventHandler]
+           [javafx.scene Node]
+           [javafx.scene.control ContextMenu MenuItem SeparatorMenuItem TextInputControl]
+           [javafx.scene.input Clipboard ClipboardContent ContextMenuEvent]
            [javafx.scene.paint Color]
            [javafx.stage FileChooser FileChooser$ExtensionFilter]))
 
@@ -48,6 +52,31 @@
     :submit-text (.getText ^TextInputControl (.getSource ^Event fx-event))
     fx-event))
 
+(defn- show-region-context-menu! [dispatch! ^ContextMenuEvent e items]
+  (let [src (.getSource e)]
+    (when (and (instance? Node src) (seq items))
+      (let [^Node node src
+            props (.getProperties node)
+            _ (when-some [^ContextMenu prev (.get props ::region-context-menu)]
+                (.hide prev))
+            cm (ContextMenu.)]
+        (doseq [item items]
+          (if (or (:divider? item) (:separator? item))
+            (.add (.getItems cm) (SeparatorMenuItem.))
+            (let [mi (MenuItem. ^String (str (:label item "")))]
+              (.setDisable mi (boolean (:disabled? item)))
+              (when-some [tid (:test-id item)]
+                (.setId mi ^String (str tid)))
+              (when-some [on-press (:on-press item)]
+                (.setOnAction mi
+                              (reify EventHandler
+                                (handle [_ _]
+                                  (t/emit! dispatch! on-press :none nil)))))
+              (.add (.getItems cm) mi))))
+        (.put props ::region-context-menu cm)
+        (when (some-> (.getScene node) .getWindow .isShowing)
+          (.show cm node (.getScreenX e) (.getScreenY e)))))))
+
 (defn map-event-handler
   "cljfx :fx.opt/map-event-handler translating JavaFX events to canonical payloads."
   [dispatch!]
@@ -56,7 +85,10 @@
           e (:fx/event m)]
       (when (and (::cv/consume? m) (instance? Event e))
         (.consume ^Event e))
-      (t/emit! dispatch! (::cv/event m) (if (= kind :none) :none :value) (payload kind e m)))))
+      (if (= kind :context-menu)
+        (when (instance? ContextMenuEvent e)
+          (show-region-context-menu! dispatch! e (::cv/items m)))
+        (t/emit! dispatch! (::cv/event m) (if (= kind :none) :none :value) (payload kind e m))))))
 
 (defn- pick-files! [{:keys [title extensions multiple? on-picked on-cancel]} {:keys [dispatch!]}]
   (let [fc (FileChooser.)]
@@ -80,6 +112,28 @@
   (storage/install! {:app-id app-id})
   (file/install! {:app-id app-id})
   (lan-sync/install!)
+  (clipboard/install!)
+  (clipboard/set-backend!
+   {:copy! (fn [s]
+             (let [write! (fn []
+                            (try
+                              (let [^Clipboard cb (Clipboard/getSystemClipboard)
+                                    cc (ClipboardContent.)]
+                                (.putString cc ^String (str s))
+                                (.setContent cb cc))
+                              (catch Throwable _ nil)))]
+               (if (Platform/isFxApplicationThread)
+                 (write!)
+                 (try
+                   (Platform/runLater ^Runnable write!)
+                   (catch IllegalStateException _ nil)))))
+    :read! (fn []
+             (when (Platform/isFxApplicationThread)
+               (try
+                 (let [^Clipboard cb (Clipboard/getSystemClipboard)]
+                   (when (.hasString cb)
+                     (.getString cb)))
+                 (catch Throwable _ nil))))})
   (st/reg-fx :file/pick pick-files!)
   (stream/set-executor! fx-executor)
   :installed)
@@ -91,47 +145,63 @@
   #{:light :dark :system})
 
 (defn effective-theme-opts
-  "Derive effective `:design` and `:theme` options for `db` merged onto `opts`:
+  "Derive effective `:design`, `:theme`, `:locale`, and `:title` options for `db` merged
+  onto `opts`:
     - `:design`: `(:design-fn opts)` when a fn, else `(:cloview/design db)` or `(:design db)`
       when it is one of `#{:fluent :gnome :modern :modena :none}`, else
       `(jfx-theme/resolve-design opts)` (returning `nil` for stock Modena).
     - `:theme`: `(:theme-fn opts)` when a fn, else `(:cloview/theme db)`, `(:theme-mode db)`,
       or `(:theme db)` when it is one of `#{:light :dark :system}`, else
-      `(:theme opts :light)`."
+      `(:theme opts :light)`.
+    - `:locale`: `(i18n/effective-locale opts db)`.
+    - `:title`: `(:title-fn opts)` when a fn, else `(:cloview/title db)` when non-empty,
+      else `(:title opts \"cloview\")`."
   [opts db]
-  (if (false? (:fluent? opts))
-    (assoc opts :theme (jfx-theme/normalize-mode (:theme opts :light)))
-    (let [eff-design (cond
-                       (fn? (:design-fn opts))
-                       (jfx-theme/normalize-design ((:design-fn opts) db))
+  (let [eff-locale (i18n/effective-locale opts db)
+        eff-title (binding [i18n/*locale* eff-locale]
+                    (cond
+                      (fn? (:title-fn opts))
+                      (str ((:title-fn opts) db))
 
-                       (and (map? db) (contains? db-design-keywords (:cloview/design db)))
-                       (jfx-theme/normalize-design (:cloview/design db))
+                      (and (map? db) (seq (str (:cloview/title db ""))))
+                      (str (:cloview/title db))
 
-                       (and (map? db) (contains? db-design-keywords (:design db)))
-                       (jfx-theme/normalize-design (:design db))
+                      :else
+                      (:title opts "cloview")))
+        opts' (assoc opts :locale eff-locale :title eff-title)]
+    (if (false? (:fluent? opts'))
+      (assoc opts' :theme (jfx-theme/normalize-mode (:theme opts' :light)))
+      (let [eff-design (cond
+                         (fn? (:design-fn opts'))
+                         (jfx-theme/normalize-design ((:design-fn opts') db))
+
+                         (and (map? db) (contains? db-design-keywords (:cloview/design db)))
+                         (jfx-theme/normalize-design (:cloview/design db))
+
+                         (and (map? db) (contains? db-design-keywords (:design db)))
+                         (jfx-theme/normalize-design (:design db))
+
+                         :else
+                         (jfx-theme/resolve-design opts'))
+            eff-mode (cond
+                       (fn? (:theme-fn opts'))
+                       (jfx-theme/normalize-mode ((:theme-fn opts') db))
+
+                       (and (map? db) (contains? db-mode-keywords (:cloview/theme db)))
+                       (jfx-theme/normalize-mode (:cloview/theme db))
+
+                       (and (map? db) (contains? db-mode-keywords (:theme-mode db)))
+                       (jfx-theme/normalize-mode (:theme-mode db))
+
+                       (and (map? db) (contains? db-mode-keywords (:theme db)))
+                       (jfx-theme/normalize-mode (:theme db))
 
                        :else
-                       (jfx-theme/resolve-design opts))
-          eff-mode (cond
-                     (fn? (:theme-fn opts))
-                     (jfx-theme/normalize-mode ((:theme-fn opts) db))
-
-                     (and (map? db) (contains? db-mode-keywords (:cloview/theme db)))
-                     (jfx-theme/normalize-mode (:cloview/theme db))
-
-                     (and (map? db) (contains? db-mode-keywords (:theme-mode db)))
-                     (jfx-theme/normalize-mode (:theme-mode db))
-
-                     (and (map? db) (contains? db-mode-keywords (:theme db)))
-                     (jfx-theme/normalize-mode (:theme db))
-
-                     :else
-                     (jfx-theme/normalize-mode (:theme opts :light)))]
-      (-> opts
-          (dissoc :fluent?)
-          (assoc :design eff-design
-                 :theme eff-mode)))))
+                       (jfx-theme/normalize-mode (:theme opts' :light)))]
+        (-> opts'
+            (dissoc :fluent?)
+            (assoc :design eff-design
+                   :theme eff-mode))))))
 
 (def ^:private cached-scene-fills
   (delay
@@ -197,8 +267,10 @@
         tcache (cv/make-translation-cache)
         db->desc (fn [db]
                    (let [eff-opts (effective-theme-opts opts db)
-                         design-spec (resolve-scene-theme eff-opts)
-                         root-desc (binding [cv/*design-spec* design-spec]
+                         eff-locale (:locale eff-opts i18n/default-locale)
+                         design-spec (assoc (resolve-scene-theme eff-opts) :locale eff-locale)
+                         root-desc (binding [i18n/*locale* eff-locale
+                                             cv/*design-spec* design-spec]
                                      (cv/translate-cached tcache (view db)))
                          desc (stage-desc eff-opts root-desc)]
                      (if wrap-desc (wrap-desc desc) desc)))

@@ -3,6 +3,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [cloview.core.components :as c]
+            [cloview.core.i18n :as i18n]
             [cloview.core.reconcile :as r]
             [cloview.core.store :as st]
             [cloview.core.tree :as t]))
@@ -305,7 +306,8 @@
   (is (= :ui/column (:tag (t/normalize [:cloview/task-steps {:summary "Run" :steps []}]))))
   (is (= :ui/column (:tag (t/normalize [:cloview/approval-banner {:gate-id :g1 :title "Confirm"}]))))
   (is (= :ui/column (:tag (t/normalize [:cloview/diff-preview {:path "a.clj" :diff "+ok"}]))))
-  (is (= :ui/column (:tag (t/normalize [:cloview/collapsible-drawer {:title "Logs"} [:ui/text "x"]])))))
+  (is (= :ui/column (:tag (t/normalize [:cloview/collapsible-drawer {:title "Logs"} [:ui/text "x"]]))))
+  (is (= :ui/row (:tag (t/normalize [:cloview/locale-switcher {:test-id "ls"}])))))
 
 (deftest stage4-composites-structure-and-accessibility
   (c/register!)
@@ -417,3 +419,98 @@
       (is (= [:drawer/toggle true] (get-in (t/find-by-test-id closed "dr/toggle") [:props :on-press])))
       (is (= "log output" (get-in (t/find-by-test-id opened "dr-child") [:props :text])))
       (is (= [:drawer/toggle false] (get-in (t/find-by-test-id opened "dr/toggle") [:props :on-press]))))))
+
+(deftest locale-switcher-i18n-composites-and-card-context-menus
+  (c/register!)
+  (i18n/register!)
+  (testing ":cloview/locale-switcher in :pills and :select modes + reconciler round-trip"
+    (let [pills (t/normalize [:cloview/locale-switcher {:selected "zh-HK" :test-id "lang"}])
+          sel (t/normalize [:cloview/locale-switcher {:mode :select
+                                                      :selected :zh-Hans
+                                                      :on-select [:app/lang]
+                                                      :test-id "lang-sel"}])]
+      (is (= [] (t/problems pills)))
+      (is (= [] (t/problems sel)))
+      (is (= :ui/row (:tag pills)))
+      (is (= [:secondary :primary :secondary]
+             [(get-in (t/find-by-test-id pills "lang/en") [:props :variant])
+              (get-in (t/find-by-test-id pills "lang/zh-Hant") [:props :variant])
+              (get-in (t/find-by-test-id pills "lang/zh-Hans") [:props :variant])]))
+      (is (= "繁體中文" (get-in (t/find-by-test-id pills "lang/zh-Hant") [:props :label])))
+      (is (= [:cloview/set-locale :zh-Hans]
+             (get-in (t/find-by-test-id pills "lang/zh-Hans") [:props :on-press])))
+      (is (= :ui/select (:tag sel)))
+      (is (= :zh-Hans (get-in sel [:props :value])))
+      (is (= [:app/lang] (get-in sel [:props :on-select]))))
+    (let [store (st/create-store {:db {:cloview/locale :en}})
+          view (fn [db] [:cloview/locale-switcher {:selected (:cloview/locale db) :test-id "ls"}])
+          mock (r/mock-host)
+          rctx (r/create-reconciler (:ops mock) {:dispatch! #(st/dispatch! store %)})]
+      (r/render! rctx (view (st/db store)))
+      (r/mock-fire! mock (r/handle-by-test-id rctx "ls/zh-Hant") :on-press nil)
+      (is (= :zh-Hant (:cloview/locale (st/db store))))))
+
+  (testing "automatic composite localization across :zh-Hant and :zh-Hans while preserving :en"
+    (let [steps [{:id :s1 :title "Step 1" :status :done}
+                 {:id :s2 :title "Step 2" :status :in-progress}]]
+      (binding [i18n/*locale* :zh-Hant]
+        (let [cg (t/normalize [:cloview/chip-group {:options muscle-options
+                                                    :selected ["biceps"]
+                                                    :on-clear [:clear]
+                                                    :test-id "cg"}])
+              ts (t/normalize [:cloview/task-steps {:summary "執行中"
+                                                    :steps steps
+                                                    :expanded? true
+                                                    :on-toggle-expand [:exp]
+                                                    :test-id "ts"}])
+              ab (t/normalize [:cloview/approval-banner {:gate-id :g1
+                                                         :title "確認寫入"
+                                                         :on-approve [:ok]
+                                                         :on-reject [:no]
+                                                         :test-id "ab"}])
+              dp (t/normalize [:cloview/diff-preview {:diff "" :test-id "dp"}])
+              dr (t/normalize [:cloview/collapsible-drawer {:title "日誌"
+                                                            :expanded? false
+                                                            :on-toggle [:tog]
+                                                            :test-id "dr"}])]
+          (is (= "清除" (get-in (t/find-by-test-id cg "cg/clear") [:props :label])))
+          (is (= "已完成 1/2 步" (get-in (t/find-by-test-id ts "ts/progress/text") [:props :text])))
+          (is (= "收起步驟" (get-in (t/find-by-test-id ts "ts/toggle") [:props :label])))
+          (is (= "[需人工審批]" (get-in (t/find-by-test-id ab "ab/badge/text") [:props :text])))
+          (is (= "批准" (get-in (t/find-by-test-id ab "ab/approve") [:props :label])))
+          (is (= "拒絕" (get-in (t/find-by-test-id ab "ab/reject") [:props :label])))
+          (is (= "(暫無差異內容)"
+                 (get-in (first (:children (first (:children (t/find-by-test-id dp "dp/lines")))))
+                         [:props :text])))
+          (is (= "[+] 展開" (get-in (t/find-by-test-id dr "dr/toggle") [:props :label])))))
+      (binding [i18n/*locale* :zh-Hans]
+        (let [ts (t/normalize [:cloview/task-steps {:steps steps
+                                                    :expanded? false
+                                                    :on-toggle-expand [:exp]
+                                                    :test-id "ts-s"}])
+              ab (t/normalize [:cloview/approval-banner {:gate-id :g1
+                                                         :on-approve [:ok]
+                                                         :on-reject [:no]
+                                                         :test-id "ab-s"}])
+              dr (t/normalize [:cloview/collapsible-drawer {:expanded? true
+                                                            :on-toggle [:tog]
+                                                            :test-id "dr-s"}])]
+          (is (= "展开步骤" (get-in (t/find-by-test-id ts "ts-s/toggle") [:props :label])))
+          (is (= "[需人工审批]" (get-in (t/find-by-test-id ab "ab-s/badge/text") [:props :text])))
+          (is (= "拒绝" (get-in (t/find-by-test-id ab "ab-s/reject") [:props :label])))
+          (is (= "[-] 收起" (get-in (t/find-by-test-id dr "dr-s/toggle") [:props :label])))))))
+
+  (testing ":context-menu forwarding on :cloview/card, :cloview/stat-card, and :cloview/callout"
+    (let [menu [{:key :copy :label "Copy" :on-press [:item/copy "acm.org"]}
+                {:divider? true}
+                {:key :del :label "Remove" :disabled? true :on-press [:item/del "acm.org"]}]
+          card-n (t/normalize [:cloview/card {:title "Domain" :context-menu menu :test-id "c1"}
+                               [:ui/text "acm.org"]])
+          plain-n (t/normalize [:cloview/card {:title "Plain" :test-id "c0"}])
+          stat-n (t/normalize [:cloview/stat-card {:label "Count" :value "12" :context-menu menu}])
+          call-n (t/normalize [:cloview/callout {:title "Info" :text "Ready" :context-menu menu}])]
+      (is (= menu (get-in card-n [:props :context-menu])))
+      (is (not (contains? (:props plain-n) :context-menu))
+          "omitting :context-menu adds no extra prop to :ui/column")
+      (is (= menu (get-in stat-n [:props :context-menu])))
+      (is (= menu (get-in call-n [:props :context-menu]))))))

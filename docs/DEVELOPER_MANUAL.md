@@ -360,6 +360,7 @@ Every Cloview application keeps **85-90%+ of its code** in `shared/src/<app>/cor
    | Effect Key | Module | Purpose |
    |---|---|---|
    | `:db`, `:fx`, `:dispatch`, `:dispatch-n` | `cloview.core.store` | Built-in state update and synchronous event chaining |
+   | `:clipboard/copy`, `:clipboard/read` (+ `:clipboard` cofx) | `cloview.fx.clipboard` | Native OS clipboard read/write (JavaFX `Clipboard` & WPF STA `Clipboard`) with headless memory fallback |
    | `:storage/get`, `:storage/put`, `:storage/delete` | `cloview.fx.storage` | Atomic EDN key-value persistence with backup & corruption recovery |
    | `:file/pick`, `:file/read-text`, `:file/write-text`, `:file/copy`, `:file/list` | `cloview.fx.file` + host `app` | Native OS open-file dialog + UTF-8 file I/O |
    | `:http` | `cloview.fx.http` | Asynchronous HTTP/HTTPS requests (`JVM` `HttpClient` / `.NET` `HttpClient`) |
@@ -369,8 +370,9 @@ Every Cloview application keeps **85-90%+ of its code** in `shared/src/<app>/cor
 4. **Thin host entry points (`<app>/javafx/` & `<app>/wpf/`)**:
    Each target entry point is ~40-70 lines: call `(core/register!)`, install optional Mode B
    or licensing modules, and call `(app/start! {:store core/store :view core/root :title "..." :width 1240 :height 820 :design :modern :theme :light})`. Both JavaFX and WPF automatically
-   track `:design` / `:cloview/design` and `:theme-mode` / `:cloview/theme` inside `db` when
-   toggled live at runtime!
+   track `:design` / `:cloview/design`, `:theme-mode` / `:cloview/theme`, `:locale` /
+   `:cloview/locale` (binding `cloview.core.i18n/*locale*`), and `:title-fn` / `:cloview/title`
+   inside `db` when switched live at runtime!
 
 > **CRITICAL — The Single-Primary-Target Daily Development Rule**:
 > Pick **one** primary GUI host when starting a project (`javafx` for cross-platform
@@ -436,6 +438,32 @@ sub-millisecond keystroke and tab-switch latency:
    JavaFX pulse (zero extra `Platform/runLater` frame delay). Pair JavaFX `:run` aliases in
    `deps.edn` with `:jvm-opts ["-Djavafx.animation.pulse=120"]` (generated automatically by
    `bb init`) for smooth high-refresh-rate brushing and scrolling.
+
+### 3.5 Native Multi-Language (`cloview.core.i18n`), System Clipboard & Copy / Context-Menu UX
+
+1. **Multi-Language (`cloview.core.i18n` + `:cloview/locale-switcher`)**:
+   - Define translations once in `shared/` with `(i18n/make-catalog ...)` (supporting both
+     entry-major `{:hdr/run {:en "Run" :zh-Hant "執行" :zh-Hans "运行"}}` and locale-major
+     `{:en {:hdr/run "Run"} ...}` maps) and create a view translator `(def tr* (i18n/tr catalog))`.
+   - Call `(i18n/register!)` (or merge `(i18n/handlers)`) in your shared `register!` function
+     to enable `[:cloview/set-locale loc]` and subscription `:cloview/locale`, then drop
+     `[:cloview/locale-switcher {:selected (:cloview/locale db :en) :test-id "lang"}]` into
+     your header bar (using neutral self-named script labels `English` / `繁體中文` / `简体中文`).
+   - Both `cloview.javafx.app` and `cloview.wpf.app` bind `i18n/*locale*` around every render
+     pass, automatically invalidating `memo/memo-view` subtrees, localizing Cloview's own
+     built-in composites (`chip-group`, `month-grid`, `task-steps`, `approval-banner`,
+     `diff-preview`, `collapsible-drawer`), and updating window titles via `:title-fn` or
+     `(:cloview/title db)`.
+2. **System Clipboard (`cloview.fx.clipboard`)**:
+   - Return `{:clipboard/copy {:text domain :on-success [:app/copied]}}` (or `{:clipboard/copy domain}`)
+     and `{:clipboard/read {:on-success [:app/pasted]}}` from `:events-fx` handlers, or inject
+     `(st/inject-cofx :clipboard)`.
+3. **Selectable `:ui/text` & Right-Click `:context-menu`**:
+   - Set `:selectable? true` on `:ui/text` for identifiers, FQDNs, hashes, or paths that users
+     drag-select and copy with `Ctrl+C` without visible input borders or dead horizontal padding.
+   - Attach `:context-menu [{:key :copy :label (tr* :menu/copy) :on-press [:app/copy id]} {:divider? true} ...]`
+     to any desktop control or layout/card container (`:ui/text`, `:ui/button`, `:ui/column`,
+     `:ui/row`, `:cloview/card`, `:cloview/stat-card`, `:cloview/callout`).
 
 ---
 

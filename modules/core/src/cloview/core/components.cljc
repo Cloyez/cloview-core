@@ -16,6 +16,7 @@
   colour alone — selected chips are checked toggles, the selected calendar day is
   bracketed, plan progress is written out."
   (:require [clojure.string :as str]
+            [cloview.core.i18n :as i18n]
             [cloview.core.text :as text]
             [cloview.core.theme :as theme]
             [cloview.core.tree :as t]))
@@ -43,9 +44,10 @@
     :disabled?   disables every chip and the clear button
     :test-id     prefix: <id>/<option-id>, <id>/clear; the group itself gets <id>"
   [{:keys [options selected on-toggle on-clear clear-label empty-text gap run-gap
-           disabled? test-id style]
+           disabled? locale test-id style]
     :or {gap 6}}]
-  (let [sel (set selected)]
+  (let [sel (set selected)
+        loc (or locale i18n/*locale*)]
     [:ui/wrap (cond-> {:gap gap}
                 run-gap (assoc :run-gap run-gap)
                 style (assoc :style style)
@@ -61,7 +63,7 @@
                      test-id (assoc :test-id (str test-id "/" id)))])
      (when on-clear
        [:ui/button (cond-> {:key ::clear
-                            :label (or clear-label "Clear")
+                            :label (or clear-label (i18n/ui-text loc :chip-group/clear))
                             :on-press on-clear}
                      (or disabled? (empty? sel)) (assoc :disabled? true)
                      test-id (assoc :test-id (str test-id "/clear")))])]))
@@ -140,9 +142,9 @@
     :gap 4      :cell-height 76 (px; every cell has the same size)
     :test-id    prefix: <id>/prev <id>/next <id>/today <id>/<date>"
   [{:keys [calendar selected today kcal on-select on-prev on-next on-today
-           min-month max-month title labels cell-label gap test-id style cell-height]
+           min-month max-month title labels cell-label gap locale test-id style cell-height]
     :or {min-month "1900-01" max-month "2100-12" gap 4 cell-height 76}}]
-  (let [labels (merge default-labels labels)
+  (let [labels (merge (i18n/month-grid-labels (or locale i18n/*locale*)) labels)
         cell-label (or cell-label default-cell-label)
         month (:month calendar)
         mi (month-index month)
@@ -233,8 +235,8 @@
   "Themed surface container with optional header (title, subtitle, trailing) and body
   children.
 
-  props: {:keys [title subtitle trailing padding gap radius shadow design theme test-id style]}"
-  [{:keys [title subtitle trailing padding gap radius shadow design theme test-id style]
+  props: {:keys [title subtitle trailing padding gap radius shadow context-menu design theme test-id style]}"
+  [{:keys [title subtitle trailing padding gap radius shadow context-menu design theme test-id style]
     :or {gap 12 radius :md}}
    & children]
   (let [p (theme/resolve-spec design theme)
@@ -245,6 +247,7 @@
         tid (fn [suffix] (when test-id (str test-id "/" suffix)))]
     (into [:ui/column (cond-> {:gap gap
                                :style (merge base-style style)}
+                        (seq context-menu) (assoc :context-menu (vec context-menu))
                         test-id (assoc :test-id test-id))
            (when header?
              [:ui/row {:key ::header :gap 12 :align :center}
@@ -285,8 +288,8 @@
 (defn stat-card
   "KPI metric card displaying a label, primary value and optional hint.
 
-  props: {:keys [label value hint tone design theme test-id style]}"
-  [{:keys [label value hint tone design theme test-id style]
+  props: {:keys [label value hint tone context-menu design theme test-id style]}"
+  [{:keys [label value hint tone context-menu design theme test-id style]
     :or {tone :neutral}}]
   (let [p (theme/resolve-spec design theme)
         base-style (theme/card-style {:theme p :radius :md})
@@ -295,6 +298,7 @@
         tid (fn [suffix] (when test-id (str test-id "/" suffix)))]
     [:ui/column (cond-> {:gap 6
                          :style (merge base-style style)}
+                  (seq context-menu) (assoc :context-menu (vec context-menu))
                   test-id (assoc :test-id test-id))
      (when (some? label)
        [:ui/text (cond-> {:key ::label
@@ -318,8 +322,8 @@
   "Status, alert or empty-state banner with semantic tone styling and optional action.
   `:action` may be a hiccup element or a button map `{:label :on-press :variant :disabled?}`.
 
-  props: {:keys [title text tone action design theme test-id style]}"
-  [{:keys [title text tone action design theme test-id style]
+  props: {:keys [title text tone action context-menu design theme test-id style]}"
+  [{:keys [title text tone action context-menu design theme test-id style]
     :or {tone :neutral}}
    & children]
   (let [p (theme/resolve-spec design theme)
@@ -342,6 +346,7 @@
                       :else action)]
     (into [:ui/column (cond-> {:gap 8
                                :style (merge base-style style)}
+                        (seq context-menu) (assoc :context-menu (vec context-menu))
                         test-id (assoc :test-id test-id))
            [:ui/row {:key ::body :gap 12 :align :center}
             [:ui/column {:key ::content :gap 4}
@@ -535,6 +540,51 @@
                          test-id (assoc :test-id (tid "list")))]
            interleaved)]))
 
+(defn locale-switcher
+  "Portable neutral-script language selector (`:pills` button row or `:select` dropdown).
+
+  props: {:keys [locales selected on-select mode design theme disabled? test-id style]
+          :or {mode :pills}}"
+  [{:keys [locales selected on-select mode design theme disabled? test-id style]
+    :or {mode :pills}}]
+  (let [p (theme/resolve-spec design theme)
+        opts-v (vec (if (seq locales) locales i18n/default-locale-options))
+        sel-norm (i18n/normalize-locale (or selected i18n/*locale*))
+        eff-on-select (or on-select [:cloview/set-locale])]
+    (if (= :select mode)
+      [:ui/select (cond-> {:options (mapv (fn [opt]
+                                            (let [loc-id (i18n/normalize-locale
+                                                          (if (map? opt)
+                                                            (or (:id opt) (:value opt))
+                                                            opt))]
+                                              {:value loc-id
+                                               :label (str (or (when (map? opt) (:label opt))
+                                                               (i18n/locale-label loc-id)))}))
+                                          opts-v)
+                           :value sel-norm
+                           :on-select eff-on-select}
+                    disabled? (assoc :disabled? true)
+                    style (assoc :style style)
+                    test-id (assoc :test-id test-id))]
+      (into [:ui/row (cond-> {:gap 4 :align :center}
+                       style (assoc :style style)
+                       test-id (assoc :test-id test-id))]
+            (for [opt opts-v]
+              (let [loc-id (i18n/normalize-locale
+                            (if (map? opt) (or (:id opt) (:value opt)) opt))
+                    lbl (str (or (when (map? opt) (:label opt))
+                                 (i18n/locale-label loc-id)))
+                    active? (= loc-id sel-norm)]
+                [:ui/button (cond-> {:key loc-id
+                                     :label lbl
+                                     :variant (if active? :primary :secondary)
+                                     :design (:design p)
+                                     :style {:padding [4 10]}
+                                     :on-press (conj eff-on-select loc-id)}
+                              (or disabled? (and (map? opt) (:disabled? opt)))
+                              (assoc :disabled? true)
+                              test-id (assoc :test-id (str test-id "/" (name loc-id))))]))))))
+
 ;; ---------------------------------------------------------------------------
 ;; Stage 4 agentic, streaming & review composites (airspace-safe, pure v1-tags)
 
@@ -584,9 +634,10 @@
                  on-toggle-expand trailing-action design theme test-id style]
           :or {expanded? true}}"
   [{:keys [summary expanded? steps selected-step-id on-select-step on-toggle-expand
-           trailing-action design theme test-id style]
+           trailing-action design theme locale test-id style]
     :or {expanded? true}}]
   (let [p (theme/resolve-spec design theme)
+        loc (or locale i18n/*locale*)
         tid (fn [suffix] (when test-id (str test-id "/" suffix)))
         steps-v (vec steps)
         total (count steps-v)
@@ -607,7 +658,7 @@
                            :style (theme/text-style p :subheading)}
                     test-id (assoc :test-id (tid "summary")))])
       [badge (cond-> {:key ::progress
-                      :text (str done-n "/" total " steps")
+                      :text (i18n/ui-text loc :task-steps/progress {:done done-n :total total})
                       :tone (if all-done? :success :neutral)
                       :design (:design p)
                       :theme p}
@@ -616,7 +667,7 @@
       (when (some? trailing-node) trailing-node)
       (when on-toggle-expand
         [:ui/button (cond-> {:key ::toggle
-                             :label (if expanded? "Hide steps" "Show steps")
+                             :label (i18n/ui-text loc (if expanded? :task-steps/hide :task-steps/show))
                              :variant :subtle
                              :on-press (conj on-toggle-expand (not (boolean expanded?)))}
                       test-id (assoc :test-id (tid "toggle")))])]
@@ -695,14 +746,17 @@
                  on-approve on-reject extra-action tone design theme test-id style]
           :or {tone :warning approve-label \"Approve\" reject-label \"Reject\"}}"
   [{:keys [gate-id kind title description details approve-label reject-label
-           on-approve on-reject extra-action tone design theme test-id style]
-    :or {tone :warning approve-label "Approve" reject-label "Reject"}}]
+           on-approve on-reject extra-action tone design theme locale test-id style]
+    :or {tone :warning}}]
   (let [p (theme/resolve-spec design theme)
+        loc (or locale i18n/*locale*)
+        eff-approve-label (or approve-label (i18n/ui-text loc :approval-banner/approve))
+        eff-reject-label (or reject-label (i18n/ui-text loc :approval-banner/reject))
         {:keys [fg bg border]} (theme/tone-tokens p tone)
         tid (fn [suffix] (when test-id (str test-id "/" suffix)))
         gate-badge-text (if (some? kind)
                           (str "[GATE: " (text/ascii-upper (id-segment kind)) "]")
-                          "[APPROVAL REQUIRED]")
+                          (i18n/ui-text loc :approval-banner/required))
         base-style {:background bg
                     :border {:width 1 :color border}
                     :radius (:md (:radii p theme/radii))
@@ -753,13 +807,13 @@
      [:ui/row {:key ::actions :gap 8 :align :center :justify :end}
       (when (some? extra-node) extra-node)
       [:ui/button (cond-> {:key ::reject
-                           :label (str reject-label)
+                           :label (str eff-reject-label)
                            :variant :danger}
                     on-reject (assoc :on-press (conj on-reject gate-id))
                     (nil? on-reject) (assoc :disabled? true)
                     test-id (assoc :test-id (tid "reject")))]
       [:ui/button (cond-> {:key ::approve
-                           :label (str approve-label)
+                           :label (str eff-approve-label)
                            :variant :primary}
                     on-approve (assoc :on-press (conj on-approve gate-id))
                     (nil? on-approve) (assoc :disabled? true)
@@ -792,8 +846,9 @@
   `:max-height` is set).
 
   props: {:keys [path diff lines max-height design theme test-id style]}"
-  [{:keys [path diff lines max-height design theme test-id style]}]
+  [{:keys [path diff lines max-height design theme locale test-id style]}]
   (let [p (theme/resolve-spec design theme)
+        loc (or locale i18n/*locale*)
         tid (fn [suffix] (when test-id (str test-id "/" suffix)))
         raw-lines (cond
                     (some? lines) (vec lines)
@@ -835,7 +890,7 @@
                                          :font-size 12}}]]))
                  parsed)
                 [[:ui/box {:key ::empty :style {:padding [6 10]}}
-                  [:ui/text {:text "(no diff lines)"
+                  [:ui/text {:text (i18n/ui-text loc :diff-preview/empty)
                              :style (theme/text-style p :caption)}]]]))]
     [:ui/column (cond-> {:gap 0
                          :style (merge base-style style)}
@@ -879,13 +934,15 @@
   props: {:keys [title subtitle expanded? toggle-label on-toggle trailing
                  design theme test-id style]
           :or {expanded? false}} & children"
-  [{:keys [title subtitle expanded? toggle-label on-toggle trailing design theme test-id style]
+  [{:keys [title subtitle expanded? toggle-label on-toggle trailing design theme locale test-id style]
     :or {expanded? false}}
    & children]
   (let [p (theme/resolve-spec design theme)
+        loc (or locale i18n/*locale*)
         tid (fn [suffix] (when test-id (str test-id "/" suffix)))
         open? (boolean expanded?)
-        btn-label (str (or toggle-label (if open? "[-] Hide" "[+] Show")))
+        btn-label (str (or toggle-label
+                           (i18n/ui-text loc (if open? :collapsible-drawer/hide :collapsible-drawer/show))))
         base-style {:background (:bg-surface p)
                     :border {:width 1 :color (:border-subtle p)}
                     :radius (:md (:radii p theme/radii))
@@ -936,8 +993,9 @@
   "Register :cloview/* composite tags (:cloview/chip-group, :cloview/month-grid,
   :cloview/card, :cloview/badge, :cloview/stat-card, :cloview/section-header,
   :cloview/callout, :cloview/header-bar, :cloview/view-switcher,
-  :cloview/preference-group, :cloview/action-row, :cloview/task-steps,
-  :cloview/approval-banner, :cloview/diff-preview, :cloview/collapsible-drawer)."
+  :cloview/preference-group, :cloview/action-row, :cloview/locale-switcher,
+  :cloview/task-steps, :cloview/approval-banner, :cloview/diff-preview,
+  :cloview/collapsible-drawer)."
   []
   (t/reg-component! :cloview/chip-group (fn [props _children] (chip-group props)))
   (t/reg-component! :cloview/month-grid (fn [props _children] (month-grid props)))
@@ -950,6 +1008,7 @@
   (t/reg-component! :cloview/view-switcher (fn [props _children] (view-switcher props)))
   (t/reg-component! :cloview/preference-group (fn [props children] (apply preference-group props children)))
   (t/reg-component! :cloview/action-row (fn [props _children] (action-row props)))
+  (t/reg-component! :cloview/locale-switcher (fn [props _children] (locale-switcher props)))
   (t/reg-component! :cloview/task-steps (fn [props _children] (task-steps props)))
   (t/reg-component! :cloview/approval-banner (fn [props _children] (approval-banner props)))
   (t/reg-component! :cloview/diff-preview (fn [props _children] (diff-preview props)))

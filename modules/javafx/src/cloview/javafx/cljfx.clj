@@ -54,6 +54,35 @@
    (when (some? handler)
      (merge {::event handler ::kind kind} extra))))
 
+(defn context-menu-desc
+  "cljfx `:context-menu` description for a canonical `:context-menu` items vector, or nil."
+  [items]
+  (when (seq items)
+    {:fx/type :context-menu
+     :items (mapv (fn [item]
+                    (if (or (:divider? item) (:separator? item))
+                      {:fx/type :separator-menu-item}
+                      (cond-> {:fx/type :menu-item
+                               :text (str (:label item ""))
+                               :disable (boolean (:disabled? item))}
+                        (:test-id item) (assoc :id (str (:test-id item)))
+                        (:on-press item) (assoc :on-action (ev (:on-press item) :none)))))
+                  items)}))
+
+(defn- with-control-context-menu [desc props]
+  (if-some [cm (context-menu-desc (:context-menu props))]
+    (assoc desc :context-menu cm)
+    desc))
+
+(defn- with-region-context-menu [desc props]
+  (if (seq (:context-menu props))
+    (assoc desc :on-context-menu-requested
+           {::event nil
+            ::kind :context-menu
+            ::items (vec (:context-menu props))
+            ::consume? true})
+    desc))
+
 ;; ---------------------------------------------------------------------------
 ;; Style -> JavaFX CSS
 
@@ -264,7 +293,7 @@
 (defn- stretchable? [desc]
   ;; controls whose max size defaults to their pref size and must be told to stretch
   (contains? #{:button :label :check-box :combo-box :toggle-button
-               :progress-bar :cloview/slider :cloview/text-area}
+               :progress-bar :cloview/slider :cloview/text-area :cloview/selectable-text}
              (:fx/type desc)))
 
 (defn- stretchable-x? [desc]
@@ -309,14 +338,15 @@
               (pos-kw (v-part justify) (h-part align))
               (pos-kw (case align (:start :stretch) "top" :center "center" :end "bottom" "top")
                       (case justify :center "center" :end "right" "left")))]
-    (cond-> (merge (common props ns (join-css (box-css ns) (host-css ns)))
-                   {:fx/type fx-type
-                    :spacing (double (:gap props 0))
-                    :alignment pos
-                    :children (flex-children tag props children)})
-      vertical? (assoc :fill-width (= align :stretch))
-      (not vertical?) (assoc :fill-height (= align :stretch))
-      (:padding ns) (assoc :padding (insets-map (:padding ns))))))
+    (-> (cond-> (merge (common props ns (join-css (box-css ns) (host-css ns)))
+                       {:fx/type fx-type
+                        :spacing (double (:gap props 0))
+                        :alignment pos
+                        :children (flex-children tag props children)})
+          vertical? (assoc :fill-width (= align :stretch))
+          (not vertical?) (assoc :fill-height (= align :stretch))
+          (:padding ns) (assoc :padding (insets-map (:padding ns))))
+        (with-region-context-menu props))))
 
 (defmethod ->desc :ui/column [node] (flex :v-box node))
 (defmethod ->desc :ui/row [node] (flex :h-box node))
@@ -350,11 +380,11 @@
 (defmethod ->desc :ui/grid [{:keys [props children]}]
   (let [ns (style/normalize (:style props))
         gap (double (:gap props 0))]
-    (cond-> (merge (common props ns (join-css (box-css ns) (host-css ns)))
-                   {:fx/type :grid-pane
-                    :hgap gap
-                    :vgap gap
-                    :children (mapv (fn [c]
+    (-> (cond-> (merge (common props ns (join-css (box-css ns) (host-css ns)))
+                       {:fx/type :grid-pane
+                        :hgap gap
+                        :vgap gap
+                        :children (mapv (fn [c]
                                       (cached-slot-desc
                                        c
                                        :ui/grid
@@ -372,44 +402,49 @@
                                     children)})
       (seq (:columns props)) (assoc :column-constraints (column-constraints (:columns props)))
       (seq (:rows props)) (assoc :row-constraints (mapv #(track->constraints :row %) (:rows props)))
-      (:padding ns) (assoc :padding (insets-map (:padding ns))))))
+      (:padding ns) (assoc :padding (insets-map (:padding ns))))
+        (with-region-context-menu props))))
 
 (defmethod ->desc :ui/wrap [{:keys [props children]}]
   ;; FlowPane: children flow left to right and wrap at the available width
   (let [ns (style/normalize (:style props))
         gap (double (:gap props 0))]
-    (cond-> (merge (common props ns (join-css (box-css ns) (host-css ns)))
-                   {:fx/type :flow-pane
-                    :hgap gap
-                    :vgap (double (:run-gap props gap))
-                    :children (mapv child->desc children)})
-      (:padding ns) (assoc :padding (insets-map (:padding ns))))))
+    (-> (cond-> (merge (common props ns (join-css (box-css ns) (host-css ns)))
+                       {:fx/type :flow-pane
+                        :hgap gap
+                        :vgap (double (:run-gap props gap))
+                        :children (mapv child->desc children)})
+          (:padding ns) (assoc :padding (insets-map (:padding ns))))
+        (with-region-context-menu props))))
 
 (defmethod ->desc :ui/scroll [{:keys [props children]}]
   (let [ns (style/normalize (:style props))
         dir (:direction props :vertical)]
-    (merge (common props ns (join-css (box-css ns) (host-css ns)))
-           {:fx/type :cloview/scroll-pane
-            :fit-to-width (= dir :vertical)
-            :fit-to-height (= dir :horizontal)
-            :hbar-policy (if (= dir :vertical) :never :as-needed)
-            :vbar-policy (if (= dir :horizontal) :never :as-needed)
-            :content (node->desc (first children))})))
+    (-> (merge (common props ns (join-css (box-css ns) (host-css ns)))
+               {:fx/type :cloview/scroll-pane
+                :fit-to-width (= dir :vertical)
+                :fit-to-height (= dir :horizontal)
+                :hbar-policy (if (= dir :vertical) :never :as-needed)
+                :vbar-policy (if (= dir :horizontal) :never :as-needed)
+                :content (node->desc (first children))})
+        (with-control-context-menu props))))
 
 (defmethod ->desc :ui/box [{:keys [props children]}]
   (let [ns (style/normalize (:style props))]
-    (cond-> (merge (common props ns (join-css (box-css ns) (host-css ns)))
-                   {:fx/type :stack-pane
-                    :alignment :top-left
-                    :children (mapv child->desc children)})
-      (:padding ns) (assoc :padding (insets-map (:padding ns))))))
+    (-> (cond-> (merge (common props ns (join-css (box-css ns) (host-css ns)))
+                       {:fx/type :stack-pane
+                        :alignment :top-left
+                        :children (mapv child->desc children)})
+          (:padding ns) (assoc :padding (insets-map (:padding ns))))
+        (with-region-context-menu props))))
 
 (defmethod ->desc :ui/align [{:keys [props children]}]
   (let [ns (style/normalize (:style props))]
-    (merge (common props ns (join-css (box-css ns) (host-css ns)))
-           {:fx/type :stack-pane
-            :alignment (get align9 (:align props :center) :center)
-            :children (mapv child->desc children)})))
+    (-> (merge (common props ns (join-css (box-css ns) (host-css ns)))
+               {:fx/type :stack-pane
+                :alignment (get align9 (:align props :center) :center)
+                :children (mapv child->desc children)})
+        (with-region-context-menu props))))
 
 (defmethod ->desc :ui/spacer [{:keys [props]}]
   (merge (common props {} nil)
@@ -418,14 +453,39 @@
 (defn- text-alignment [nstyle]
   (case (:text-align nstyle) :center :center :end :center-right :center-left))
 
+(def ^:private selectable-text-base-css
+  "-fx-background-color: transparent; -fx-background-insets: 0; -fx-border-width: 0; -fx-padding: 0;")
+
 (defmethod ->desc :ui/text [{:keys [props]}]
-  (let [ns (style/normalize (:style props))]
-    (cond-> (merge (common props ns (join-css (text-css ns) (box-css ns) (host-css ns)))
-                   {:fx/type :label
-                    :text (str (:text props ""))
-                    :alignment (text-alignment ns)})
-      (:wrap? props) (assoc :wrap-text true)
-      (:padding ns) (assoc :padding (insets-map (:padding ns))))))
+  (let [ns (style/normalize (:style props))
+        txt (str (:text props ""))]
+    (if (:selectable? props)
+      (let [pad-css (when (:padding ns) (css-decl "-fx-padding" (insets-css (:padding ns))))
+            css (join-css selectable-text-base-css (text-css ns) (box-css ns) pad-css (host-css ns))]
+        (if (:wrap? props)
+          (-> (merge (common props ns css)
+                     {:fx/type :cloview/text-area
+                      :text txt
+                      :wrap-text true
+                      :editable false
+                      :focus-traversable false
+                      :pref-row-count (int (max 1 (count (str/split-lines txt))))})
+              (with-control-context-menu props))
+          (-> (merge (common props ns css)
+                     {:fx/type :cloview/selectable-text
+                      :text txt
+                      :editable false
+                      :focus-traversable false
+                      :alignment (text-alignment ns)
+                      :cloview/auto-width? (and (nil? (:width ns)) (nil? (:min-width ns)))})
+              (with-control-context-menu props))))
+      (-> (cond-> (merge (common props ns (join-css (text-css ns) (box-css ns) (host-css ns)))
+                         {:fx/type :label
+                          :text txt
+                          :alignment (text-alignment ns)})
+            (:wrap? props) (assoc :wrap-text true)
+            (:padding ns) (assoc :padding (insets-map (:padding ns))))
+          (with-control-context-menu props)))))
 
 (defn button-variant-style
   "Base canonical style map for `:ui/button` `:variant` (`:primary`, `:secondary`, `:subtle`,
@@ -455,37 +515,40 @@
                           (str (css-decl "-fx-background-radius" (px (:radius ns)))
                                " "
                                (css-decl "-fx-border-radius" (px (:radius ns)))))]
-    (cond-> (merge (common props ns (join-css (text-css ns) (box-css ns) radius-only-css (host-css ns)))
-                   {:fx/type :button
-                    :text (str (:label props ""))}
-                   (events {:on-action (ev (:on-press props) :none)}))
-      (and (nil? (:width ns)) (nil? (:min-width ns))) (assoc :min-width Double/NEGATIVE_INFINITY)
-      variant (assoc :style-class ["button" (str "cloview-btn-" (name variant))]))))
+    (-> (cond-> (merge (common props ns (join-css (text-css ns) (box-css ns) radius-only-css (host-css ns)))
+                       {:fx/type :button
+                        :text (str (:label props ""))}
+                       (events {:on-action (ev (:on-press props) :none)}))
+          (and (nil? (:width ns)) (nil? (:min-width ns))) (assoc :min-width Double/NEGATIVE_INFINITY)
+          variant (assoc :style-class ["button" (str "cloview-btn-" (name variant))]))
+        (with-control-context-menu props))))
 
 (defmethod ->desc :ui/text-input [{:keys [props]}]
   (let [ns (style/normalize (:style props))]
-    (cond-> (merge (common props ns (join-css (text-css ns) (box-css ns) (host-css ns)))
-                   {:fx/type (if (:password? props) :password-field :cloview/text-field)
-                    :prompt-text (str (:placeholder props ""))}
-                   ;; :cloview/on-text-edited ignores programmatic writes (no echo);
-                   ;; password fields use the stock listener.
-                   (events {(if (:password? props) :on-text-changed :cloview/on-text-edited)
-                            (ev (:on-change props) :string)
-                            :on-action (ev (:on-submit props) :submit-text)}))
-      (contains? props :value) (assoc :text (str (:value props ""))))))
+    (-> (cond-> (merge (common props ns (join-css (text-css ns) (box-css ns) (host-css ns)))
+                       {:fx/type (if (:password? props) :password-field :cloview/text-field)
+                        :prompt-text (str (:placeholder props ""))}
+                       ;; :cloview/on-text-edited ignores programmatic writes (no echo);
+                       ;; password fields use the stock listener.
+                       (events {(if (:password? props) :on-text-changed :cloview/on-text-edited)
+                                (ev (:on-change props) :string)
+                                :on-action (ev (:on-submit props) :submit-text)}))
+          (contains? props :value) (assoc :text (str (:value props ""))))
+        (with-control-context-menu props))))
 
 (defmethod ->desc :ui/text-area [{:keys [props]}]
   (let [ns (style/normalize (:style props))
         rows (int (max 1 (long (:rows props 4))))
         wrap? (if (contains? props :wrap?) (boolean (:wrap? props)) true)]
-    (cond-> (merge (common props ns (join-css (text-css ns) (box-css ns) (host-css ns)))
-                   {:fx/type :cloview/text-area
-                    :prompt-text (str (:placeholder props ""))
-                    :pref-row-count rows
-                    :wrap-text wrap?
-                    :editable (not (boolean (:read-only? props false)))}
-                   (events {:cloview/on-text-edited (ev (:on-change props) :string)}))
-      (contains? props :value) (assoc :text (str (:value props ""))))))
+    (-> (cond-> (merge (common props ns (join-css (text-css ns) (box-css ns) (host-css ns)))
+                       {:fx/type :cloview/text-area
+                        :prompt-text (str (:placeholder props ""))
+                        :pref-row-count rows
+                        :wrap-text wrap?
+                        :editable (not (boolean (:read-only? props false)))}
+                       (events {:cloview/on-text-edited (ev (:on-change props) :string)}))
+          (contains? props :value) (assoc :text (str (:value props ""))))
+        (with-control-context-menu props))))
 
 (defmethod ->desc :ui/progress [{:keys [props]}]
   (let [ns (style/normalize (:style props))
@@ -494,9 +557,10 @@
                    -1.0
                    (let [v (double (:value props 0.0))]
                      (max 0.0 (min 1.0 v))))]
-    (merge (common props ns (join-css (box-css ns) (host-css ns)))
-           {:fx/type :progress-bar
-            :progress progress})))
+    (-> (merge (common props ns (join-css (box-css ns) (host-css ns)))
+               {:fx/type :progress-bar
+                :progress progress})
+        (with-control-context-menu props))))
 
 (defmethod ->desc :ui/slider [{:keys [props]}]
   (let [ns (style/normalize (:style props))
@@ -505,16 +569,17 @@
         v (double (:value props 0.0))
         step (:step props)
         step-val (when (and (number? step) (pos? (double step))) (double step))]
-    (cond-> (merge (common props ns (join-css (box-css ns) (host-css ns)))
-                   {:fx/type :cloview/slider
-                    :min lo
-                    :max hi
-                    :value v}
-                   (events {:cloview/on-value-edited (ev (:on-change props) :value)}))
-      step-val (assoc :block-increment step-val
-                      :major-tick-unit step-val
-                      :minor-tick-count 0
-                      :snap-to-ticks true))))
+    (-> (cond-> (merge (common props ns (join-css (box-css ns) (host-css ns)))
+                       {:fx/type :cloview/slider
+                        :min lo
+                        :max hi
+                        :value v}
+                       (events {:cloview/on-value-edited (ev (:on-change props) :value)}))
+          step-val (assoc :block-increment step-val
+                          :major-tick-unit step-val
+                          :minor-tick-count 0
+                          :snap-to-ticks true))
+        (with-control-context-menu props))))
 
 (defmethod ->desc :ui/divider [{:keys [props]}]
   (let [ns (style/normalize (:style props))
@@ -525,11 +590,12 @@
 
 (defn- toggle [{:keys [props]}]
   (let [ns (style/normalize (:style props))]
-    (merge (common props ns (join-css (text-css ns) (host-css ns)))
-           {:fx/type :check-box
-            :text (str (:label props ""))
-            :selected (boolean (:checked props))}
-           (events {:on-selected-changed (ev (:on-toggle props) :boolean)}))))
+    (-> (merge (common props ns (join-css (text-css ns) (host-css ns)))
+               {:fx/type :check-box
+                :text (str (:label props ""))
+                :selected (boolean (:checked props))}
+               (events {:on-selected-changed (ev (:on-toggle props) :boolean)}))
+        (with-control-context-menu props))))
 
 (defmethod ->desc :ui/checkbox [node] (toggle node))
 
@@ -553,12 +619,13 @@
         labels (mapv option-label options)
         label->value (zipmap labels (map :value options))
         selected (some #(when (= (:value %) (:value props)) (option-label %)) options)]
-    (cond-> (merge (common props ns (join-css (text-css ns) (host-css ns)))
-                   {:fx/type :combo-box
-                    :items labels
-                    :value selected}
-                   (events {:on-value-changed (ev (:on-select props) :select {::options label->value})}))
-      (:placeholder props) (assoc :prompt-text (str (:placeholder props))))))
+    (-> (cond-> (merge (common props ns (join-css (text-css ns) (host-css ns)))
+                       {:fx/type :combo-box
+                        :items labels
+                        :value selected}
+                       (events {:on-value-changed (ev (:on-select props) :select {::options label->value})}))
+          (:placeholder props) (assoc :prompt-text (str (:placeholder props))))
+        (with-control-context-menu props))))
 
 (defn image-url
   "URL string for a canonical image :src ({:url} {:file} {:asset}), or nil."
@@ -717,12 +784,13 @@
 
 (defmethod ->desc :ui/split-view [{:keys [props children]}]
   (let [ns (style/normalize (:style props))]
-    (merge (common props ns (host-css ns))
-           {:fx/type :cloview/split-pane
-            :orientation (if (= :vertical (:orientation props)) :vertical :horizontal)
-            :divider-positions [(double (:ratio props 0.5))]
-            :items (mapv node->desc children)}
-           (events {:cloview/on-divider-moved (ev (:on-resize props) :ratio)}))))
+    (-> (merge (common props ns (host-css ns))
+               {:fx/type :cloview/split-pane
+                :orientation (if (= :vertical (:orientation props)) :vertical :horizontal)
+                :divider-positions [(double (:ratio props 0.5))]
+                :items (mapv node->desc children)}
+               (events {:cloview/on-divider-moved (ev (:on-resize props) :ratio)}))
+        (with-control-context-menu props))))
 
 (defn- tab->desc [tab]
   (let [build (fn []
@@ -747,12 +815,13 @@
         ids (mapv #(get-in % [:props :id]) children)
         selected (when (contains? props :selected)
                    (let [i (.indexOf ^java.util.List ids (:selected props))] (when (>= i 0) i)))]
-    (cond-> (merge (common props ns (host-css ns))
-                   {:fx/type :cloview/tab-pane
-                    :tabs (mapv tab->desc children)}
-                   (events {:cloview/on-selected-index-changed
-                            (ev (:on-select props) :tab-index {::options ids})}))
-      selected (assoc :cloview/selected-index selected))))
+    (-> (cond-> (merge (common props ns (host-css ns))
+                       {:fx/type :cloview/tab-pane
+                        :tabs (mapv tab->desc children)}
+                       (events {:cloview/on-selected-index-changed
+                                (ev (:on-select props) :tab-index {::options ids})}))
+          selected (assoc :cloview/selected-index selected))
+        (with-control-context-menu props))))
 
 (defmethod ->desc :ui/tab [node]
   (throw (ex-info ":ui/tab is only valid as a direct child of :ui/tabs" {:node node})))

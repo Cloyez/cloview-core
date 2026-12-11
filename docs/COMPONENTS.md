@@ -138,9 +138,10 @@ Web / GitHub Primer modeled on AtlantaFX) — each in **`:light`** and **`:dark`
 
 `cloview.core.memo/memo-view` wraps a pure sub-view function `(fn [slice-1 slice-2 ...] hiccup)`
 and caches its pre-normalized canonical subtree (`tree/normalize`), keyed by
-`(tree/components-version)` and explicit data-slice arguments. When unrelated keys in `app-db`
-change (such as typing in an input or switching tabs), `memo-view` returns the exact
-`identical?` canonical node reference so:
+`(tree/components-version)`, `cloview.core.i18n/*locale*`, and explicit data-slice arguments.
+When unrelated keys in `app-db` change (such as typing in an input or switching tabs),
+`memo-view` returns the exact `identical?` canonical node reference (and automatically
+invalidates whenever `*locale*` changes) so:
 
 1. `tree/normalize` returns the node in `O(1)`;
 2. JavaFX `cljfx/translate-cached` + `lifecycles/wrap-identical-desc` skip translation and
@@ -294,23 +295,34 @@ it in the appropriate section below using this consistent schema:
 
 ## 3. Canonical Controls, Shell Composites & Native Escape Hatch (`v1-tags`, All Hosts)
 
-### `:ui/text` — Styled Text Label
+### `:ui/text` — Styled Text Label & Selectable Read-Only Text
 
 - **Tag / Var**: `:ui/text` (`:none` canonical child elements; inline string/number args concatenate into `:text`)
 - **Module**: `modules/core` (`cloview.core.tree/v1-tags`)
-- **Hosts**: `JavaFX` (`Label`), `WPF` (`TextBlock`), `Flutter (frozen V1)`
+- **Hosts**: `JavaFX` (`Label`, or `:cloview/selectable-text` / read-only `TextArea` when `:selectable? true`), `WPF` (`TextBlock`, or borderless read-only `TextBox` when `:selectable? true`), `Flutter (frozen V1)`
 - **Props & Events**:
   - `:text` (`string`) — text content (can also be written inline: `[:ui/text "Count: " n]`).
   - `:wrap?` (`boolean`, default `false`) — enable multi-line word wrapping.
+  - `:selectable?` (`boolean`, default `false`) — desktop mouse drag-selection + `Ctrl+C` copy
+    without chrome or dead width: on JavaFX renders `:cloview/selectable-text` (a transparent,
+    borderless read-only `TextField` whose `prefWidth`/`minWidth` auto-synchronizes to exact
+    rendered glyph width via a helper `javafx.scene.text.Text`, or read-only `TextArea` when
+    `:wrap? true`); on WPF renders a borderless, transparent read-only `TextBox` preserving
+    borderless styling across Fluent `ThemeMode` updates.
+  - `:context-menu` (`vector`, desktop JavaFX & WPF) — right-click popup menu specification
+    `[{:key :copy :label "Copy" :disabled? false :on-press [:my/copy "acm.org"]} {:divider? true} ...]`.
+    Supported across canonical controls and layout/card containers (`:ui/column`, `:ui/row`,
+    `:ui/box`, `:ui/grid`, `:ui/wrap`, `:cloview/card`, `:cloview/stat-card`, `:cloview/callout`).
   - `:style` (`:font-size`, `:font-weight`, `:font-family`, `:italic?`, `:color`, `:text-align`), `:test-id`.
 - **Host / Layout Notes**: Never pass raw floating-point numbers via `(str double-val)` in
   shared `.cljc` (`ClojureCLR` drops `.0` and follows OS culture); use integer/fixed-point
   formatting helpers.
 - **Example**:
   ```clojure
-  [:ui/text {:test-id "status-line"
-             :text "All 37 business oracles verified."
-             :wrap? true
+  [:ui/text {:test-id "domain-fqdn"
+             :text "research.acm.org"
+             :selectable? true
+             :context-menu [{:key :copy :label "Copy Domain" :on-press [:domain/copy "research.acm.org"]}]
              :style (theme/text-style palette :body)}]
   ```
 
@@ -731,26 +743,29 @@ it in the appropriate section below using this consistent schema:
 
 Call `(cloview.core.components/register!)` inside your shared `register!` function to enable
 the `:cloview/*` keyword tags below (or invoke the functions directly in `cloview.core.components`).
-All 15 composites accept `:design` (`:fluent | :gnome | :modern`), `:theme` (`:light | :dark`
-or a resolved `theme/palette` map), `:style`, and `:test-id`.
+All 16 composites accept `:design` (`:fluent | :gnome | :modern`), `:theme` (`:light | :dark`
+or a resolved `theme/palette` map), `:style`, and `:test-id`. Built-in UI strings automatically
+localize across `:en`, `:zh-Hant`, and `:zh-Hans` via `cloview.core.i18n/*locale*` (or an
+explicit `:locale` prop).
 
 | Keyword Tag | Function Var | Key Props & Children | Notes & Best Practices |
 |---|---|---|---|
-| `:cloview/card` | `components/card` | `{:keys [title subtitle trailing padding gap radius shadow design theme test-id style]}` + body `& children` | Themed surface card. **WPF performance rule**: pass `:shadow :none` when rendering dense lists (`> 10` cards) to avoid expensive software `DropShadowEffect` passes. |
+| `:cloview/card` | `components/card` | `{:keys [title subtitle trailing padding gap radius shadow context-menu design theme test-id style]}` + body `& children` | Themed surface card (forwards `:context-menu` to root `:ui/column`). **WPF performance rule**: pass `:shadow :none` when rendering dense lists (`> 10` cards) to avoid expensive software `DropShadowEffect` passes. |
 | `:cloview/section-header` | `components/section-header` | `{:keys [title subtitle trailing design theme test-id style]}` | Section heading row with optional caption subtitle and trailing button/badge slot. |
 | `:cloview/badge` | `components/badge` | `{:keys [text tone design theme test-id style]}` | Semantic status pill (`:tone` one of `:neutral`, `:accent`, `:success`, `:warning`, `:danger`). Built from `:ui/box` + `:ui/text` for identical cross-host rendering. |
-| `:cloview/stat-card` | `components/stat-card` | `{:keys [label value hint tone design theme test-id style]}` | KPI metric card (`:label` caption, emphasized `:value`, optional `:hint` and semantic `:tone`). |
-| `:cloview/callout` | `components/callout` | `{:keys [title text tone action design theme test-id style]}` + optional `& children` | Inline status, warning, error, or empty-state banner. `:action` accepts a hiccup node or `{:label :on-press :variant :disabled?}` button spec. Airspace-safe over `:ui/webview`. |
-| `:cloview/chip-group` | `components/chip-group` | `{:keys [options selected on-toggle on-clear clear-label empty-text gap run-gap disabled? test-id style]}` | Multi-select wrapping filter chips (`:options [{:id :label :disabled?}]`). Dispatches `(conj on-toggle id checked?)` per click so rapid clicks never clobber sets. |
-| `:cloview/month-grid` | `components/month-grid` | `{:keys [calendar selected today kcal on-select on-prev on-next on-today min-month max-month title labels cell-label gap cell-height test-id style]}` | Monday-first `6 x 7` calendar grid with accessible non-color-only text indicators (`[day]`, `(today)`, sets, duration, kcal, plan ratio). |
+| `:cloview/stat-card` | `components/stat-card` | `{:keys [label value hint tone context-menu design theme test-id style]}` | KPI metric card (`:label` caption, emphasized `:value`, optional `:hint`, semantic `:tone`, and `:context-menu`). |
+| `:cloview/callout` | `components/callout` | `{:keys [title text tone action context-menu design theme test-id style]}` + optional `& children` | Inline status, warning, error, or empty-state banner (`:context-menu` supported). `:action` accepts a hiccup node or `{:label :on-press :variant :disabled?}` button spec. Airspace-safe over `:ui/webview`. |
+| `:cloview/chip-group` | `components/chip-group` | `{:keys [options selected on-toggle on-clear clear-label empty-text gap run-gap disabled? locale test-id style]}` | Multi-select wrapping filter chips (`:options [{:id :label :disabled?}]`). Dispatches `(conj on-toggle id checked?)` per click so rapid clicks never clobber sets. |
+| `:cloview/month-grid` | `components/month-grid` | `{:keys [calendar selected today kcal on-select on-prev on-next on-today min-month max-month title labels cell-label gap cell-height locale test-id style]}` | Monday-first `6 x 7` calendar grid with accessible non-color-only text indicators (`[day]`, `(today)`, sets, duration, kcal, plan ratio). |
 | `:cloview/header-bar` | `components/header-bar` | `{:keys [title subtitle leading center trailing design theme test-id style]}` | GNOME HIG / Adwaita top bar using a balanced `[{:fr 1} :auto {:fr 1}]` `:ui/grid` so `:center` (title or `view-switcher`) stays centered regardless of button counts. |
 | `:cloview/view-switcher` | `components/view-switcher` | `{:keys [options selected on-select design theme disabled? test-id style]}` | Pill-segmented switcher (`:options [{:id :label}]`). Dispatches `(conj on-select id checked?)`; handle with `(fn [db [_ id]] (assoc db :view id))`. |
+| `:cloview/locale-switcher` | `components/locale-switcher` | `{:keys [locales selected on-select mode design theme disabled? test-id style]}` | Neutral self-named language selector (`:locales` defaults to `English` / `繁體中文` / `简体中文`, `:on-select` defaults to `[:cloview/set-locale]`, `:mode` `:pills` or `:select`). |
 | `:cloview/preference-group` | `components/preference-group` | `{:keys [title description subtitle trailing rows design theme test-id style]}` + `& child-rows` | Libadwaita `AdwPreferencesGroup`-style rounded surface card interleaving child `action-row`s with 1 px `:ui/box` hairlines. |
 | `:cloview/action-row` | `components/action-row` | `{:keys [title subtitle leading value trailing design theme test-id style]}` | Settings or detail row pairing title + subtitle on the left with `:value` text and/or a `:trailing` switch, select, or button. |
-| `:cloview/task-steps` | `components/task-steps` | `{:keys [summary expanded? steps selected-step-id on-select-step on-toggle-expand trailing-action design theme test-id style]}` | Multi-state workflow progress card (`[DONE]`, `[RUN]`, `[WAIT]`, `[PAUSE]`, `[ ]`, `[FAIL]`, `[SKIP]`, `:shadow :none`). |
-| `:cloview/approval-banner` | `components/approval-banner` | `{:keys [gate-id kind title description details approve-label reject-label on-approve on-reject extra-action tone design theme test-id style]}` | Airspace-safe inline Human-in-the-Loop confirmation card (zero `:ui/modal`). |
-| `:cloview/diff-preview` | `components/diff-preview` | `{:keys [path diff lines max-height design theme test-id style]}` | Monospaced unified diff card (`+` / `-` / `@@` / context lines, optional `:max-height` `:ui/scroll`). |
-| `:cloview/collapsible-drawer` | `components/collapsible-drawer` | `{:keys [title subtitle expanded? toggle-label on-toggle trailing design theme test-id style]}` + `& children` | Compact header bar toggling visibility of `children` when `:expanded?` is true. |
+| `:cloview/task-steps` | `components/task-steps` | `{:keys [summary expanded? steps selected-step-id on-select-step on-toggle-expand trailing-action design theme locale test-id style]}` | Multi-state workflow progress card (`[DONE]`, `[RUN]`, `[WAIT]`, `[PAUSE]`, `[ ]`, `[FAIL]`, `[SKIP]`, `:shadow :none`). |
+| `:cloview/approval-banner` | `components/approval-banner` | `{:keys [gate-id kind title description details approve-label reject-label on-approve on-reject extra-action tone design theme locale test-id style]}` | Airspace-safe inline Human-in-the-Loop confirmation card (zero `:ui/modal`). |
+| `:cloview/diff-preview` | `components/diff-preview` | `{:keys [path diff lines max-height design theme locale test-id style]}` | Monospaced unified diff card (`+` / `-` / `@@` / context lines, optional `:max-height` `:ui/scroll`). |
+| `:cloview/collapsible-drawer` | `components/collapsible-drawer` | `{:keys [title subtitle expanded? toggle-label on-toggle trailing design theme locale test-id style]}` + `& children` | Compact header bar toggling visibility of `children` when `:expanded?` is true. |
 
 ```clojure
 [:ui/column {:gap 12}
@@ -860,6 +875,52 @@ single chart zooms all sibling charts and pushes `:bridge-data` to Tier 2 simult
 
   ;; In root view — typing in (:search-input db) skips ledger-tab* in O(1):
   (ledger-tab* (:design db) (:theme-mode db) (:ledger-rows db) (:selected-id db))
+  ```
+
+### 5.5 Multi-Language (`cloview.core.i18n`), `:cloview/locale-switcher` & System Clipboard (`cloview.fx.clipboard`)
+
+- **Modules**: `modules/core` (`cloview.core.i18n`, `cloview.core.components/locale-switcher`),
+  `modules/fx` (`cloview.fx.clipboard`)
+- **Pure `.cljc` `i18n` Engine (`cloview.core.i18n`)**:
+  - **Neutral self-named script options**: `i18n/default-locale-options`
+    (`[{:id :en :label "English"} {:id :zh-Hant :label "繁體中文"} {:id :zh-Hans :label "简体中文"}]`)
+    and `(i18n/locale-label loc)` (zero region pointing).
+  - **BCP 47 normalization & fallback chain**: `(i18n/normalize-locale "zh-hk")` -> `:zh-Hant`,
+    `(i18n/normalize-locale "zh-cn")` -> `:zh-Hans`, `(i18n/fallback-chain :zh-Hant-HK)` ->
+    `[:zh-Hant-HK :zh-Hant :en]`.
+  - **Catalogs & translators**: `(i18n/make-catalog raw)` normalizes both entry-major
+    `{:hdr/run {:en "Run" :zh-Hant "執行"}}` and locale-major
+    `{:en {:hdr/run "Run"} :zh-Hant {:hdr/run "執行"}}` maps; `(i18n/merge-catalogs & cats)`
+    deep-merges catalogs; `(i18n/t cat loc k params)` and `(i18n/tr cat)` translate strings
+    with regex-safe `{placeholder}` interpolation or `(fn [params] ...)` functions.
+  - **Store handlers & host binding**: `(i18n/handlers {:on-change [...]})` (or `(i18n/register!)`)
+    registers event `:cloview/set-locale` and subscription `:cloview/locale`. Both
+    `cloview.javafx.app` and `cloview.wpf.app` automatically bind `i18n/*locale*` to
+    `(i18n/effective-locale opts db)` and reactively update window titles via `:title-fn` or
+    `(:cloview/title db)`.
+- **System Clipboard (`cloview.fx.clipboard`)**:
+  - Installed automatically by `app/install-effects!` on JavaFX (`javafx.scene.input.Clipboard`)
+    and WPF (`System.Windows.Clipboard/SetDataObject` on the STA `Dispatcher`):
+    - `:clipboard/copy` — `"text"` or `{:text "text" :on-success [:copied] :on-failure [:err]}`
+      (or a vector of copy specs);
+    - `:clipboard/read` — `{:on-success [:got-clipboard] :on-failure [:err]}`;
+    - Coeffect `:clipboard` — `(st/inject-cofx :clipboard)`.
+- **Example**:
+  ```clojure
+  (def catalog
+    (i18n/make-catalog
+     {:app/title  {:en "Domain Desk" :zh-Hant "域名工作台" :zh-Hans "域名工作台"}
+      :dom/copied {:en "Copied {d}"  :zh-Hant "已複製 {d}" :zh-Hans "已复制 {d}"}}))
+
+  (def tr* (i18n/tr catalog))
+
+  [:ui/row {:gap 8 :align :center}
+   [:cloview/locale-switcher {:selected (:cloview/locale db :en) :test-id "lang"}]
+   [:ui/text {:text "research.acm.org"
+              :selectable? true
+              :context-menu [{:key :copy
+                              :label "Copy"
+                              :on-press [:domain/copy "research.acm.org"]}]}]]
   ```
 
 ---

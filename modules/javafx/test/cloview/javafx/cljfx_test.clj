@@ -409,3 +409,60 @@
                (cv/translate-cached tcache (view "Desk" 2)))]
       (is (not (identical? (first (:children d2)) (first (:children d3))))
           "changing *design-spec* invalidates cached descriptions"))))
+
+(deftest selectable-text-and-context-menus
+  (testing ":ui/text defaults to :label, and emits :cloview/selectable-text or read-only :cloview/text-area when :selectable? is true"
+    (let [plain (cv/translate [:ui/text {:test-id "t0" :text "acm.org"}])
+          sel (cv/translate [:ui/text {:test-id "t1"
+                                       :text "research.acm.org"
+                                       :selectable? true
+                                       :style {:font-size 14 :font-weight :semibold :color "#0f6cbd"}}])
+          fixed (cv/translate [:ui/text {:test-id "t2"
+                                         :text "fixed.org"
+                                         :selectable? true
+                                         :style {:width 180}}])
+          wrapped (cv/translate [:ui/text {:test-id "t3"
+                                           :text "line 1\nline 2"
+                                           :selectable? true
+                                           :wrap? true}])]
+      (is (= :label (:fx/type plain)))
+      (is (= :cloview/selectable-text (:fx/type sel)))
+      (is (= "research.acm.org" (:text sel)))
+      (is (false? (:editable sel)))
+      (is (false? (:focus-traversable sel)))
+      (is (true? (:cloview/auto-width? sel)))
+      (is (str/includes? (:style sel) "-fx-background-color: transparent;"))
+      (is (str/includes? (:style sel) "-fx-border-width: 0;"))
+      (is (str/includes? (:style sel) "-fx-text-fill: #0f6cbd;"))
+      (is (false? (:cloview/auto-width? fixed))
+          "explicit :width disables auto-width measurement so user width wins")
+      (is (= 180.0 (:pref-width fixed)))
+      (is (= :cloview/text-area (:fx/type wrapped)))
+      (is (false? (:editable wrapped)))
+      (is (true? (:wrap-text wrapped)))
+      (is (= 2 (:pref-row-count wrapped)))))
+
+  (testing ":context-menu on Control-backed tags vs Region layout containers"
+    (let [menu [{:key :copy :label "Copy Domain" :on-press [:dom/copy "acm.org"]}
+                {:divider? true}
+                {:key :del :label "Delete" :disabled? true :on-press [:dom/del "acm.org"]}]
+          txt-d (cv/translate [:ui/text {:text "acm.org" :selectable? true :context-menu menu}])
+          lbl-d (cv/translate [:ui/text {:text "acm.org" :context-menu menu}])
+          col-d (cv/translate [:ui/column {:context-menu menu} [:ui/text "inside"]])]
+      (is (= {:fx/type :context-menu
+              :items [{:fx/type :menu-item
+                       :text "Copy Domain"
+                       :disable false
+                       :on-action {::cv/event [:dom/copy "acm.org"] ::cv/kind :none}}
+                      {:fx/type :separator-menu-item}
+                      {:fx/type :menu-item
+                       :text "Delete"
+                       :disable true
+                       :on-action {::cv/event [:dom/del "acm.org"] ::cv/kind :none}}]}
+             (:context-menu txt-d)))
+      (is (= (:context-menu txt-d) (:context-menu lbl-d)))
+      (is (= {::cv/event nil
+              ::cv/kind :context-menu
+              ::cv/items menu
+              ::cv/consume? true}
+             (:on-context-menu-requested col-d))))))

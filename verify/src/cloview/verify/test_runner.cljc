@@ -21,12 +21,14 @@
            cloview.core.order-test
            cloview.core.memo-test
            cloview.core.text-test
+           cloview.core.i18n-test
            cloview.core.components-test
            cloview.core.plot-test
-            cloview.core.stream-test
-            cloview.core.markdown-test]
+           cloview.core.stream-test
+           cloview.core.markdown-test]
    :fx '[cloview.fx.fx-test
-         cloview.fx.codec-test]
+         cloview.fx.codec-test
+         cloview.fx.clipboard-test]
    :bridge '[cloview.bridge.bridge-test
              cloview.bridge.process-test
              cloview.bridge.plot-test

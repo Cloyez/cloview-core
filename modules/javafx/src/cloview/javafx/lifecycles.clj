@@ -42,12 +42,13 @@
            [javafx.application Platform]
            [javafx.beans.value ChangeListener]
            [javafx.event EventHandler]
-           [javafx.geometry Bounds]
+           [javafx.geometry Bounds Insets]
            [javafx.scene Node]
            [javafx.scene.control ScrollPane ScrollPane$ScrollBarPolicy Slider SplitPane
             SplitPane$Divider TabPane TextArea TextField TextInputControl]
            [javafx.scene.image Image ImageView]
            [javafx.scene.input ScrollEvent]
+           [javafx.scene.text Text]
            [javafx.scene.web WebView]))
 
 (set! *warn-on-reflection* true)
@@ -255,6 +256,86 @@
                     :cloview/on-text-edited (prop/make guarded-text-listener
                                                        lifecycle/change-listener)}))
    :cloview/text-area))
+
+;; ---------------------------------------------------------------------------
+;; Selectable read-only single-line text (:cloview/selectable-text)
+
+(defn- sync-selectable-width! [^TextField tf]
+  (let [props (.getProperties tf)]
+    (when-not (false? (.get props ::auto-width?))
+      (let [^Text helper (or (.get props ::measure-helper)
+                             (let [t (Text.)]
+                               (.put props ::measure-helper t)
+                               t))
+            txt (or (.getText tf) "")
+            font (.getFont tf)]
+        (.setText helper txt)
+        (when font (.setFont helper font))
+        (let [^Insets ins (.getInsets tf)
+              pad-x (if ins (+ (.getLeft ins) (.getRight ins)) 0.0)
+              ^Bounds b (.getLayoutBounds helper)
+              w (Math/ceil (+ (if b (.getWidth b) 0.0) pad-x 8.0))]
+          (.setPrefWidth tf w)
+          (.setMinWidth tf w))))))
+
+(defn- set-selectable-auto-width! [^TextField tf v]
+  (let [auto? (boolean v)]
+    (.put (.getProperties tf) ::auto-width? auto?)
+    (when auto?
+      (sync-selectable-width! tf))))
+
+(defn- install-selectable-text! [^TextField tf]
+  (let [props (.getProperties tf)]
+    (when-not (.get props ::selectable-installed)
+      (.put props ::selectable-installed true)
+      (.setEditable tf false)
+      (.setFocusTraversable tf false)
+      (let [on-change (reify ChangeListener
+                        (changed [_ _ _ _]
+                          (sync-selectable-width! tf)))]
+        (.addListener (.textProperty tf) on-change)
+        (.addListener (.fontProperty tf) on-change)
+        (.addListener (.sceneProperty tf) on-change)
+        (.addListener (.insetsProperty tf) on-change))
+      (sync-selectable-width! tf))))
+
+(def ^:private base-selectable-text-lifecycle
+  (composite/describe TextField
+    :ctor []
+    :prop-order {:cloview/auto-width? 0 :text 1}
+    :props (merge fx.text-field/props
+                  {:text (prop/make (mutator/setter
+                                     (fn [^TextField tf text]
+                                       (set-text-preserving-caret! tf text)
+                                       (sync-selectable-width! tf)))
+                                    lifecycle/scalar
+                                    :default "")
+                   :cloview/auto-width? (prop/make (mutator/setter set-selectable-auto-width!)
+                                                   lifecycle/scalar
+                                                   :default true)})))
+
+(def selectable-text
+  (lifecycle/annotate
+   (with-meta
+     [::selectable-text base-selectable-text-lifecycle]
+     {`lifecycle/create
+      (fn [[_ base] desc opts]
+        (let [comp (lifecycle/create base desc opts)]
+          (when-some [inst (component/instance comp)]
+            (when (instance? TextField inst)
+              (install-selectable-text! inst)))
+          comp))
+      `lifecycle/advance
+      (fn [[_ base] comp desc opts]
+        (let [c (lifecycle/advance base comp desc opts)]
+          (when-some [inst (component/instance c)]
+            (when (instance? TextField inst)
+              (sync-selectable-width! inst)))
+          c))
+      `lifecycle/delete
+      (fn [[_ base] comp opts]
+        (lifecycle/delete base comp opts))})
+   :cloview/selectable-text))
 
 ;; ---------------------------------------------------------------------------
 ;; Controlled Slider
@@ -473,6 +554,7 @@
   {:cloview/scroll-pane scroll-pane
    :cloview/text-field text-field
    :cloview/text-area text-area
+   :cloview/selectable-text selectable-text
    :cloview/slider slider
    :cloview/image-view image-view
    :cloview/interactive-plot plot-canvas/interactive-plot

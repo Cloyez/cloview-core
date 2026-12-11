@@ -14,7 +14,8 @@
 
   `counting` wraps a fn with a call counter, so tests and benchmarks can prove that a
   derivation was not recomputed (benchmark ARCH-004 evidence)."
-  (:require [cloview.core.tree :as t]))
+  (:require [cloview.core.i18n :as i18n]
+            [cloview.core.tree :as t]))
 
 (defn memo-last
   "Single-entry cache of `f`: returns the previous result when the arguments are `=` to
@@ -31,18 +32,20 @@
 
 (defn memo-view
   "Memoized sub-view function returning a pre-normalized canonical node (`t/normalize`).
-  When called again with `=` arguments (short-circuiting on `identical?` slices), returns
-  the exact `identical?` normalized node reference so `t/normalize`, `cloview.javafx.cljfx`
-  and `cloview.core.reconcile` skip the entire subtree in O(1)."
+  When called again with `=` arguments (short-circuiting on `identical?` slices) under the
+  same active `i18n/*locale*` and component registry generation, returns the exact
+  `identical?` normalized node reference so `t/normalize`, `cloview.javafx.cljfx` and
+  `cloview.core.reconcile` skip the entire subtree in O(1)."
   [f]
   (let [cache (atom nil)]
     (fn [& args]
       (let [c @cache
-            ver (t/components-version)]
-        (if (and (some? c) (= (:ver c) ver) (= (:args c) args))
+            ver (t/components-version)
+            loc i18n/*locale*]
+        (if (and (some? c) (= (:ver c) ver) (= (:locale c) loc) (= (:args c) args))
           (:node c)
           (let [n (t/normalize (apply f args))]
-            (reset! cache {:ver ver :args args :node n})
+            (reset! cache {:ver ver :locale loc :args args :node n})
             n))))))
 
 (defn counting

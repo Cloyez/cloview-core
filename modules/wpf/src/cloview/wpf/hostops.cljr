@@ -42,13 +42,14 @@
 (import '[System.ComponentModel DependencyPropertyDescriptor]
         '[System.Windows FrameworkElement UIElement Visibility HorizontalAlignment
           VerticalAlignment TextWrapping RoutedEventHandler]
-        '[System.Windows.Controls Border Grid RowDefinition ColumnDefinition ScrollViewer
-          ScrollBarVisibility TextBlock Button TextBox PasswordBox CheckBox ComboBox Image
-          GridSplitter TabControl TabItem StackPanel Panel UIElementCollection WrapPanel
-          ProgressBar Slider TextChangedEventHandler SelectionChangedEventHandler]
+        '[System.Windows.Controls Border ContextMenu Grid RowDefinition ColumnDefinition
+          MenuItem ScrollViewer ScrollBarVisibility Separator TextBlock Button TextBox
+          PasswordBox CheckBox ComboBox Image GridSplitter TabControl TabItem StackPanel
+          Panel UIElementCollection WrapPanel ProgressBar Slider TextChangedEventHandler
+          SelectionChangedEventHandler]
         '[System.Windows.Controls.Primitives DragCompletedEventHandler RangeBase ToggleButton]
         '[System.Windows.Input KeyEventHandler MouseButtonEventHandler Key]
-        '[System.Windows.Media Stretch]
+        '[System.Windows.Media Brushes Stretch]
         '[System.Windows.Media.Imaging BitmapCacheOption BitmapImage])
 
 ;; ---------------------------------------------------------------------------
@@ -462,7 +463,19 @@
       (apply-divider-style! b)
       b)
 
-    :ui/text (TextBlock.)
+    :ui/text
+    (if (boolean (get-in node [:props :selectable?]))
+      (let [tb (doto (TextBox.)
+                 (.set_IsReadOnly true)
+                 (.set_IsReadOnlyCaretVisible false)
+                 (.set_IsTabStop false)
+                 (.set_BorderThickness (System.Windows.Thickness. 0.0))
+                 (.set_Background Brushes/Transparent)
+                 (.set_Padding (System.Windows.Thickness. 0.0))
+                 (.set_VerticalContentAlignment VerticalAlignment/Center))]
+        (st-swap! tb assoc :selectable-text? true)
+        tb)
+      (TextBlock.))
 
     :ui/button
     (let [btn (Button.)]
@@ -586,14 +599,44 @@
 (def ^:private text-bearing #{:ui/text :ui/button :ui/text-input :ui/text-area :ui/checkbox
                               :ui/switch :ui/toggle :ui/select :ui/tab})
 
+(defn- apply-context-menu! [ops-state ^FrameworkElement el items]
+  (if (empty? items)
+    (.set_ContextMenu el nil)
+    (let [cm (ContextMenu.)
+          cm-items (.Items cm)]
+      (doseq [item items]
+        (if (or (:divider? item) (:separator? item))
+          (.Add cm-items (Separator.))
+          (let [mi (MenuItem.)
+                on-press (:on-press item)]
+            (.set_Header mi (str (or (:label item) "")))
+            (.set_IsEnabled mi (not (boolean (:disabled? item))))
+            (when-some [tid (:test-id item)]
+              (wpf/set-test-id! mi tid))
+            (when (some? on-press)
+              (.add_Click mi
+                          (gen-delegate RoutedEventHandler [_ _]
+                            (when-some [d (:dispatch! @ops-state)]
+                              (t/emit! d on-press :none nil)))))
+            (.Add cm-items mi))))
+      (.set_ContextMenu el cm))))
+
 (defn- patch! [ops-state el tag changed prev]
   (when (contains? changed :test-id) (wpf/set-test-id! el (:test-id changed)))
   (when (contains? changed :disabled?) (wpf/set-dp! el "IsEnabled" (when (:disabled? changed) false)))
+  (when (and (contains? changed :context-menu) (instance? FrameworkElement el))
+    (apply-context-menu! ops-state el (:context-menu changed)))
   (when (contains? changed :style)
     (when-not (contains? #{:ui/modal :ui/native :ui/button :ui/divider
                            :ui/interactive-plot :ui/webview
                            :ui/markdown-view :ui/stream-view} tag)
-      (wpf/apply-style! el (:style changed) (contains? text-bearing tag))))
+      (let [eff-style (if (and (= tag :ui/text) (:selectable-text? (st el)))
+                        (merge {:background "transparent"
+                                :border {:width 0 :color "transparent"}
+                                :padding 0}
+                               (:style changed))
+                        (:style changed))]
+        (wpf/apply-style! el eff-style (contains? text-bearing tag)))))
   (case tag
     (:ui/column :ui/row)
     (do (st-swap! el update :props merge (select-keys changed [:gap :align :justify]))
@@ -627,10 +670,15 @@
           (wpf/set-dp! c "VerticalAlignment" v))))
 
     :ui/text
-    (let [^TextBlock tb el]
-      (when (contains? changed :text) (.set_Text tb (str (:text changed))))
-      (when (contains? changed :wrap?)
-        (.set_TextWrapping tb (if (:wrap? changed) TextWrapping/Wrap TextWrapping/NoWrap))))
+    (if (:selectable-text? (st el))
+      (let [^TextBox tb el]
+        (when (contains? changed :text) (.set_Text tb (str (:text changed))))
+        (when (contains? changed :wrap?)
+          (.set_TextWrapping tb (if (:wrap? changed) TextWrapping/Wrap TextWrapping/NoWrap))))
+      (let [^TextBlock tb el]
+        (when (contains? changed :text) (.set_Text tb (str (:text changed))))
+        (when (contains? changed :wrap?)
+          (.set_TextWrapping tb (if (:wrap? changed) TextWrapping/Wrap TextWrapping/NoWrap)))))
 
     :ui/button
     (do (when (contains? changed :label) (.set_Content ^Button el (str (:label changed))))
@@ -879,12 +927,13 @@
   `:modern`) and `:theme` (`:light` default, `:dark`) configure preset styling; optional
   `:theme-state` atom (`{:design :theme}`) dynamically updates live themed elements when
   the app's runtime design or colour mode changes."
-  [{:keys [overlay-layer design theme theme-state]
+  [{:keys [overlay-layer design theme theme-state dispatch!]
     :or {design :fluent theme :light}}]
   (let [ts (when theme-state @theme-state)
         ops-state (atom {:overlay-layer overlay-layer
                          :design (or (:design ts) design)
                          :theme (or (:theme ts) theme)
+                         :dispatch! dispatch!
                          :buttons #{}
                          :modals #{}
                          :webviews #{}

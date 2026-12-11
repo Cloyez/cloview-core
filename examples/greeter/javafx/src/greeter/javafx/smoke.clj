@@ -12,8 +12,11 @@
   (:require [cljfx.api :as fx]
             [clojure.string :as str]
             [cloview.core.components :as comp]
+            [cloview.core.i18n :as i18n]
+            [cloview.core.memo :as memo]
             [cloview.core.store :as st]
             [cloview.core.stream :as stream]
+            [cloview.fx.clipboard :as clipboard]
             [cloview.javafx.app :as app]
             [cloview.javafx.plot-canvas :as plot-canvas]
             [cloview.javafx.stream-view :as stream-view]
@@ -28,11 +31,12 @@
            [javafx.event Event]
            [javafx.geometry Orientation]
            [javafx.scene Cursor Node Parent Scene]
-           [javafx.scene.control Button CheckBox ComboBox Label ProgressBar ScrollPane Separator
-            Slider SplitPane Tab TabPane TextArea TextField ToggleButton]
+           [javafx.scene.control Button CheckBox ComboBox ContextMenu Label MenuItem ProgressBar
+            ScrollPane Separator SeparatorMenuItem Slider SplitPane Tab TabPane TextArea TextField
+            ToggleButton]
            [javafx.scene.effect DropShadow]
            [javafx.scene.image ImageView]
-           [javafx.scene.input ScrollEvent ScrollEvent$HorizontalTextScrollUnits
+           [javafx.scene.input ContextMenuEvent ScrollEvent ScrollEvent$HorizontalTextScrollUnits
             ScrollEvent$VerticalTextScrollUnits]
            [javafx.scene.layout StackPane]
            [javafx.scene.paint Color]
@@ -1026,6 +1030,153 @@
       (stream/close-and-evict! :s4-jfx/log-b)
       (stream/close-and-evict! :s4-jfx/md-stream))))
 
+(def ^:private ux-i18n-catalog
+  (i18n/make-catalog
+   {:ux/window-title {:en "Domain Desk"
+                      :zh-Hant "域名工作台"
+                      :zh-Hans "域名工作台"}
+    :ux/active-domain {:en "Active domain: {domain}"
+                       :zh-Hant "當前域名：{domain}"
+                       :zh-Hans "当前域名：{domain}"}}))
+
+(def ^:private ux-tr* (i18n/tr ux-i18n-catalog))
+
+(def ^:private ux-memo-banner*
+  (memo/memo-view
+   (fn [domain]
+     [:ui/text {:test-id "ux-greeting"
+                :text (ux-tr* :ux/active-domain {:domain domain})}])))
+
+(def ^:private ux-handlers
+  {:events-fx
+   {:ux/copy-domain
+    (fn [_ [_ domain]]
+      {:clipboard/copy {:text domain
+                        :on-success [:ux/copied]}})}
+   :events-db
+   {:ux/copied (fn [db [_ s]] (update db :copied-items conj s))
+    :ux/card-action (fn [db [_ act]] (update db :card-actions conj act))}})
+
+(defn- ux-smoke-view [db]
+  (let [domain (:domain db "research.acm.org")]
+    [:ui/column {:gap 8 :style {:padding 10} :test-id "ux-root"}
+     [:cloview/locale-switcher {:test-id "ux-lang"
+                                :selected (:cloview/locale db :en)}]
+     (ux-memo-banner* domain)
+     [:cloview/task-steps {:test-id "ux-steps"
+                           :summary "Pipeline"
+                           :steps [{:id :s1 :title "Fetch" :status :done}
+                                   {:id :s2 :title "Verify" :status :in-progress}]}]
+     [:cloview/approval-banner {:test-id "ux-approval"
+                                :gate-id "g-ux"
+                                :title "Confirm"
+                                :on-approve [:ux/card-action]
+                                :on-reject [:ux/card-action]}]
+     [:cloview/card {:test-id "ux-card"
+                     :title "Domain Entry"
+                     :context-menu [{:key :inspect
+                                     :label "Inspect Card"
+                                     :on-press [:ux/card-action :inspect]}
+                                    {:divider? true}
+                                    {:key :archive
+                                     :label "Archive"
+                                     :disabled? true
+                                     :on-press [:ux/card-action :archive]}]}
+      [:ui/row {:gap 8 :align :center}
+       [:ui/text {:test-id "ux-domain"
+                  :text domain
+                  :selectable? true
+                  :context-menu [{:key :copy
+                                  :label "Copy Domain"
+                                  :on-press [:ux/copy-domain domain]}]}]]]]))
+
+(defn- i18n-and-clipboard-ux-checks! [rep]
+  (comp/register!)
+  (i18n/register!)
+  (st/register-handlers! ux-handlers)
+  (clipboard/reset-memory-clipboard!)
+  (let [errors (atom [])
+        store (st/create-store {:db {:cloview/locale :en
+                                     :domain "research.acm.org"
+                                     :copied-items []
+                                     :card-actions []}})
+        ^Stage stage (mount! store ux-smoke-view "Domain Desk" errors
+                             {:install-effects? true
+                              :design :modern
+                              :title-fn (fn [_db] (ux-tr* :ux/window-title))})]
+    (layout-stage! stage)
+    (report/check! rep "i18n/initial-en-title-and-memo-text"
+                   ["Domain Desk" "Active domain: research.acm.org" "1/2 steps"]
+                   (on-fx #(vector (.getTitle stage)
+                                   (.getText ^Label (lookup stage "ux-greeting"))
+                                   (.getText ^Label (lookup stage "ux-steps/progress/text"))))
+                   {:critical? false})
+    ;; Switch live to :zh-Hant via :cloview/locale-switcher pill
+    (on-fx #(.fire ^Button (lookup stage "ux-lang/zh-Hant")))
+    (settle!)
+    (report/check! rep "i18n/switch-zh-hant-updates-title-memo-and-composites"
+                   [:zh-Hant "域名工作台" "當前域名：research.acm.org" "已完成 1/2 步" "[需人工審批]"]
+                   (on-fx #(vector (:cloview/locale (st/db store))
+                                   (.getTitle stage)
+                                   (.getText ^Label (lookup stage "ux-greeting"))
+                                   (.getText ^Label (lookup stage "ux-steps/progress/text"))
+                                   (.getText ^Label (lookup stage "ux-approval/badge/text"))))
+                   {:critical? false})
+    ;; Switch live to :zh-Hans via :cloview/locale-switcher pill
+    (on-fx #(.fire ^Button (lookup stage "ux-lang/zh-Hans")))
+    (settle!)
+    (report/check! rep "i18n/switch-zh-hans-updates-memo-and-composites"
+                   [:zh-Hans "域名工作台" "当前域名：research.acm.org" "已完成 1/2 步" "[需人工审批]"]
+                   (on-fx #(vector (:cloview/locale (st/db store))
+                                   (.getTitle stage)
+                                   (.getText ^Label (lookup stage "ux-greeting"))
+                                   (.getText ^Label (lookup stage "ux-steps/progress/text"))
+                                   (.getText ^Label (lookup stage "ux-approval/badge/text"))))
+                   {:critical? false})
+    ;; Verify selectable :ui/text (read-only TextField + exact glyph width + ContextMenu)
+    (let [^Node dom-node (on-fx #(lookup stage "ux-domain"))
+          ^Node card-node (on-fx #(lookup stage "ux-card"))]
+      (report/check! rep "ux/selectable-text-readonly-textfield-and-width"
+                     [true false false "research.acm.org" true]
+                     (on-fx #(let [^TextField tf dom-node]
+                               [(instance? TextField dom-node)
+                                (.isEditable tf)
+                                (.isFocusTraversable tf)
+                                (.getText tf)
+                                (> (.getPrefWidth tf) 40.0)]))
+                     {:critical? false})
+      (on-fx #(let [^TextField tf dom-node
+                    ^ContextMenu cm (.getContextMenu tf)
+                    ^MenuItem mi (first (.getItems cm))]
+                (.fire mi)))
+      (settle!)
+      (report/check! rep "ux/context-menu-copy-and-clipboard-fx"
+                     ["research.acm.org" ["research.acm.org"]]
+                     [(clipboard/last-copied-text)
+                      (:copied-items (st/db store))]
+                     {:critical? false})
+      ;; Verify :cloview/card Region right-click ContextMenuEvent
+      (on-fx #(Event/fireEvent
+               card-node
+               (ContextMenuEvent. ContextMenuEvent/CONTEXT_MENU_REQUESTED
+                                  12.0 12.0 120.0 120.0 false nil)))
+      (settle!)
+      (report/check! rep "ux/card-context-menu-items-and-dispatch"
+                     [3 true true [:inspect]]
+                     (on-fx #(let [^ContextMenu cm (.get (.getProperties card-node)
+                                                         :cloview.javafx.app/region-context-menu)
+                                   items (when cm (vec (.getItems cm)))
+                                   ^MenuItem first-mi (first items)
+                                   ^MenuItem third-mi (nth items 2 nil)]
+                               (when first-mi (.fire first-mi))
+                               [(count items)
+                                (instance? SeparatorMenuItem (second items))
+                                (boolean (and third-mi (.isDisable third-mi)))
+                                (:card-actions (st/db store))]))
+                     {:critical? false}))
+    (report/check! rep "ux/render-errors" [] @errors {:critical? false})
+    (on-fx #(.close stage))))
+
 (defn run-smoke! [out]
   (g/register!)
   (ks/register!)
@@ -1059,6 +1210,11 @@
       (stage4-checks! rep)
       (catch Throwable e
         (swap! rep update :checks conj {:id "stage4/run" :ok false :critical false :actual (str e)})
+        (.printStackTrace e)))
+    (try
+      (i18n-and-clipboard-ux-checks! rep)
+      (catch Throwable e
+        (swap! rep update :checks conj {:id "i18n-clipboard-ux/run" :ok false :critical false :actual (str e)})
         (.printStackTrace e)))
     (let [final (report/finish rep started (report/now-ms))]
       (report/write-json! out final)

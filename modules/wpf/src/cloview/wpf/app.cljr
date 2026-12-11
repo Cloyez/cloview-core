@@ -21,6 +21,7 @@
   maintains and tunes only the Fluent/design-preset baseline — classic non-Fluent WPF
   visual styles are not maintained)."
   (:require [clojure.string :as str]
+            [cloview.core.i18n :as i18n]
             [cloview.core.reconcile :as r]
             [cloview.core.store :as st]
             [cloview.core.stream :as stream]
@@ -28,13 +29,14 @@
             [cloview.wpf.dispatch :as dispatch]
             [cloview.wpf.hostops :as hostops]
             [cloview.wpf.interop :as wpf]
+            [cloview.fx.clipboard :as clipboard]
             [cloview.fx.file :as file]
             [cloview.fx.http :as http]
             [cloview.fx.lan-sync :as lan-sync]
             [cloview.fx.storage :as storage]
             [cloview.fx.timer :as timer]))
 
-(import '[System.Windows Application Window WindowStartupLocation SizeToContent]
+(import '[System.Windows Application Clipboard Window WindowStartupLocation SizeToContent]
         '[System.Windows.Controls Border Grid])
 
 (defn- pick-files! [{:keys [title extensions multiple? on-picked on-cancel]} {:keys [dispatch!]}]
@@ -49,16 +51,33 @@
       (when on-cancel (dispatch! on-cancel)))))
 
 (defn install-effects!
-  "Install every host effect for the CLR (incl. the WPF :file/pick)."
+  "Install every host effect for the CLR (incl. the WPF :file/pick and OS clipboard)."
   [{:keys [app-id] :or {app-id "cloview"}}]
-  (timer/install!)
-  (http/install!)
-  (storage/install! {:app-id app-id})
-  (file/install! {:app-id app-id})
-  (lan-sync/install!)
-  (st/reg-fx :file/pick pick-files!)
-  (stream/set-executor! (dispatch/executor (dispatch/current-dispatcher)))
-  :installed)
+  (let [disp (dispatch/current-dispatcher)]
+    (timer/install!)
+    (http/install!)
+    (storage/install! {:app-id app-id})
+    (file/install! {:app-id app-id})
+    (lan-sync/install!)
+    (clipboard/install!)
+    (clipboard/set-backend!
+     {:copy! (fn [s]
+               (let [write! (fn []
+                              (try
+                                (Clipboard/SetDataObject (str s) false)
+                                (catch System.Exception _ nil)))]
+                 (if (.CheckAccess disp)
+                   (write!)
+                   (dispatch/post! disp write!))))
+      :read! (fn []
+               (when (.CheckAccess disp)
+                 (try
+                   (when (Clipboard/ContainsText)
+                     (Clipboard/GetText))
+                   (catch System.Exception _ nil))))})
+    (st/reg-fx :file/pick pick-files!)
+    (stream/set-executor! (dispatch/executor disp))
+    :installed))
 
 (defn env-fluent-default
   "Default Fluent flag from `CLOVIEW_WPF_FLUENT` (true unless \"0\" or \"false\")."
@@ -221,15 +240,34 @@
      :has-db-theme? (or (some? db-design) (some? db-raw-mode))
      :explicit-surface? explicit-surface?}))
 
+(defn effective-window-title
+  "Resolve effective window title string from `opts` and current `db`."
+  [opts db]
+  (let [eff-locale (i18n/effective-locale opts db)]
+    (binding [i18n/*locale* eff-locale]
+      (cond
+        (fn? (:title-fn opts))
+        (str ((:title-fn opts) db))
+
+        (and (map? db) (seq (str (:cloview/title db ""))))
+        (str (:cloview/title db))
+
+        :else
+        (str (or (:title opts) "cloview"))))))
+
 (defn mount!
   "Mount `view` (db -> hiccup) for `store` into `window` (created when absent).
   Returns {:window :rctx :flush! :unmount! :counter} — :counter is an atom with
   HostOps call counts (create/patch/children/slot/destroy)."
   [{:keys [store view window] :as opts}]
-  (let [init-spec (effective-theme-spec opts (st/db store))
+  (let [init-db (st/db store)
+        init-spec (effective-theme-spec opts init-db)
+        init-title (effective-window-title opts init-db)
         design (:design init-spec)
         eff-theme (:mode init-spec)
-        init-window-opts (cond-> (assoc opts :theme (:raw-mode init-spec))
+        init-window-opts (cond-> (assoc opts
+                                        :theme (:raw-mode init-spec)
+                                        :title init-title)
                            (:explicit-surface? init-spec) (assoc :design design))
         window (if window
                  (do (when (or (contains? opts :fluent?)
@@ -238,8 +276,13 @@
                        (apply-theme-mode! window init-window-opts))
                      (when (or (contains? opts :design) (:has-db-theme? init-spec))
                        (apply-window-design-surface! window init-window-opts))
+                     (when (or (contains? opts :title)
+                               (fn? (:title-fn opts))
+                               (and (map? init-db) (seq (str (:cloview/title init-db "")))))
+                       (.set_Title ^Window window init-title))
                      window)
                  (make-window init-window-opts))
+        applied-title (atom (.Title ^Window window))
         d (dispatch/current-dispatcher)
         root (Grid.)
         content-host (Border.)
@@ -250,12 +293,14 @@
         theme-state (atom {:design design :theme eff-theme})
         applied-theme (atom [design (:raw-mode init-spec)])
         counter (atom {})
+        dispatch! (fn [e] (st/dispatch! store e))
         ops (r/counting-ops (hostops/wpf-host-ops {:overlay-layer overlay-layer
                                                    :design design
                                                    :theme eff-theme
-                                                   :theme-state theme-state})
+                                                   :theme-state theme-state
+                                                   :dispatch! dispatch!})
                             counter)
-        rctx (r/create-reconciler ops {:dispatch! (fn [e] (st/dispatch! store e))})
+        rctx (r/create-reconciler ops {:dispatch! dispatch!})
         sync-theme! (fn [cur-db]
                       (let [{:keys [fluent? design raw-mode mode explicit-surface?]}
                             (effective-theme-spec opts cur-db)]
@@ -275,7 +320,13 @@
         render! (fn []
                   (let [cur-db (st/db store)
                         _ (sync-theme! cur-db)
-                        h (r/render! rctx (view cur-db))]
+                        eff-locale (i18n/effective-locale opts cur-db)
+                        next-title (effective-window-title opts cur-db)
+                        _ (when (not= next-title @applied-title)
+                            (reset! applied-title next-title)
+                            (.set_Title ^Window window next-title))
+                        h (binding [i18n/*locale* eff-locale]
+                            (r/render! rctx (view cur-db)))]
                     (when-not (identical? h (.Child content-host))
                       (.set_Child content-host h))))
         schedule! (dispatch/coalescer d render!)
