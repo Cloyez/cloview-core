@@ -1,6 +1,6 @@
 ;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 (ns cloview.licensing.gate
-  "The gate decision (docs/LICENSING.md §2): may this feature run now? Pure.
+  "The gate decision (docs/02.Reference/50.licensing.md): may this feature run now? Pure.
 
   Gate specs:
     {:mode :hard}                        runs only with a licence that unlocks it

@@ -2,7 +2,7 @@
 (ns cloview.bridge.manifest
   "backend-manifest.json — the contract a backend (Java, C#, Dart, ... anything that can
   read stdin and write stdout) follows to be started by the cloview launcher
-  (docs/POLYGLOT_BACKEND_ARCHITECTURE.md §4).
+  (docs/02.Reference/30.polyglot-bridge.md).
 
     {
       \"manifest_version\": 1,

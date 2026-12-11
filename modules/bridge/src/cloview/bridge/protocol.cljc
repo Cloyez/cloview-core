@@ -1,6 +1,6 @@
 ;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 (ns cloview.bridge.protocol
-  "Wire format of the cloview backend bridge (docs/POLYGLOT_BACKEND_ARCHITECTURE.md §3).
+  "Wire format of the cloview backend bridge (docs/02.Reference/30.polyglot-bridge.md).
 
   JSON-RPC 2.0 messages, one per line (newline-delimited JSON, UTF-8) on the backend's
   stdin (GUI -> backend) and stdout (backend -> GUI). stderr is free-form log text.

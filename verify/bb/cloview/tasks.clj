@@ -213,3 +213,34 @@
               (when-let [[_ minor] (and (zero? exit) (re-find #"Python 3\.(\d+)" (str out err)))]
                 (when (>= (parse-long minor) 7) cmd)))))
         [["python3"] ["python"] ["py" "-3"]]))
+
+;; ---------------------------------------------------------------------------
+;; Documentation site (clogem-press)
+
+(defn clogem-press-config
+  "Locate clogem-press's bb.edn from CLOGEM_PRESS_DIR, .clogem-press-engine,
+  ../clogem-press, or ../../Clogem/clogem-press."
+  []
+  (let [env-dir (some-> (System/getenv "CLOVIEW_CLOGEM_PRESS_DIR") str/trim not-empty)
+        env-dir (or (some-> (System/getenv "CLOGEM_PRESS_DIR") str/trim not-empty) env-dir)
+        candidates (if env-dir
+                     [env-dir]
+                     [".clogem-press-engine"
+                      "../clogem-press"
+                      "../../Clogem/clogem-press"])
+        found (some (fn [d]
+                      (let [cfg (fs/path d "bb.edn")]
+                        (when (fs/exists? cfg) (str cfg))))
+                    candidates)]
+    (or found
+        (throw (ex-info (str "clogem-press checkout not found (checked: "
+                             (str/join ", " candidates)
+                             "). Set CLOGEM_PRESS_DIR=/path/to/clogem-press or clone Cloyez/clogem-press to ../clogem-press.")
+                        {:checked candidates})))))
+
+(defn clogem-press!
+  "Invoke a clogem-press bb task against `--site-dir docs`."
+  [task & args]
+  (let [bb-bin (or (some-> (fs/which "bb") str) "bb")
+        cfg    (clogem-press-config)]
+    (apply p/shell bb-bin "--config" cfg task "--site-dir" "docs" args)))

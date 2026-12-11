@@ -6,7 +6,7 @@ and packs the results into one zip to upload for review.
 
 What the run of 2026-10-25 found (Stage 2-2b tree, before the repository split), and
 what was fixed, is in
-[`docs/WINDOWS_VERIFICATION_REPORT.md`](docs/WINDOWS_VERIFICATION_REPORT.md): it passed
+[`history/WINDOWS_VERIFICATION_REPORT.md`](history/WINDOWS_VERIFICATION_REPORT.md): it passed
 every step on all three hosts, including the fitness benchmark on Dart (report §8).
 Since 2026-10-26 the script also runs on a GitHub-hosted Windows runner, started by
 hand (`.github/workflows/windows-harness.yml`); its first green run there passed all

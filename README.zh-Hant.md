@@ -4,14 +4,16 @@
 
 [English](README.md) | **繁體中文** | [简体中文](README.zh-Hans.md)
 
-cloview 是一套使用 `.cljc` 編寫的聲明式桌面 UI 與應用架構層：常規介面直接渲染為操作系統底層工具包的原生控件，無需捆綁龐大的瀏覽器內核。本倉庫 **cloview-core** 是框架核心，涵蓋各宿主適配器、通用設計系統、跨語言後台進程橋接（Mode B）、離線加密授權以及 `bb init` 項目初始化工具。可直接運行的完整參考應用與作品畫廊位於配套的 MIT 授權倉庫 [cloview-examples]。
+**[官方手冊](https://cloyez.github.io/cloview-core/zh-Hant/)** | **[宿主選型器與 AI 提示詞構建器](https://cloyez.github.io/cloview-core/selector.html)** | **[支援頁面](https://cloyez.github.io/_sites/cloview/zh-Hant/)** | **[參考案例庫 (MIT)][cloview-examples]**
+
+cloview 是一套使用 `.cljc` 編寫的聲明式桌面 UI 與應用架構層：常規介面直接渲染為操作系統底層工具包的原生控件，無需捆綁龐大的瀏覽器內核。本倉庫 **cloview-core** 是框架核心，涵蓋各宿主適配器、通用設計系統、原生多語言國際化、高頻流式視圖、互動圖表、跨語言後台進程橋接（Mode B）、離線加密授權以及 `bb init` 項目初始化工具。可直接運行的完整參考應用與作品畫廊位於配套的 MIT 授權倉庫 [cloview-examples]。
 
 | 宿主目標 (Host) | 語言運行時 | 原生 UI 技術棧 | 核心模組 |
 |---|---|---|---|
 | JVM · JavaFX | Clojure 1.12 | JavaFX，基於 [cljfx](https://github.com/cljfx/cljfx)（Windows、macOS、Linux） | `modules/javafx` |
 | CLR · WPF | ClojureCLR 1.12.6 | 基於 `.NET 10` 的 WPF（Windows 10 / 11） | `modules/wpf` |
 
-**按需選用、功能凍結的目標 — Flutter (ClojureDart)：** `modules/flutter` 完整保留了 V1 對齊基線（`core`、`fx`、桌面端 `bridge`、`licensing`、`bb init --target flutter` 以及 `greeter`、`fitness`、`quant`），並在 `main` 分支持續保持全綠；Stage 3+ 的活躍開發聚焦於 **JVM (JavaFX)** 與 **CLR (WPF)** 雙桌面宿主。背景說明與運行命令見 [`docs/FLUTTER_TARGET.md`](docs/FLUTTER_TARGET.md)。
+**按需選用的功能凍結目標 — Flutter (ClojureDart)：** `modules/flutter` 覆蓋核心基礎控件、標準宿主副作用、桌面端 Mode B 橋接、離線授權、`bb init --target flutter` 以及 `greeter`、`fitness`、`quant`，並在 `main` 分支持續保持全綠；現時桌面新特性持續演進聚焦於 **JVM (JavaFX)** 與 **CLR (WPF)** 雙桌面宿主。背景說明與運行命令見 **[Flutter 凍結目標參考](https://cloyez.github.io/cloview-core/zh-Hant/pages/ref-flutter/)**（[`docs/02.Reference/60.flutter-baseline.zh-Hant.md`](docs/02.Reference/60.flutter-baseline.zh-Hant.md)）。
 
 ## 桌面技術棧戰略權衡：為何選擇 Cloview，以及如何選型 Target Host？
 
@@ -69,7 +71,7 @@ Electron、WPF 與 JavaFX 並非「優劣之分」，它們本質上是在用不
 
 1. **Windows 原生質素與「靜默 .NET 企業內聯網 / 金融桌面場景」（`ClojureCLR · WPF`）：** 常駐記憶體僅 `40-120 MB`、冷啟動不到 1 秒、預設啟用 `.NET 9 / .NET 10` 官方內置 Fluent `ThemeMode`，並能同進程零拷貝調用 `.NET`、Win32、COM/Excel 與高速 `System.IO`。更關鍵的是，在不少**金融、量化交易、貿易、製造業及微軟技術棧企業的 Windows 內聯網環境中，出於 IT 安全白名單管控或對 Oracle 商用 Java 授權審計的顧忌，員工終端機嚴禁私自安裝獨立 JVM**——依託系統原生 `.NET` 的 WPF 程式在這類場景下具備最低的合規落地阻力。
 2. **跨平台桌面交付與 JVM 算力生態（`Clojure/JVM · JavaFX`）：** 一套程式碼覆蓋 **Windows、Linux 與 macOS**（`100-220 MB` 記憶體，`60-130 MB` `jpackage` 自包含套件），天然銜接 Java 與 Scicloj 數據科學生態。**JDK 選型與合規建議：** 選用 JavaFX 時，推薦使用 **BellSoft Liberica Full JDK（建議 21+ LTS 版本）**——該發行版採用開源 `GPLv2+CE` 授權，出廠即完整內置與 JDK 版本嚴格對齊的 LTS OpenJFX 模組（涵蓋 `javafx.controls`、`javafx.web`、`jdk.jsobject`）——並透過 `jpackage` 封裝自包含運行環境映像分發，既無需終端用家安裝獨立 JVM，亦徹底免除 Oracle 商業 Java 審計風險。
-3. **Vibe-Coding 與既有程式碼快速產品化槓桿（雙端共享核心優勢）：** 兩個宿主均已配備完全跑通的實戰參考案例（`Fitness`、`Quant`、`Analytics`、`Fund`）、持續維護的組件庫、`bb init` 工程模板與現成的桌面工程基建——無論既有業務邏輯或實驗腳本是用 **R、Python、Scicloj、Java 還是 .NET** 編寫，均可透過 **Mode B** 標準進程橋接直接整合，免去從零造輪子處理進程通訊、多圖區間同步縮放、雙向 `WebView`、離線授權，以及後續 Stage 4 的混合 Markdown+HTML 閱讀器、高頻流式視圖（`:ui/stream-view`）與多狀態任務進度視圖（`:cloview/task-steps`）。
+3. **Vibe-Coding 與既有程式碼快速產品化槓桿（雙端共享核心優勢）：** 兩個宿主均已配備完全跑通的實戰參考案例（`Fitness`、`Quant`、`Analytics`、`Fund`、`NetLedger`）、持續維護的複合組件庫、`bb init` 工程模板與現成的桌面工程基建——無論既有業務邏輯或實驗腳本是用 **R、Python、Go、Scicloj、Java 還是 .NET** 編寫，均可透過 **Mode B** 標準進程橋接直接整合，免去從零造輪子處理進程通訊、多圖區間同步縮放、雙向 `WebView`、離線授權、混合 Markdown+HTML 閱讀器（`:ui/markdown-view`）、高頻環形緩衝流式視圖（`:ui/stream-view`）以及工作流審批複合組件（`:cloview/task-steps`、`:cloview/approval-banner`、`:cloview/diff-preview`）。
 
 ![JavaFX 與 WPF 戰略定位矩陣及五維評分卡](docs/assets/tradeoff-javafx-vs-wpf-zh-hant.svg)
 
@@ -85,7 +87,7 @@ Electron、WPF 與 JavaFX 並非「優劣之分」，它們本質上是在用不
 
 1. **一人公司與獨立開發者**：沒有專職 Web 前端團隊，但希望以單人精力交付質素紮實的原生桌面軟件。
 2. **各領域專業人士、研究者與學習者**：為自身工作打造專業分析台、內部增效工具、量化投研終端或本地 AI 知識庫軟件。
-3. **多語言重業務邏輯桌面軟件**：核心計算、統計繪圖或模型推理沉澱在 Clojure / Scicloj、R、Python、Java 或 C#/.NET 中，同時要求桌面介面輕量、靈敏且具原生質感。
+3. **多語言重業務邏輯桌面軟件**：核心計算、統計繪圖或模型推理沉澱在 Clojure / Scicloj、R、Python、Go、Java 或 C#/.NET 中，同時要求桌面介面輕量、靈敏且具原生質感。
 
 ## 設計哲學
 
@@ -93,7 +95,7 @@ Electron、WPF 與 JavaFX 並非「優劣之分」，它們本質上是在用不
 - **預留逃生艙，而非畫地為牢。** 當通用標籤不足以應付定製繪製時，可透過 `:ui/native`、`:ui/interactive-plot`（60-120 fps 原生畫布互動疊層）與 `:ui/webview`（`window.cloview` 雙向橋接孤島）無縫下沉。
 - **務實的語義等價。** 各宿主保持完全一致的狀態機、彈性佈局規則（`effective-grow`）與事件語義，同時尊重各操作系統的原生字體、控件度量與互動直覺，不強求像素級複製。
 - **原生契合 AI 輔助開發。** 標籤詞表（`cloview.core.tree/all-tags`）、事件向量與副作用映射全部是可內省的數據，在開啟 GUI 視窗前即可透過 `clj -M:static-check` 完成跨平台符號與參數靜態檢查。
-- **業務邏輯放在最合適的位置。** 預設在同進程 `.cljc` 中運行（Mode A），亦可透過 JSON-RPC 2.0 標準輸入輸出驅動任意語言編寫的獨立工作進程（[Mode B](docs/POLYGLOT_BACKEND_ARCHITECTURE.md)）。
+- **業務邏輯放在最合適的位置。** 預設在同進程 `.cljc` 中運行（Mode A），亦可透過 JSON-RPC 2.0 標準輸入輸出驅動任意語言編寫的獨立工作進程（[Mode B](https://cloyez.github.io/cloview-core/zh-Hant/pages/ref-bridge/)）。
 
 ## 快速導覽 (Quick Tour)
 
@@ -113,19 +115,22 @@ Electron、WPF 與 JavaFX 並非「優劣之分」，它們本質上是在用不
    (when-some [g (:greeting db)] [:ui/text {:key :greeting :test-id "greeting" :text g}])])
 ```
 
-| 組件層級 | 代表標籤與模組 |
+| 能力分組 | 代表標籤與模組 |
 |---|---|
-| 佈局容器 (`v1-tags`) | `:ui/column`、`:ui/row`、`:ui/grid`（支援 `{:fr w}` 比例列）、`:ui/wrap`、`:ui/scroll`、`:ui/box`、`:ui/align`、`:ui/spacer` |
-| 基礎控件與外殼 (`v1-tags`) | `:ui/text`、`:ui/button`（含 `:variant`）、`:ui/text-input`、`:ui/checkbox`、`:ui/switch`、`:ui/toggle`、`:ui/select`、`:ui/image`（含 `:on-error`）、`:ui/split-view`、`:ui/tabs` / `:ui/tab`、`:ui/modal`、`:ui/native` |
-| 桌面擴展控件 (`desktop-tags`) | `:ui/progress`、`:ui/slider`、`:ui/divider`、`:ui/text-area`、`:ui/interactive-plot`（Tier 1 60-120 fps 原生畫布）、`:ui/webview`（Tier 2 `window.cloview`） |
-| 設計系統、圖表與授權複合組件 | `cloview.core.components`（`card`、`stat-card`、`badge`、`callout`、`chip-group`、`month-grid`、`header-bar`、`view-switcher`、`preference-group`、`action-row`）、`cloview.bridge.plot` / `plot-r`、`cloview.licensing` |
-| Stage 4 預留進階組件 *(規劃中)* | `:ui/markdown-view`（混合 Markdown+HTML 高保真視圖）、`:ui/stream-view` + `cloview.core.stream`、`:cloview/task-steps`、`:cloview/approval-banner`、`AtlantaFX`/`JMetro` + `iNKORE.UI.WPF.Modern` 共融桌面控件 |
+| 核心佈局與基礎控件 | `:ui/column`、`:ui/row`、`:ui/grid`（支援 `{:fr w}` 比例列）、`:ui/wrap`、`:ui/scroll`、`:ui/box`、`:ui/align`、`:ui/spacer`、`:ui/text`（含 `:selectable?`）、`:ui/button`（含 `:variant`）、`:ui/text-input`、`:ui/checkbox`、`:ui/switch`、`:ui/toggle`、`:ui/select`、`:ui/image`（含 `:on-error`）、`:ui/split-view`、`:ui/tabs` / `:ui/tab`、`:ui/modal`、`:ui/native`、桌面端 `:context-menu` |
+| 桌面擴展與富互動控件 | `:ui/progress`、`:ui/slider`、`:ui/divider`、`:ui/text-area`、`:ui/interactive-plot`（Tier 1 60-120 fps 原生畫布）、`:ui/webview`（Tier 2 `window.cloview`）、`:ui/markdown-view`（混合 Markdown+HTML 視圖）、`:ui/stream-view` + `cloview.core.stream` |
+| 設計系統與導航複合組件 | `cloview.core.components`（`card`、`stat-card`、`badge`、`section-header`、`callout`、`chip-group`、`month-grid`、`header-bar`、`view-switcher`、`preference-group`、`action-row`、`locale-switcher`）+ `cloview.core.i18n` |
+| 工作流、審批與流式複合組件 | `:cloview/task-steps`、`:cloview/approval-banner`、`:cloview/diff-preview`、`:cloview/collapsible-drawer`、`cloview.bridge.plot` / `plot-r`、`cloview.licensing` |
 
-> **完整開發指南：** 關於應用狀態架構、內置 `:fx` 副作用、Mode B 多語言混合開發（`Scicloj`、`R`、`Python`、`Java`、`.NET`）、三圖同步縮放以及 `memo-view` `O(1)` 高頻回應優化指南，請參閱 **[`docs/DEVELOPER_MANUAL.md`](docs/DEVELOPER_MANUAL.md)**；全量組件參數與程式碼示例請參閱 **[`docs/COMPONENTS.md`](docs/COMPONENTS.md)**。
+> **完整開發指南與參考：** 請瀏覽線上 **[官方手冊](https://cloyez.github.io/cloview-core/zh-Hant/)**——建議從
+> **[快速上手](https://cloyez.github.io/cloview-core/zh-Hant/pages/guide-start/)**、
+> **[Mode A 與 Mode B 混合開發](https://cloyez.github.io/cloview-core/zh-Hant/pages/guide-hybrid/)**、
+> **[主題、多語言與介面效能](https://cloyez.github.io/cloview-core/zh-Hant/pages/guide-ui-ux/)** 及
+> **[組件、主題與宿主副作用參考](https://cloyez.github.io/cloview-core/zh-Hant/pages/ref-components/)** 開始閱讀。
 
 ## Target Host、操作系統與設計系統選型參考
 
-[![啟動互動式宿主選型器與 AI 提示詞構建器](docs/assets/selector-badge.svg)](https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html)
+[![啟動互動式宿主選型器與 AI 提示詞構建器](docs/assets/selector-badge.svg)](https://cloyez.github.io/cloview-core/selector.html)
 
 ```mermaid
 flowchart TD
@@ -139,15 +144,15 @@ flowchart TD
 按需選用：:design :modern / :fluent / :gnome 或 :stylesheets"]
   CrossLook -- "Linux / GNOME HIG 優先" --> HIG["現時：JavaFX (:design :gnome + HIG 複合組件)
 後續參考宿主：JDK Panama · GTK 4 / Libadwaita (modules/gtk)"]
-  Start --> Mobile{"V1 凍結 AOT / 流動端基線？"}
-  Mobile -- "僅按需選用" --> FL["ClojureDart · Flutter (modules/flutter，凍結於 V1)"]
+  Start --> Mobile{"按需選用的功能凍結 AOT / 流動端目標？"}
+  Mobile -- "僅按需選用" --> FL["ClojureDart · Flutter (modules/flutter，功能凍結)"]
 ```
 
 ### 各宿主開箱預設主題 vs. 按需選用通用設計系統
 
 每個 Target Host 開箱均保留其底層工具包的原生預設主題；同時 `cloview.core.theme` 提供三套跨宿主通用設計系統（`:fluent`、`:gnome`、`:modern`，均支援 `:light` 與 `:dark` 明暗模式），並為未來的 `:apple` 預留了 `:planned` 槽位：
 
-1. **ClojureCLR · WPF (`modules/wpf`，僅限 Windows)：** 預設自動開啟 `.NET 9 / .NET 10` 官方內置 `PresentationFramework.Fluent` `ThemeMode`（`:fluent? true`，可透過 `:fluent? false` 或 `--no-fluent` 關閉），支援按需切換 `:design :fluent | :gnome | :modern`（高階 WinUI 級控件模板將於 Stage 4 融合 `iNKORE.UI.WPF.Modern`）。
+1. **ClojureCLR · WPF (`modules/wpf`，僅限 Windows)：** 預設自動開啟 `.NET 9 / .NET 10` 官方內置 `PresentationFramework.Fluent` `ThemeMode`（`:fluent? true`，可透過 `:fluent? false` 或 `--no-fluent` 關閉），支援按需切換 `:design :fluent | :gnome | :modern`。
 2. **Clojure/JVM · JavaFX (`modules/javafx`，Windows / Linux / macOS)：** 未指定 `:design` 時預設保持純淨的 JavaFX 原生 **`Modena`** 樣式表；可顯式啟用 `:design :fluent | :gnome | :modern`（`:theme :light | :dark`）或傳入自訂 `:stylesheets`。
 3. **JDK Panama · GTK 4 + GNOME (`Libadwaita`，`modules/gtk` — 後續規劃)：** 未來的 `:gnome` HIG 參考宿主（在 Libadwaita 架構下改用非 HIG 主題屬於盡力兼容，可能需自行精修）。現時 `:design :gnome` 及配套 HIG 複合組件已可在 JavaFX 與 WPF 上零第三方依賴直接運行。
 4. **Apple HIG (`:apple` — 預留規劃)：** 已在 `cloview.core.theme/design-systems` 中預留，供後續專門面向 macOS / iOS 的設計系統擴展使用。
@@ -170,7 +175,7 @@ flowchart TD
       <td>Windows, Linux, macOS</td>
       <td><strong>原生 <code>Modena</code></strong><br/><sub>(未指定時不覆蓋預設 CSS)</sub></td>
       <td>
-        按需選用：<code>:modern</code> (GitHub Primer / AtlantaFX)、<code>:fluent</code> (規劃參考 JMetro)、<code>:gnome</code> (Adwaita HIG) 或自訂 <code>:stylesheets</code>
+        按需選用：<code>:modern</code> (GitHub Primer / AtlantaFX)、<code>:fluent</code>、<code>:gnome</code> (Adwaita HIG) 或自訂 <code>:stylesheets</code>
       </td>
       <td>Clojure 1.12 + <code>cljfx</code> (推薦 BellSoft Liberica Full 21+ LTS)<br/><strong>主力活躍維護</strong></td>
     </tr>
@@ -179,7 +184,7 @@ flowchart TD
       <td>Windows 10 / 11</td>
       <td><strong>內置 WPF Fluent</strong><br/><sub>(<code>ThemeMode</code>；<code>--no-fluent</code> 可關)</sub></td>
       <td>
-        <code>:fluent</code> (預設；Stage 4 引入 <code>iNKORE.UI.WPF.Modern</code>)，按需選用 <code>:modern</code>、<code>:gnome</code>
+        <code>:fluent</code> (預設)，按需選用 <code>:modern</code>、<code>:gnome</code>
       </td>
       <td>ClojureCLR 1.12.6 + <code>CloViewHost</code> (<code>.NET 10</code>，兼容 9/8)<br/><strong>主力活躍維護</strong></td>
     </tr>
@@ -195,9 +200,9 @@ flowchart TD
     <tr>
       <td><strong>ClojureDart · Flutter</strong><br/><sub><code>modules/flutter</code></sub></td>
       <td>Windows, Linux, macOS, Android, iOS</td>
-      <td>Material 3 V1 適配層</td>
-      <td>僅支援 V1 基礎 <code>:style</code> 子集（不含 Stage 3+ <code>desktop-tags</code>）</td>
-      <td>Flutter &ge; 3.35 + ClojureDart <code>0.9.20261002</code><br/><strong>按需選用，凍結於 V1</strong></td>
+      <td>Material 3 核心控件適配層</td>
+      <td>核心基礎控件與標準 <code>:style</code> 子集（不含桌面擴展控件）</td>
+      <td>Flutter &ge; 3.35 + ClojureDart <code>0.9.20261002</code><br/><strong>按需選用，功能凍結</strong></td>
     </tr>
   </tbody>
 </table>
@@ -206,9 +211,9 @@ flowchart TD
 
 支援多維度篩選宿主、即時預覽 `:fluent` / `:gnome` / `:modern` 明暗色板令牌，並一鍵生成可直接複製的 `bb init` 命令、入口程式碼以及多語言 AI 初始化提示詞（**模式一：Vibe-Coding 四問引導式提示詞**；**模式二：高階用家技術棧約束塊**）：
 
-- **瀏覽器線上開啟：** **[啟動互動式宿主選型器與 AI 提示詞構建器](https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html)**
-- **本地離線開啟：** 直接用任何瀏覽器開啟倉庫內的 **[`docs/selector.html`](docs/selector.html)**（零外部網絡請求）
-- **Markdown 版完整提示詞與預設方案 A-D：** **[`docs/DEVELOPER_MANUAL.md` Part 4](docs/DEVELOPER_MANUAL.md#44-ai-prompt-builder-reference-workflows-1--2--stack-presets-a-d)**
+- **瀏覽器線上開啟：** **[啟動互動式宿主選型器與 AI 提示詞構建器](https://cloyez.github.io/cloview-core/selector.html)**
+- **本地離線開啟：** 直接用任何瀏覽器開啟倉庫內的 **[`docs/public/selector.html`](docs/public/selector.html)**（零外部網絡請求）
+- **快速上手與命令列詳解：** **[快速上手指南](https://cloyez.github.io/cloview-core/zh-Hant/pages/guide-start/)**
 
 ## 初始化新項目
 
@@ -235,7 +240,7 @@ bb target:add wpf  # 準備發布時再按需增補第二桌面宿主
 | `backend/` | 僅 Mode B 生成：`backend-manifest.json` 及可運行的 `cloview-bridge/1` 後台程式 |
 | `bb.edn`, `bb/` | 項目任務腳本（執行 `bb tasks` 查看全部命令，可自由修改） |
 
-> **單一主目標日常開發提示：** 日常迭代請始終只在一個主 GUI 宿主（`javafx` 或 `wpf`）上開發運行，僅在發版前透過 `bb target:add` 啟用第二宿主做構建校驗。不依賴 `bb init` 的手動 `:local/root` / `:git/url` `:deps/root` 引入方式、`CloViewHost` 手動配置及完整工具鏈要求，詳見 **[`docs/DEVELOPER_MANUAL.md` Part 4](docs/DEVELOPER_MANUAL.md#part-4--manual-module-dependencies-without-bb-init-portability-rules-toolchains--ai-prompt-builder-reference)**。
+> **單一主目標日常開發提示：** 日常迭代請始終只在一個主 GUI 宿主（`javafx` 或 `wpf`）上開發運行，僅在發版前透過 `bb target:add` 啟用第二宿主做構建校驗。完整工具鏈要求、BellSoft Liberica Full JDK / `.NET 10` 配置以及自包含桌面打包方式，詳見 **[快速上手](https://cloyez.github.io/cloview-core/zh-Hant/pages/guide-start/)** 與 **[桌面打包與 JDK 合規](https://cloyez.github.io/cloview-core/zh-Hant/pages/guide-packaging/)**。
 
 ## 標竿案例與作品展示 (Showcase)
 
@@ -247,27 +252,29 @@ bb target:add wpf  # 準備發布時再按需增補第二桌面宿主
 | **Quant**（Mode B + 商業授權） | 量化模擬工作台：單文件 Java JSON-RPC 2.0 後台進程（`$/progress`、`$/stream` 蒙特卡洛分批流與取消）+ 3 次計次免費試用與離線 ES256 金鑰解鎖（`cloview.licensing`） | JavaFX, WPF（+ 凍結 Flutter） | [`apps/quant`][quant] (MIT) |
 | **Analytics**（多語言視覺化工作台） | 支援運行期熱切換 **R**（`ggplot2` + `plotly`）、**Scicloj**（`Kindly` Vega-Lite + Java2D）與 **Python 3** 三套後台進程（`:backend/stop` 單進程紀律），涵蓋 Tier 1 60-120 fps `:ui/interactive-plot` 框選迴歸聯動與 Tier 2 `:ui/webview` 雙向互動島 | JavaFX, WPF | [`apps/analytics`][analytics] (MIT) |
 | **Fund**（量化信號與多圖同步） | 零未來函數 8 步基金/ETF 信號引擎（支援 **Scicloj**、**R**、**Python 3** 切換），實現 **3 子圖橫軸日期區間同步縮放**（對齊 `coordmap` 的 `:ui/interactive-plot` + 三行共享橫軸 `:ui/webview`）、多源基金/ETF 數據抓取（Eastmoney/DayFund/`fundgz`/Yahoo/Stooq）與 CSV 數據管理台 | JavaFX, WPF | [`apps/fund`][fund] (MIT) |
+| **NetLedger**（Go Mode B + 工作流複合組件） | 域名級端雲網絡流量台賬：零 CGO Go 1.22+ `netledgerd` JSON-RPC 2.0 後台守護進程，結合 `cloview.core.stream` 即時日誌檢視、多步驟任務追蹤、差異審閱與原生多語言切換 | JavaFX, WPF | [`apps/netledger`][netledger] (MIT) |
 | **Greeter** | 最小完整示例 + 覆蓋全部規範標籤的 Kitchen Sink 冒煙基準 | JavaFX, WPF（+ 凍結 Flutter） | [`examples/greeter`](examples/greeter) (EPL-2.0 OR GPL-2.0-or-later) |
 
 用 cloview 開發了自己的桌面軟件？歡迎提交至社群畫廊 [`cloview-examples/showcase/`](https://github.com/echojustus/cloview-examples/tree/main/showcase)。
 
 ## 文件導航
 
-| 文件 | 內容概覽 |
-|---|---|
-| **[`docs/DEVELOPER_MANUAL.md`](docs/DEVELOPER_MANUAL.md)** | **開發者上手首選：** `apps/analytics` 與 `apps/fund` 啟動/切換詳解、Mode A/B 多語言混合開發指南、狀態/副作用架構、`memo-view` 去粘滯食譜、手動依賴引入、環境要求與 AI 提示詞全集 |
-| **[`docs/COMPONENTS.md`](docs/COMPONENTS.md)** | **組件目錄參考：** 涵蓋所有佈局容器、基礎控件、桌面擴展控件（`:ui/interactive-plot`、`:ui/webview`）、設計系統/圖表/授權複合組件及 Stage 4 預留組件契約 |
-| [`docs/selector.html`](docs/selector.html) | 獨立離線多語言 Target Host × 操作系統 × 設計系統互動選型器與 AI 提示詞構建器（[線上預覽](https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html)） |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | 整體架構、調和器設計、標籤詞表不變量、跨平台可移植性規則與驗證體系 |
-| [`docs/POLYGLOT_BACKEND_ARCHITECTURE.md`](docs/POLYGLOT_BACKEND_ARCHITECTURE.md) | Mode A 與 Mode B 對比、`cloview-bridge/1` JSON-RPC 2.0 傳輸協議、清單與子進程生命週期 |
-| [`docs/R_VISUALIZATION_INTEGRATION.md`](docs/R_VISUALIZATION_INTEGRATION.md) | Mode B 與 R 視覺化整合（`cloview.bridge.plot`、`cloview.bridge.plot-r`）、Tier 1 坐標映射疊層、Tier 2 `htmlwidgets` 與便攜版 R 封裝 |
-| [`docs/LICENSING.md`](docs/LICENSING.md) | 功能門禁、防篡改計次試用、離線 ES256 授權金鑰、裝置指紋碼與應用商店合規邊界 |
-| [`docs/ROADMAP_AND_EXTENSIONS.md`](docs/ROADMAP_AND_EXTENSIONS.md) | Stage 3 已交付基線、Stage 4 富文件/流式/Agent 進階組件路線圖、新宿主架構評估與商店封裝 |
-| [`docs/FLUTTER_TARGET.md`](docs/FLUTTER_TARGET.md) | 按需選用且功能凍結的 V1 Flutter (ClojureDart) 目標說明、邊界與命令 |
-| [`docs/STAGE_2_2_DECISIONS.md`](docs/STAGE_2_2_DECISIONS.md) | Stage 2-2、2-2b 及 Stage 3+ 架構決策與備選方案記錄 |
-| [`docs/STAGE_2_1_DESIGN.md`](docs/STAGE_2_1_DESIGN.md) | `CloViewHost` C# 啟動器、`HostOps` 無頭調和器與受控輸入框游標保持設計記錄 |
-| [`docs/DEVELOPMENT_WORKFLOW.md`](docs/DEVELOPMENT_WORKFLOW.md) | CI、本地執行代理、Claude Code 與維護者的協作分工規範 |
-| [`VERIFY_ON_WINDOWS.md`](VERIFY_ON_WINDOWS.md) | Windows 桌面與多語言驗證套件運行指南（附 [`docs/WINDOWS_VERIFICATION_REPORT.md`](docs/WINDOWS_VERIFICATION_REPORT.md)） |
+完整三語官方手冊已發布於 **[cloyez.github.io/cloview-core/zh-Hant/](https://cloyez.github.io/cloview-core/zh-Hant/)**（[English](https://cloyez.github.io/cloview-core/) · [繁體中文](https://cloyez.github.io/cloview-core/zh-Hant/) · [简体中文](https://cloyez.github.io/cloview-core/zh-Hans/)），並配備五語種 **[支援頁面](https://cloyez.github.io/_sites/cloview/zh-Hant/)**。
+
+| 指南 / 技術參考 | 線上官方手冊 | 倉庫源文件 |
+|---|---|---|
+| **快速上手**（宿主選型、環境要求、`bb init`、運行與測試） | [指南 -> 快速上手](https://cloyez.github.io/cloview-core/zh-Hant/pages/guide-start/) | [`docs/01.Guide/10.getting-started.zh-Hant.md`](docs/01.Guide/10.getting-started.zh-Hant.md) |
+| **Mode A 與 Mode B 混合開發**（同進程邏輯 vs R、Python、Go、Java、C# JSON-RPC 2.0 工作進程） | [指南 -> 混合架構](https://cloyez.github.io/cloview-core/zh-Hant/pages/guide-hybrid/) | [`docs/01.Guide/20.hybrid-mode-a-and-b.zh-Hant.md`](docs/01.Guide/20.hybrid-mode-a-and-b.zh-Hant.md) |
+| **主題、多語言與介面效能**（`:fluent`/`:gnome`/`:modern`、`cloview.core.i18n`、`memo-view` `O(1)`、120 Hz） | [指南 -> 主題與效能](https://cloyez.github.io/cloview-core/zh-Hant/pages/guide-ui-ux/) | [`docs/01.Guide/30.themes-i18n-and-perf.zh-Hant.md`](docs/01.Guide/30.themes-i18n-and-perf.zh-Hant.md) |
+| **桌面打包與 JDK 合規**（`jpackage`、`:liberica-full`、`:oracle-jdk` 守衛、WPF `.NET` 分發） | [指南 -> 打包與合規](https://cloyez.github.io/cloview-core/zh-Hant/pages/guide-packaging/) | [`docs/01.Guide/40.packaging-and-jdk.zh-Hant.md`](docs/01.Guide/40.packaging-and-jdk.zh-Hant.md) |
+| **核心架構**（不可變 Store、純視圖樹、樣式歸一化、JavaFX `cljfx` vs WPF `HostOps`） | [參考 -> 核心架構](https://cloyez.github.io/cloview-core/zh-Hant/pages/ref-architecture/) | [`docs/02.Reference/10.architecture.zh-Hant.md`](docs/02.Reference/10.architecture.zh-Hant.md) |
+| **組件、主題與宿主副作用**（核心基礎控件、桌面擴展控件、16 款複合組件、`:fx` 副作用） | [參考 -> 組件目錄](https://cloyez.github.io/cloview-core/zh-Hant/pages/ref-components/) | [`docs/02.Reference/20.components.zh-Hant.md`](docs/02.Reference/20.components.zh-Hant.md) |
+| **多語言橋接協議 (`cloview.bridge`)**（`backend-manifest.json`、NDJSON JSON-RPC 2.0、流式幀與二進位幀） | [參考 -> 橋接協議](https://cloyez.github.io/cloview-core/zh-Hant/pages/ref-bridge/) | [`docs/02.Reference/30.polyglot-bridge.zh-Hant.md`](docs/02.Reference/30.polyglot-bridge.zh-Hant.md) |
+| **互動圖表、WebView 與流式管線**（`cloview.bridge.plot`、`coordmap`、`window.cloview`、`cloview.core.stream`） | [參考 -> 圖表與流式](https://cloyez.github.io/cloview-core/zh-Hant/pages/ref-plots-stream/) | [`docs/02.Reference/40.plots-webview-stream.zh-Hant.md`](docs/02.Reference/40.plots-webview-stream.zh-Hant.md) |
+| **離線商業授權 (`cloview.licensing`)**（ES256 金鑰格式、裝置指紋碼、計次試用、簽發 CLI） | [參考 -> 離線授權](https://cloyez.github.io/cloview-core/zh-Hant/pages/ref-licensing/) | [`docs/02.Reference/50.licensing.zh-Hant.md`](docs/02.Reference/50.licensing.zh-Hant.md) |
+| **Flutter 凍結目標參考**（按需選用的功能凍結 ClojureDart 宿主、靜態檢查守衛與命令） | [參考 -> Flutter 目標](https://cloyez.github.io/cloview-core/zh-Hant/pages/ref-flutter/) | [`docs/02.Reference/60.flutter-baseline.zh-Hant.md`](docs/02.Reference/60.flutter-baseline.zh-Hant.md) |
+| **互動式宿主選型器與 AI 提示詞構建器**（支援線上與單文件離線使用） | [宿主選型器](https://cloyez.github.io/cloview-core/selector.html) | [`docs/public/selector.html`](docs/public/selector.html) |
+| **Windows 驗證套件與歷史工程檔案**（桌面驗證指南及歷次設計決策歸檔） | — | [`VERIFY_ON_WINDOWS.md`](VERIFY_ON_WINDOWS.md) · [`history/README.md`](history/README.md) |
 
 ## 倉庫目錄結構
 
@@ -276,12 +283,12 @@ cloview-core/
 ├── deps.edn  bb.edn          JVM 別名與 babashka 任務定義（運行 bb tasks 查看全部）
 ├── modules/
 │   ├── core/       .cljc     tree, store, reconcile (HostOps + 帶鍵調和器 + MockHostOps),
-│   │                         style, theme, color, components, plot, order, memo, text
-│   ├── fx/         .cljc     JVM 與 CLR（+ 凍結 Dart）副作用執行器、CSV/JSON 編解碼
-│   ├── javafx/     .clj      cljfx 轉換、自訂生命週期、主題 CSS、plot_canvas、webview、應用外殼
-│   ├── wpf/        .cljr     WPF HostOps、Dispatcher、GIF、plot_canvas、WebView2、應用外殼
+│   │                         style, theme, color, components, i18n, stream, plot, order, memo, text
+│   ├── fx/         .cljc     JVM 與 CLR（+ 凍結 Dart）副作用執行器、CSV/JSON 編解碼、區域網同步
+│   ├── javafx/     .clj      cljfx 轉換、自訂生命週期、主題 CSS、plot_canvas、webview、markdown、jpackage
+│   ├── wpf/        .cljr     WPF HostOps、Dispatcher、GIF、plot_canvas、WebView2、markdown、應用外殼
 │   │   └── host-template/    CloViewHost.csproj + Program.cs ([STAThread] C# 宿主模板)
-│   ├── flutter/    .cljd     Flutter 適配層與外殼（按需選用，功能凍結；見 docs/FLUTTER_TARGET.md）
+│   ├── flutter/    .cljd     Flutter 適配層與外殼（按需選用，功能凍結）
 │   ├── bridge/     .cljc     Mode B：協議、清單、客戶端、進程啟動器、loopback、plot 與 plot-r
 │   │   └── backends/         參考後台實現：Java、C#、R（+ Dart）
 │   └── licensing/  .cljc     功能門禁、計次試用、ES256 授權金鑰校驗、裝置碼、解鎖對話框
@@ -289,8 +296,10 @@ cloview-core/
 ├── starter/                  bb init 項目生成器與工程模板
 ├── examples/greeter/         最小冒煙應用 + 全標籤 Kitchen Sink（JavaFX、WPF 及凍結 Flutter）
 ├── verify/                   run-windows-checks.ps1、static_check.clj、跨平台測試運行器、bb 任務
+├── support/                  五語種靜態支援頁面生成器（cloyez.github.io/_sites/cloview/）
+├── docs/                     三語 clogem-press 官方手冊站點（site.edn、content/、assets/、public/）
+├── history/                  歷史工程決策記錄、可行性研究與主題檔案歸檔
 ├── ops/                      本地驗證工單、結果歸檔器、CI 匯總與會話引導提示詞
-├── docs/                     開發者手冊、組件目錄、架構設計、協議規範與主題記錄
 ├── CLAUDE.md  AGENTS.md      面向 Claude Code 與本地執行代理的協作契約
 ├── LICENSE                   EPL-2.0（含 GPL-2.0-or-later 次級授權 Exhibit A 聲明）
 └── VERIFY_ON_WINDOWS.md
@@ -311,23 +320,14 @@ cloview-core/
 
 兩條授權路徑簡述（僅供工程理解，不構成法律意見）：
 
-- **商業閉源軟件（預設走 EPL-2.0）：** EPL-2.0 屬於文件級弱傳染（weak copyleft）條款——你自行編寫的業務程式碼文件可保持完全閉源並採用任何商業授權。分發應用時，只需將所使用的 `cloview-core` 文件（連同你對這些框架文件所作的修改）繼續以 EPL-2.0 提供原碼獲取途徑並加以說明（EPL-2.0 §3.1）；每位貢獻者同時授予明確的專利許可。注意：`bb init` 由模板生成的文件屬於 `cloview-core` 模板文件的修改副本，適用同一規則（詳見決策記錄開放問題 15）。
-- **GPL 開源項目（走次級授權條款）：** 純 EPL 與 GPL 並不直接兼容；憑藉 Exhibit A 聲明，當 `cloview-core` 與 GPL 授權程式碼組合分發時，可按 GPL v2 或更高版本分發（EPL-2.0 §3.2 與 Exhibit A）。需留意 Clojure 各運行時本身（Clojure、ClojureCLR、ClojureDart）採用 EPL-1.0，FSF 認為其與 GPL 不兼容，本聲明未額外增設跨運行時連結豁免（決策記錄開放問題 16）。
+- **商業閉源軟件（預設走 EPL-2.0）：** EPL-2.0 屬於文件級弱傳染（weak copyleft）條款——你自行編寫的業務程式碼文件可保持完全閉源並採用任何商業授權。分發應用時，只需將所使用的 `cloview-core` 文件（連同你對這些框架文件所作的修改）繼續以 EPL-2.0 提供原碼獲取途徑並加以說明（EPL-2.0 §3.1）；每位貢獻者同時授予明確的專利許可。注意：`bb init` 由模板生成的文件屬於 `cloview-core` 模板文件的修改副本，適用同一規則。
+- **GPL 開源項目（走次級授權條款）：** 純 EPL 與 GPL 並不直接兼容；憑藉 Exhibit A 聲明，當 `cloview-core` 與 GPL 授權程式碼組合分發時，可按 GPL v2 或更高版本分發（EPL-2.0 §3.2 與 Exhibit A）。需留意 Clojure 各運行時本身（Clojure、ClojureCLR、ClojureDart）採用 EPL-1.0，FSF 認為其與 GPL 不兼容，本聲明未額外增設跨運行時連結豁免。
 
 示例應用與社群作品庫位於獨立的 [cloview-examples] 倉庫並採用 **MIT 授權條款**，僅覆蓋該倉庫自身程式碼，可自由複製與商用。
 
 ---
 
-## 項目進度、路線圖與維護者 / AI 協作附錄
-
-### 現階段 Stage 3 -> Stage 4 驗證狀態與已交付能力
-
-- **當前階段：** Stage 3 桌面雙主線已在 Linux CI 與 Windows 11 實機全部驗證通過，正推進至 Stage 4 富文件、高頻流式與端雲協同 Agent 桌面組件階段（首個正式公開版本號打標前，部分 API 仍可能演進）。
-- **已驗證桌面宿主（Clojure/JVM 上的 `JavaFX` 與 ClojureCLR 上的 `WPF`）：**
-  - 跨平台可移植單測套件、JavaFX 與 WPF 離屏 GUI 冒煙、`Fitness`（37/37 業務預言全綠）、`Quant`（Java Mode B + ES256 離線授權）、`Analytics`（R / Scicloj / Python 運行期單進程熱切換 + Tier 1 & Tier 2 雙層互動圖表）以及 `Fund`（零未來函數量化預言 + 3 子圖橫軸區間同步縮放 + 多源數據解析）；
-  - 凍結的 V1 Flutter 基線（`modules/flutter`）：`greeter`、`fitness`（47 項 Dart 測試 + 37 項業務預言）與 `quant` 在 Windows 驗證通過（[`docs/FLUTTER_TARGET.md`](docs/FLUTTER_TARGET.md)）。
-- **已交付核心能力：** `bb init` 初始化工具與 `bb target:add`；三套通用設計系統（`:fluent`、`:gnome`、`:modern` 明暗雙模式）；`modules/bridge`（`cloview-bridge/1`）；語言無關 Mode B 視覺化客戶端（`cloview.bridge.plot`）與 R 配套模組（`cloview.bridge.plot-r`）；`:ui/interactive-plot`（60-120 fps 原生畫布）與 `:ui/webview`（`window.cloview`）；`cloview.core.memo/memo-view` `O(1)` 不凍結非活躍分頁的去粘滯管線、`120 Hz` JavaFX 脈衝與 Scene CSS `.cloview-btn-*` 原生懸停/按下樣式類；離線 ES256 `modules/licensing`。
-- **下一步路線圖（[`docs/ROADMAP_AND_EXTENSIONS.md`](docs/ROADMAP_AND_EXTENSIONS.md)）：** Stage 4 預留進階組件（`:ui/markdown-view`、`:ui/stream-view` + `cloview.core.stream`、`:cloview/task-steps`、`:cloview/approval-banner`、`AtlantaFX`/`JMetro` + `iNKORE.UI.WPF.Modern` 共融控件）及配套的 `cloview-examples` `apps/nexus` 旗艦案例、Avalonia 12 四維架構評估，以及後續 JDK Panama GTK 4 / `Libadwaita`（`modules/gtk`）跨平台分階段驗證。
+## 參與貢獻與驗證
 
 ### 開發與自測 `cloview-core`
 
@@ -336,7 +336,10 @@ clj -M:test                          # JVM 單測：可移植核心套件、金�
 clj -M:static-check                  # 5 遍跨平台符號/參數個數、架構邊界與可移植性靜態檢查
 clj -M:smoke-javafx                  # JavaFX 離屏冒煙 -> verify/out/03-jvm-cljfx-smoke.json
 clj -M:run-javafx                    # 在 JavaFX 上互動運行 Greeter + 全控件 Kitchen Sink
-clj -M:license keygen --kid 2026-1   # 生成離線授權簽名金鑰對（docs/LICENSING.md §9）
+clj -M:license keygen --kid 2026-1   # 生成離線授權簽名金鑰對
+bb docs:doctor                       # 檢查三語 clogem-press 官方手冊站點
+bb docs:build                        # 構建官方手冊站點至 dist-docs/
+bb support-page && bb test:support-page
 ```
 
 安裝 babashka 後可透過 `bb tasks` 調用 `bb test:clr`、`bb smoke:wpf` 與 `bb run:wpf`。在 Windows 上運行完整桌面驗證套件：
@@ -347,9 +350,9 @@ powershell -ExecutionPolicy Bypass -File .\verify\run-windows-checks.ps1 -SkipFl
 
 ### 面向維護者與 AI 編碼會話的倉庫準則
 
-Claude Code 會話請先閱讀 [`CLAUDE.md`](CLAUDE.md)；執行驗證工單的本地代理請閱讀 [`AGENTS.md`](AGENTS.md)。分工與交付提交規範（AI 會話只保留乾淨磁碟改動，預設不自行 commit 或 push）見 [`docs/DEVELOPMENT_WORKFLOW.md`](docs/DEVELOPMENT_WORKFLOW.md)、[`docs/DELIVERY_DESIGN.md`](docs/DELIVERY_DESIGN.md) 與 [`docs/COLLABORATION.md`](docs/COLLABORATION.md)。
+Claude Code 會話請先閱讀 [`CLAUDE.md`](CLAUDE.md)；執行驗證工單的本地代理請閱讀 [`AGENTS.md`](AGENTS.md)。歷史協作規範、架構決策記錄與 Windows 實機驗證報告歸檔於 [`history/README.md`](history/README.md)。
 
-- **跨宿主可移植性紅線（`docs/ARCHITECTURE.md` §6、`docs/DEVELOPER_MANUAL.md` §4.2）：** 禁止對字面量期望值使用 `compare-and-set!`（改用 `swap-vals!`）、字串排序統一走 `cloview.core.order`、UI 與 JSON 中禁止直接對浮點數調 `str`、ASCII 識別符大小寫轉換走 `cloview.core.text`、`.cljr` 中禁止對值類型 `struct` 局部變量加類型提示。凍結的 V1 模組（`core`、`fx`、`flutter`、`bridge`、`licensing`）、`starter/templates` 與 `examples/greeter` 亦須遵守 ClojureDart 符號白名單與讀取器條件分支約束（`verify/cljd/cljd-publics.edn`）。
+- **跨宿主可移植性紅線（[核心架構參考](https://cloyez.github.io/cloview-core/zh-Hant/pages/ref-architecture/)）：** 禁止對字面量期望值使用 `compare-and-set!`（改用 `swap-vals!`）、字串排序統一走 `cloview.core.order`、UI 與 JSON 中禁止直接對浮點數調 `str`、ASCII 識別符大小寫轉換走 `cloview.core.text`、`.cljr` 中禁止對值類型 `struct` 局部變量加類型提示。共享核心模組（`core`、`fx`、`flutter`、`bridge`、`licensing`）、`starter/templates` 與 `examples/greeter` 亦須遵守 ClojureDart 符號白名單與讀取器條件分支約束（`verify/cljd/cljd-publics.edn`）。
 - **每次改動必須保持全綠：** `clj -M:test`、`clj -M:static-check` 與 `clj -M:smoke-javafx`（Windows 下外加 `bb test:clr` 與 `bb smoke:wpf`；修改公共模組 API 時須同步確認 `cloview-examples` 全綠）。
 - **刻意區分的雙倉授權邊界：** `cloview-core` 為 `EPL-2.0 OR GPL-2.0-or-later`；`cloview-examples` 為純 `MIT`。切勿將 EPL/GPL 文件頭拷入 `cloview-examples`，亦不要合併兩倉授權條款。
 
@@ -358,3 +361,4 @@ Claude Code 會話請先閱讀 [`CLAUDE.md`](CLAUDE.md)；執行驗證工單的�
 [quant]: https://github.com/echojustus/cloview-examples/tree/main/apps/quant
 [analytics]: https://github.com/echojustus/cloview-examples/tree/main/apps/analytics
 [fund]: https://github.com/echojustus/cloview-examples/tree/main/apps/fund
+[netledger]: https://github.com/echojustus/cloview-examples/tree/main/apps/netledger

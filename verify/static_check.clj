@@ -14,7 +14,7 @@
 ;;   - the argument count matches one of the defn's arities.
 ;; It exists because ClojureDart (.cljd) and WPF (.cljr) code cannot be compiled outside
 ;; their toolchains; JVM and CLR code is additionally compiled by the test suites.
-;; Architecture rules checked on top (docs/STAGE_2_1_DESIGN.md):
+;; Architecture rules checked on top (history/STAGE_2_1_DESIGN.md):
 ;;   - Material shim: under modules/, only cloview.flutter.material may import Flutter UI
 ;;     libraries (package:flutter/*, package:material_ui/*, package:cupertino_ui/*);
 ;;   - pure core: modules/core/src may only require clojure.* and cloview.core.*;
@@ -25,7 +25,7 @@
 ;;     type (Point, Rect, Size, Thickness, ...). ClojureCLR treats every value type as a
 ;;     primitive and rejects it ("Can't type hint a local with a primitive initializer"),
 ;;     so the namespace fails to load; leave the local unhinted (the type is inferred);
-;;   - ClojureDart opt-in scope (docs/FLUTTER_TARGET.md): ClojureDart checks (:cljd,
+;;   - ClojureDart opt-in scope (docs/02.Reference/60.flutter-baseline.md): ClojureDart checks (:cljd,
 ;;     cljd-host-pass, cljd-coverage) run on the frozen V1 cloview-core modules (core, fx,
 ;;     flutter, bridge, licensing), starter/templates, verify/cljd/src, any core example
 ;;     under examples/<name>/ that has a flutter/ folder (examples/greeter), and any
@@ -66,7 +66,7 @@
 
 (def frozen-cljd-modules
   "Frozen V1 cloview-core modules compiled or reachable under ClojureDart
-  (docs/FLUTTER_TARGET.md). Future desktop-only modules outside this set are checked on
+  (docs/02.Reference/60.flutter-baseline.md). Future desktop-only modules outside this set are checked on
   :clj and :cljr without ClojureDart restrictions."
   #{"core" "fx" "flutter" "bridge" "licensing"})
 

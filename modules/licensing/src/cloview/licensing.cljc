@@ -1,6 +1,6 @@
 ;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 (ns cloview.licensing
-  "Opt-in feature unlock and trial licensing for indie apps (docs/LICENSING.md): offline
+  "Opt-in feature unlock and trial licensing for indie apps (docs/02.Reference/50.licensing.md): offline
   ES256 licence keys, optional device binding, metered trials, and a gate around event
   handlers. No server is involved: the seller signs keys with a private key that never
   ships, the app verifies them with the public key.
@@ -35,7 +35,7 @@
   in-app purchase for unlocking features (licence keys are not allowed there); use this
   module for direct distribution (website, Developer ID on macOS) and the Microsoft
   Store (non-game PC apps may use a secure third-party purchase API; keys sold through
-  your own shop fit that, on our reading). See docs/LICENSING.md §8.
+  your own shop fit that, on our reading). See docs/02.Reference/50.licensing.md.
 
   Runs on Clojure/JVM, ClojureCLR and ClojureDart (on Dart, add the `crypto` and
   `pointycastle` packages; `bb init --with licensing` adds them automatically)."

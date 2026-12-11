@@ -1,7 +1,7 @@
 ;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 (ns cloview.bridge.plot-r
   "R-specific companion to `cloview.bridge.plot` for `modules/bridge/backends/r/backend.R`
-  (docs/R_VISUALIZATION_INTEGRATION.md).
+  (docs/02.Reference/40.plots-webview-stream.md).
 
     (bridge/install! {:manifests [(plot-r/manifest)]
                       :vars {:appDir app-dir :tempDir tmp-dir}

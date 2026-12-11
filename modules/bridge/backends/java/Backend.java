@@ -1,5 +1,5 @@
 // Reference backend for the cloview bridge, protocol "cloview-bridge/1"
-// (docs/POLYGLOT_BACKEND_ARCHITECTURE.md). Plain Java 11+, no dependencies.
+// (docs/02.Reference/30.polyglot-bridge.md). Plain Java 11+, no dependencies.
 //
 //   java Backend.java                     (JDK 11+ runs a single source file directly)
 //   javac Backend.java && java Backend    (or package it as a jar)

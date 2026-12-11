@@ -1,6 +1,6 @@
 ;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 (ns cloview.bridge
-  "Opt-in module (Mode B in docs/POLYGLOT_BACKEND_ARCHITECTURE.md): a cloview GUI talking
+  "Opt-in module (Mode B in docs/02.Reference/30.polyglot-bridge.md): a cloview GUI talking
   to a backend process written in Java, C#, Dart — any language that can read stdin and
   write stdout — through effects. Default apps (Mode A, logic in .cljc in the same
   process) never load this module.

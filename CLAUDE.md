@@ -2,10 +2,10 @@
 
 One declarative `.cljc` UI rendered natively on desktop by cljfx/JavaFX (Clojure/JVM) and
 WPF (ClojureCLR), with Flutter (ClojureDart) preserved on `main` as an opt-in,
-feature-frozen V1 baseline (`docs/FLUTTER_TARGET.md`, decision 108). Start with
-`README.md` ("Working in this repository") and `docs/ARCHITECTURE.md`. Decisions are
-recorded with alternatives in `docs/STAGE_2_2_DECISIONS.md`; active Stage 3+ priorities
-are in `docs/ROADMAP_AND_EXTENSIONS.md`.
+feature-frozen baseline (`docs/02.Reference/60.flutter-baseline.md`, decision 108). Start with
+`README.md` ("Working on cloview itself") and `docs/02.Reference/10.architecture.md`. Historical decisions are
+recorded with alternatives in `history/STAGE_2_2_DECISIONS.md`; archived roadmap and extension notes
+are in `history/ROADMAP_AND_EXTENSIONS.md`.
 
 The reference apps (`apps/fitness` with its frozen benchmark, `apps/quant`, and upcoming
 desktop examples) live in **cloview-examples**, usually cloned next to this checkout
@@ -36,7 +36,7 @@ a default of the product suggests.
    committed files: whatever is settled must land in a repository file.
 
 How work travels from a session to commits (its format, branches, pull requests) is
-designed in [`docs/DELIVERY_DESIGN.md`](docs/DELIVERY_DESIGN.md). Re-read it before your
+designed in [`history/DELIVERY_DESIGN.md`](history/DELIVERY_DESIGN.md). Re-read it before your
 first delivery in a session, follow the options its decision table marks CHOSEN, and ask
 about any still marked PROPOSED.
 
@@ -53,7 +53,7 @@ the Linux checks (`.github/workflows/ci.yml`); the harness runs on `windows-harn
 A change to a module's API should also keep cloview-examples green (`clojure -M:fitness`,
 `clojure -M:quant-test` and `clojure -M:static-check` there).
 
-## Portability rules (details: ARCHITECTURE.md §6, FLUTTER_TARGET.md §3 & §7)
+## Portability rules (details: docs/02.Reference/10.architecture.md, docs/02.Reference/60.flutter-baseline.md)
 
 - **All shared / CLR code:** no `compare-and-set!` with a literal expected value (use
   `swap-vals!`); ordinal string order (`cloview.core.order`); ASCII case changes for
@@ -79,7 +79,7 @@ A change to a module's API should also keep cloview-examples green (`clojure -M:
 - Never add a rights-reserved line next to a licence, and never add notes that exclude
   files from the licence.
 
-## Saving tokens and context (docs/DEVELOPMENT_WORKFLOW.md)
+## Saving tokens and context (history/DEVELOPMENT_WORKFLOW.md)
 
 - **Delegate execution.** Prefer a CI job to asking anyone to run something. What CI
   cannot run becomes a ticket in `ops/jobs/` (template: `ops/jobs/TEMPLATE.md`) for the

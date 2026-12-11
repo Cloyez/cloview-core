@@ -2,7 +2,7 @@
   "Cloview App (Mode B: decoupled backend): state, events and the view are shared .cljc,
   while the work runs in a backend process (backend/, any language) that cloview starts,
   talks to over JSON-RPC on stdio, restarts if it crashes and stops on exit
-  (docs/POLYGLOT_BACKEND_ARCHITECTURE.md in the cloview-core repository).
+  (docs/02.Reference/30.polyglot-bridge.md in the cloview-core repository).
 
   Handlers ask the backend with the :backend/call effect; the answer comes back as an
   ordinary event. The entry points (javafx/, wpf/, flutter/) install the bridge with the

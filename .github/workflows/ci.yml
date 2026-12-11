@@ -1,15 +1,16 @@
+# SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 # CI on GitHub-hosted runners (free for public repositories): the checks that need no
 # Windows desktop. Results: the job summary, and the `*-results` artifacts (verify/out).
-# How Claude Code and people read them: docs/DEVELOPMENT_WORKFLOW.md §2.
+# How Claude Code and people read them: history/DEVELOPMENT_WORKFLOW.md §2.
 # The fitness app and its benchmark are checked by cloview-examples' own CI.
 name: ci
 
 on:
   push:
     branches: [main]
-    paths-ignore: ['**/*.md', 'docs/**']
+    paths-ignore: ['**/*.md', 'docs/**', 'history/**']
   pull_request:
-    paths-ignore: ['**/*.md', 'docs/**']
+    paths-ignore: ['**/*.md', 'docs/**', 'history/**']
   workflow_dispatch:
 
 permissions:

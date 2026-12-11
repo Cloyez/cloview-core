@@ -1,0 +1,54 @@
+;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
+{:site {:title       "cloview"
+        :description {:en      "Native desktop UI as Clojure data — JVM JavaFX & CLR WPF hosts, universal design systems, native i18n, streaming views, interactive plots, offline licensing, and a polyglot Mode B bridge."
+                      :zh-Hant "以 Clojure 純數據構建非 Chromium 原生桌面應用——支援 JVM JavaFX 與 CLR WPF 雙宿主、通用設計系統、原生多語言、流式視圖、交互圖表、離線授權及多語言 Mode B 橋接。"
+                      :zh-Hans "用 Clojure 纯数据构建非 Chromium 原生桌面应用——支持 JVM JavaFX 与 CLR WPF 双宿主、通用设计系统、原生多语言、流式视图、交互图表、离线授权及多语言 Mode B 桥接。"}
+        :url         "https://cloyez.github.io"
+        :base        "/cloview-core/"
+        :author      {:name "cloview contributors"
+                      :link "https://github.com/Cloyez/cloview-core"}}
+
+ :generator {:repo        "Cloyez/clogem-press"
+             :min-version "0.3.0"}
+
+ :i18n {:category-labels {"Guide"     {:zh-Hant "指南" :zh-Hans "指南"}
+                          "Reference" {:zh-Hant "參考" :zh-Hans "参考"}
+                          "Catalogue" {:zh-Hant "目錄" :zh-Hans "目录"}}}
+
+ :content {:dir          "."
+           :category     false
+           :tag          false
+           :archive      false
+           :static-dir   "public"
+           :history-link true
+           :edit-link    {:repo   "Cloyez/cloview-core"
+                          :branch "main"
+                          :dir    "docs"}}
+
+ :nav [{:text {:en "Home"          :zh-Hant "首頁"       :zh-Hans "首页"}       :link "/"}
+       {:text {:en "Guide"         :zh-Hant "指南"       :zh-Hans "指南"}       :link "/pages/guide-catalogue/"}
+       {:text {:en "Reference"     :zh-Hant "參考"       :zh-Hans "参考"}       :link "/pages/ref-catalogue/"}
+       {:text {:en "Host Selector" :zh-Hant "宿主選型器" :zh-Hans "宿主选型器"} :link "/selector.html"}
+       {:text {:en "Examples"      :zh-Hant "示例應用"   :zh-Hans "示例应用"}   :link "https://github.com/EchoJustus/cloview-examples"}
+       {:text {:en "Support"       :zh-Hant "支援與幫助" :zh-Hans "支持与帮助"} :link "https://cloyez.github.io/_sites/cloview/"}]
+
+ :theme {:preset        :porcelain
+         :presets       :all
+         :repo          "Cloyez/cloview-core"
+         :last-updated  true
+         :page-style    :card
+         :default-mode  :auto
+         :sidebar-depth 2
+         :footer        {:create-year    2026
+                         :copyright-info "EchoJustus (Jiapeng Ji) · cloview-core (EPL-2.0 OR GPL-2.0-or-later)"}}
+
+ :search {:provider       :pagefind
+          :cross-language true}
+
+ :highlight {:provider     :chroma
+             :style        "github"
+             :dark-style   "github-dark"
+             :line-numbers false
+             :copy-button  true}
+
+ :comments {:provider :none}}

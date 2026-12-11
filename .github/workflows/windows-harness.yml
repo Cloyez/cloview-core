@@ -1,17 +1,18 @@
+# SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 # The Windows verification harness (verify/run-windows-checks.ps1) on a GitHub-hosted
 # Windows runner: JavaFX, real WPF and Flutter (the fitness benchmark on all three hosts
 # runs in cloview-examples' windows-harness workflow).
 # Started by hand only (Actions > windows-harness > Run workflow, or `gh workflow run
 # windows-harness.yml`): it first ran green on 2026-10-26 and gets no push trigger
-# (decision 103 in docs/STAGE_2_2_DECISIONS.md). The artifact holds the same results zip
+# (decision 103 in history/STAGE_2_2_DECISIONS.md). The artifact holds the same results zip
 # the owner used to upload by hand.
 # The job passes only when every harness step is "ok": in CI a skipped step fails too
-# (the Verdict step; docs/topics/ci-windows-harness-green.md). R is the runner image's;
+# (the Verdict step; history/topics/ci-windows-harness-green.md). R is the runner image's;
 # the step before the harness adds the packages of the real-R bridge test.
 #
 # A self-hosted runner on your own PC (runs-on: [self-hosted, Windows]) is possible, but
 # keep this workflow dispatch-only then: GitHub advises that self-hosted runners "should
-# almost never be used for public repositories" (docs/DEVELOPMENT_WORKFLOW.md §3).
+# almost never be used for public repositories" (history/DEVELOPMENT_WORKFLOW.md §3).
 name: windows-harness
 
 on:

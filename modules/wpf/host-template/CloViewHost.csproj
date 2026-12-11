@@ -9,7 +9,7 @@
       * override: dotnet build -p:CloViewTargetFramework=net8.0-windows
         (verify/run-windows-checks.ps1 and `bb wpf:build` pass the highest of net10/9/8
         that the newest SDK can build and an installed Microsoft.WindowsDesktop.App
-        runtime can run - see docs/STAGE_2_1_DESIGN.md section 1.4)
+        runtime can run - see history/STAGE_2_1_DESIGN.md section 1.4)
     RollForward=Major lets a net8/net9/net10 build run on a machine that only has a
     newer runtime (e.g. a net10 build on the .NET 11 runtime).
 

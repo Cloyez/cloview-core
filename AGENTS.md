@@ -3,7 +3,7 @@
 This file is for agents that **execute job tickets** in this repository, such as Codex
 CLI with a local model or with ChatGPT. You are the **operator**: you run what a ticket
 says on a real machine and return a recorded result. Claude Code, the developer, follows
-`CLAUDE.md` instead. The full workflow is in `docs/DEVELOPMENT_WORKFLOW.md`.
+`CLAUDE.md` instead. The full workflow is in `history/DEVELOPMENT_WORKFLOW.md`.
 
 ## Your job
 

@@ -1,3 +1,4 @@
+;; SPDX-License-Identifier: EPL-2.0 OR GPL-2.0-or-later
 ;; cloview-core — root deps.edn for repo-wide JVM tasks (run from the repo root).
 ;;
 ;;   clj -M:test                      ; JVM unit tests: core, fx, bridge, licensing (+ key tool), starter, cljfx snapshots, static_check
@@ -8,7 +9,7 @@
 ;;   clj -M:run-javafx                 ; Greeter window (JavaFX)
 ;;   clj -M:package-javafx             ; self-contained Greeter app-image via JDK 17+ jpackage (target/dist/Greeter)
 ;;   clj -M:init ../my-app             ; new app (same as bb init; see README "Start a project")
-;;   clj -M:license keygen --kid 2026-1 ; seller's licence key tool (docs/LICENSING.md)
+;;   clj -M:license keygen --kid 2026-1 ; seller's licence key tool (docs/02.Reference/50.licensing.md)
 ;;   add :liberica-full (e.g. -M:run-javafx:liberica-full) on BellSoft Liberica Full / Zulu FX to exclude Maven OpenJFX EA jars
 ;;   add :cljfx-git (e.g. -M:smoke-javafx:cljfx-git) if Clojars cannot serve cljfx 1.10.363
 ;;

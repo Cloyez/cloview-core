@@ -32,7 +32,7 @@
                :light  ["Claro" "Sempre claro"]
                :dark   ["Escuro" "Sempre escuro"]}
  :footer      {:licence ["O cloview-core é software livre sob "
-                         [:a "https://github.com/EchoJustus/cloview-core/blob/main/LICENSE" "EPL-2.0 OR GPL-2.0-or-later"]
+                         [:a "https://github.com/Cloyez/cloview-core/blob/main/LICENSE" "EPL-2.0 OR GPL-2.0-or-later"]
                          "."]
                :note    "Esta página não define cookies e não carrega nada de outros sites."}
 
@@ -48,11 +48,11 @@
              " de RAM residente em CLR · WPF e "
              [:code "100-220 MB"]
              " em JVM · JavaFX."]
-            [:p "Cada plataforma desktop faz escolhas claras de engenharia. Chromium e Electron continuam sendo a melhor escolha quando você precisa de todo o ecossistema CSS/DOM da Web, animações Web complexas ou compartilhamento direto de código frontend com um SaaS Web. O cloview se destaca quando você quer utilitários residentes leves, executáveis Windows .NET sem JVM para intranets corporativas restritas, ou estações de trabalho científicas e de engenharia multiplataforma na JVM e em múltiplas linguagens. O adaptador V1 para Flutter ("
+            [:p "Cada plataforma desktop faz escolhas claras de engenharia. Chromium e Electron continuam sendo a melhor escolha quando você precisa de todo o ecossistema CSS/DOM da Web, animações Web complexas ou compartilhamento direto de código frontend com um SaaS Web. O cloview se destaca quando você quer utilitários residentes leves, executáveis Windows .NET sem JVM para intranets corporativas restritas, ou estações de trabalho científicas e de engenharia multiplataforma na JVM e em múltiplas linguagens. O alvo opcional com escopo congelado para Flutter ("
              [:code "ClojureDart"]
-             ") permanece verde e com escopo congelado ("
-             [:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/FLUTTER_TARGET.md" "docs/FLUTTER_TARGET.md"]
-             "), enquanto o desenvolvimento do Stage 3+ foca em JavaFX e WPF."]
+             ") cobre controles básicos, efeitos padrão de host, a ponte Mode B e licenciamento offline ("
+             [:a "https://cloyez.github.io/cloview-core/pages/ref-flutter/" "referência do alvo Flutter"]
+             "), enquanto a evolução ativa de recursos desktop foca em JVM (JavaFX) e CLR (WPF)."]
             [:p "A lógica do aplicativo opera em dois modos limpos sem alterar as suas views: o "
              [:strong "Mode A"]
              " executa Clojure puro no mesmo processo na JVM ou no ClojureCLR, enquanto o "
@@ -69,10 +69,10 @@
 
   {:id     "status"
    :title  "O que ele faz hoje"
-   :blocks [[:p "O núcleo desktop do Stage 3 e os componentes de streaming, documentos ricos, i18n e fluxos assistidos do Stage 4 são verificados no CI em Linux e no Windows 11 no branch "
+   :blocks [[:p "Os controles básicos e layouts, os controles desktop estendidos, o streaming de alta frequência, os documentos híbridos Markdown+HTML, o i18n nativo e os componentes compostos de revisão e fluxo de trabalho são verificados no CI em Linux e no Windows 11 no branch "
              [:code "main"]
              " do "
-             [:a "https://github.com/EchoJustus/cloview-core" "cloview-core"]
+             [:a "https://github.com/Cloyez/cloview-core" "cloview-core"]
              "."]
             [:cards
              {:chip  "Hosts desktop"
@@ -151,13 +151,13 @@
              "), ou use "
              [:code "clojure -M:init"]
              " diretamente com a CLI do Clojure:"]
-            [:pre "git clone https://github.com/EchoJustus/cloview-core.git\ncd cloview-core\nbb init ../my-app --target javafx --logic same-host   # or --target wpf, --logic backend\nbb run:javafx                                         # run Greeter on JavaFX (or bb run:wpf on Windows .NET)\nbb package:javafx                                     # bundle a self-contained desktop app image"]
+            [:pre "git clone https://github.com/Cloyez/cloview-core.git\ncd cloview-core\nbb init ../my-app --target javafx --logic same-host   # or --target wpf, --logic backend\nbb run:javafx                                         # run Greeter on JavaFX (or bb run:wpf on Windows .NET)\nbb package:javafx                                     # bundle a self-contained desktop app image"]
             [:ul
              [[:a "https://cloyez.github.io/cloview-core/" "Manual oficial"] ": guias, arquitetura, referência de componentes, ponte poliglota Mode B e empacotamento desktop."]
-             [[:a "https://github.com/EchoJustus/cloview-core#readme" "O README"] ": comparativo estratégico entre hosts, matriz de arquitetura e início rápido (disponível também em chinês tradicional e simplificado no repositório)."]
-             [[:a "https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html" "Seletor Interativo de Host e Gerador de Prompts"] ": compare JavaFX e WPF, visualize os sistemas de design e gere comandos e prompts prontos para usar."]
-             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "docs/DEVELOPER_MANUAL.md"] ": guia de desenvolvimento híbrido Mode A e Mode B, ciclo de estado e efeitos, e padrões de desempenho."]
-             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/COMPONENTS.md" "docs/COMPONENTS.md"] ": referência completa de tags canônicas de UI, componentes compostos, i18n, área de transferência, streaming e efeitos."]
+             [[:a "https://github.com/Cloyez/cloview-core#readme" "O README"] ": comparativo estratégico entre hosts, matriz de arquitetura e início rápido (disponível também em chinês tradicional e simplificado no repositório)."]
+             [[:a "https://cloyez.github.io/cloview-core/selector.html" "Seletor Interativo de Host e Gerador de Prompts"] ": compare JavaFX e WPF, visualize os sistemas de design e gere comandos e prompts prontos para usar."]
+             [[:a "https://cloyez.github.io/cloview-core/pages/guide-hybrid/" "Guia híbrido Mode A e Mode B"] ": lógica no mesmo processo versus processos externos JSON-RPC 2.0, ciclo de estado e efeitos, e padrões de desempenho."]
+             [[:a "https://cloyez.github.io/cloview-core/pages/ref-components/" "Referência de componentes, temas e efeitos"] ": controles básicos, controles desktop estendidos, componentes compostos, i18n, área de transferência, streaming e efeitos."]
              [[:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples"] ": cinco aplicativos desktop completos sob licença MIT que você pode baixar, estudar e copiar livremente."]]]}
 
   {:id     "help"
@@ -210,16 +210,16 @@
   {:id     "source"
    :title  "Licença e código-fonte"
    :blocks [[:p "O cloview-core é software livre com licenciamento duplo sob a "
-             [:a "https://github.com/EchoJustus/cloview-core/blob/main/LICENSE" "Eclipse Public License 2.0 ou GNU General Public License v2.0 ou posterior"]
+             [:a "https://github.com/Cloyez/cloview-core/blob/main/LICENSE" "Eclipse Public License 2.0 ou GNU General Public License v2.0 ou posterior"]
              " (" [:code "EPL-2.0"] " ou " [:code "GPL-2.0-or-later"]
              "), e o repositório complementar de exemplos está sob a "
              [:a "https://github.com/EchoJustus/cloview-examples/blob/main/LICENSE" "Licença MIT"]
              " (" [:code "MIT"] ")."]
             [:ul
              [[:a "https://cloyez.github.io/cloview-core/" "Manual oficial"]]
-             [[:a "https://github.com/EchoJustus/cloview-core" "cloview-core no GitHub"]]
+             [[:a "https://github.com/Cloyez/cloview-core" "cloview-core no GitHub"]]
              [[:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples (aplicativos de referência MIT)"]]
-             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "Manual do desenvolvedor (docs/DEVELOPER_MANUAL.md)"]]
-             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/COMPONENTS.md" "Referência de componentes (docs/COMPONENTS.md)"]]
-             [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/LICENSING.md" "Guia de licenciamento offline (docs/LICENSING.md)"]] ]
+             [[:a "https://cloyez.github.io/cloview-core/pages/guide-hybrid/" "Guia de desenvolvimento híbrido Mode A e Mode B"]]
+             [[:a "https://cloyez.github.io/cloview-core/pages/ref-components/" "Referência de componentes, temas e efeitos"]]
+             [[:a "https://cloyez.github.io/cloview-core/pages/ref-licensing/" "Referência de licenciamento offline"]] ]
             [:p "Os nomes cloview e Clogem, e o ícone, são marcas do seu projeto: as licenças cobrem o código e o desenho, não o uso dos nomes como marcas."]]}]}

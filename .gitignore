@@ -3,7 +3,9 @@
 #   target/  bb wpf:sync, the Windows harness, target/flutter-* generated Flutter projects
 target/
 build/
+dist-docs/
 dist-support/
+.clogem-press-engine/
 
 # Verification results (local paths inside; upload the zip, never commit it)
 verify/out/*
