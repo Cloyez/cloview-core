@@ -22,11 +22,11 @@ clojure -M:test support     # runs cloview.support-page-test on the JVM (also in
 
 | Language | Address | Built file | Size |
 | --- | --- | --- | --- |
-| English (default) | [`cloview/`](https://cloyez.github.io/_sites/cloview/) | `cloview/index.html` | 39,496 bytes |
-| 繁體中文 (Traditional Chinese, Taiwan wording) | [`cloview/zh-Hant/`](https://cloyez.github.io/_sites/cloview/zh-Hant/) | `cloview/zh-Hant/index.html` | 41,108 bytes |
-| 简体中文 (Simplified Chinese) | [`cloview/zh-Hans/`](https://cloyez.github.io/_sites/cloview/zh-Hans/) | `cloview/zh-Hans/index.html` | 41,018 bytes |
-| Português (Brasil) | [`cloview/pt-BR/`](https://cloyez.github.io/_sites/cloview/pt-BR/) | `cloview/pt-BR/index.html` | 40,417 bytes |
-| Español (España) | [`cloview/es-ES/`](https://cloyez.github.io/_sites/cloview/es-ES/) | `cloview/es-ES/index.html` | 40,717 bytes |
+| English (default) | [`cloview/`](https://cloyez.github.io/_sites/cloview/) | `cloview/index.html` | 39,376 bytes |
+| 繁體中文 (Traditional Chinese, Taiwan wording) | [`cloview/zh-Hant/`](https://cloyez.github.io/_sites/cloview/zh-Hant/) | `cloview/zh-Hant/index.html` | 40,988 bytes |
+| 简体中文 (Simplified Chinese) | [`cloview/zh-Hans/`](https://cloyez.github.io/_sites/cloview/zh-Hans/) | `cloview/zh-Hans/index.html` | 40,898 bytes |
+| Português (Brasil) | [`cloview/pt-BR/`](https://cloyez.github.io/_sites/cloview/pt-BR/) | `cloview/pt-BR/index.html` | 40,297 bytes |
+| Español (España) | [`cloview/es-ES/`](https://cloyez.github.io/_sites/cloview/es-ES/) | `cloview/es-ES/index.html` | 40,597 bytes |
 
 - **Source of words and markup**: all translatable prose lives in
   `support/i18n/<tag>.edn` (`en.edn`, `zh-Hant.edn`, `zh-Hans.edn`,
@@ -63,10 +63,10 @@ clojure -M:test support     # runs cloview.support-page-test on the JVM (also in
 - **Standing footer copyright rule**: every page's footer opens with the exact
   unsplit line `© 2026 EchoJustus (Jiapeng Ji). cloview.` across all five
   languages (`support-page/copyright-holder`, following `CLAUDE.md` in
-  `EchoJustus/clogem-support`). No translation file holds or alters the
+  `cloyez/_sites`). No translation file holds or alters the
   copyright notice.
 - **Output budget**: built pages are written to `dist-support/cloview/`
-  (git-ignored and cleaned by `bb clean`), totalling **202,756 bytes** in all,
+  (git-ignored and cleaned by `bb clean`), totalling **202,156 bytes** in all,
   with every page held under the 64 KB (`65,536`-byte) per-page budget.
 - **Publishing workflow**: `.github/workflows/support-page.yml` runs on pushes
   to `main` touching `support/**`, `.github/workflows/support-page.yml`, or
@@ -77,7 +77,7 @@ clojure -M:test support     # runs cloview.support-page-test on the JVM (also in
     then uploads `dist-support/cloview/` as an artifact.
   - `publish` downloads the artifact without checking out repository code or
     installing packages, verifies `fonts/*.woff2` are present, clones
-    `gh-pages` of `EchoJustus/clogem-support` over SSH using pinned GitHub
+    `gh-pages` of `cloyez/_sites` over SSH using pinned GitHub
     `KNOWN_HOSTS` fingerprints, replaces `cloview/` alone, verifies no path
     outside `cloview/` is staged, and pushes `HEAD:gh-pages` without `--force`
     (retrying from a fresh clone up to 3 times on concurrent hub updates). If
@@ -87,8 +87,9 @@ clojure -M:test support     # runs cloview.support-page-test on the JVM (also in
 
 1. Generate a dedicated passwordless Ed25519 SSH key pair for this repository:
    `ssh-keygen -t ed25519 -N "" -C "cloview-core support page" -f cloview-support-deploy`
-2. In **`EchoJustus/clogem-support` > Settings > Deploy keys**, add the public
+2. In **`cloyez/_sites` > Settings > Deploy keys** (with Deploy keys enabled in
+   **`Cloyez` > Organization Settings > Member privileges**), add the public
    key (`cloview-support-deploy.pub`) with **Allow write access** enabled.
-3. In **`EchoJustus/cloview-core` > Settings > Secrets and variables > Actions**,
+3. In **`Cloyez/cloview-core` > Settings > Secrets and variables > Actions**,
    create a repository secret named `CLOGEM_SUPPORT_DEPLOY_KEY` containing the
    full private key (`cloview-support-deploy`), then delete the local key files.
