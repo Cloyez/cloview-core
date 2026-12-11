@@ -15,7 +15,7 @@
  :subtitle    "用 Clojure 数据构建原生桌面应用"
  :icon-alt    "cloview 的图标：层叠的海青色桌面窗口与分栏侧边栏视图"
  :lead        "一套使用 Clojure（.cljc）编写的声明式桌面 UI 与应用框架，将纯数据（state -> hiccup）渲染为 JVM · JavaFX（Windows、macOS、Linux）与 CLR · WPF（Windows 10/11，基于 .NET 10）上的真正非 Chromium 原生控件。既可运行同进程 Clojure 逻辑，也可通过 Mode B JSON-RPC 跨语言桥接驱动 Go、R、Python、Scicloj、Java 与 .NET 后台工作进程。"
- :docs        {:href "https://cloyez.github.io/cloview-core/" :label "手册"}
+ :docs        {:href "https://cloyez.github.io/_sites/cloview-core/" :label "手册"}
  :jump-label  "本页内容"
  :lang-name   "简体中文"
  :lang-label  "语言："
@@ -156,7 +156,7 @@
              "："]
             [:pre "git clone https://github.com/EchoJustus/cloview-core.git\ncd cloview-core\nbb init ../my-app --target javafx --logic same-host   # or --target wpf, --logic backend\nbb run:javafx                                         # run Greeter on JavaFX (or bb run:wpf on Windows .NET)\nbb package:javafx                                     # bundle a self-contained desktop app image"]
             [:ul
-             [[:a "https://cloyez.github.io/cloview-core/" "官方手册"] "：入门指南、架构说明、组件参考、Mode B 多语言桥接与桌面打包文档。"]
+             [[:a "https://cloyez.github.io/_sites/cloview-core/" "官方手册"] "：入门指南、架构说明、组件参考、Mode B 多语言桥接与桌面打包文档。"]
              [[:a "https://github.com/EchoJustus/cloview-core#readme" "README"] "：桌面宿主选型权衡、架构对比矩阵与快速开始（仓库内同时提供英文、繁体中文与简体中文版）。"]
              [[:a "https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html" "交互式目标宿主选型器与 AI 提示词生成器"] "：在线对比 JavaFX 与 WPF 取舍、预览设计系统配色，并生成可直接粘贴的脚手架命令与提示词。"]
              [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "docs/DEVELOPER_MANUAL.md"] "：Mode A 与 Mode B 混合开发手册、状态与副作用生命周期，以及高帧率响应模式。"]
@@ -219,7 +219,7 @@
              [:a "https://github.com/EchoJustus/cloview-examples/blob/main/LICENSE" "MIT 许可证"]
              "（" [:code "MIT"] "）。"]
             [:ul
-             [[:a "https://cloyez.github.io/cloview-core/" "官方手册"]]
+             [[:a "https://cloyez.github.io/_sites/cloview-core/" "官方手册"]]
              [[:a "https://github.com/EchoJustus/cloview-core" "GitHub 上的 cloview-core"]]
              [[:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples（MIT 参考应用）"]]
              [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "开发者手册（docs/DEVELOPER_MANUAL.md）"]]

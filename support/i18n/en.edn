@@ -35,7 +35,7 @@
  :subtitle    "Native desktop UI as Clojure data"
  :icon-alt    "The cloview icon: layered ocean-teal desktop windows behind a split-pane view"
  :lead        "A declarative Clojure (.cljc) UI and application framework that renders pure data (state -> hiccup) as genuine non-Chromium native controls on JVM · JavaFX (Windows, macOS, Linux) and CLR · WPF (Windows 10/11 on .NET 10). Pair same-host Clojure logic with a polyglot Mode B JSON-RPC bridge for Go, R, Python, Scicloj, Java, and .NET workers."
- :docs        {:href "https://cloyez.github.io/cloview-core/" :label "Manual"}
+ :docs        {:href "https://cloyez.github.io/_sites/cloview-core/" :label "Manual"}
  :jump-label  "On this page"
  :lang-name   "English"
  :lang-label  "Language:"
@@ -175,7 +175,7 @@
              " directly with the Clojure CLI:"]
             [:pre "git clone https://github.com/EchoJustus/cloview-core.git\ncd cloview-core\nbb init ../my-app --target javafx --logic same-host   # or --target wpf, --logic backend\nbb run:javafx                                         # run Greeter on JavaFX (or bb run:wpf on Windows .NET)\nbb package:javafx                                     # bundle a self-contained desktop app image"]
             [:ul
-             [[:a "https://cloyez.github.io/cloview-core/" "Official manual"] ": guides, architecture, component reference, Mode B polyglot bridge, and packaging documentation."]
+             [[:a "https://cloyez.github.io/_sites/cloview-core/" "Official manual"] ": guides, architecture, component reference, Mode B polyglot bridge, and packaging documentation."]
              [[:a "https://github.com/EchoJustus/cloview-core#readme" "The README"] ": strategic host trade-offs, architecture matrix, and quick start (also available in Traditional and Simplified Chinese in the repository)."]
              [[:a "https://htmlpreview.github.io/?https://gist.githubusercontent.com/EchoJustus/260448d3a9b26300a736fe80e63d3c84/raw/selector.html" "Interactive Target Host Selector & AI Prompt Builder"] ": compare JavaFX and WPF trade-offs, preview design systems, and generate ready-to-run commands and prompts."]
              [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "docs/DEVELOPER_MANUAL.md"] ": Mode A and Mode B hybrid development guide, store and effects lifecycle, and responsiveness patterns."]
@@ -238,7 +238,7 @@
              [:a "https://github.com/EchoJustus/cloview-examples/blob/main/LICENSE" "MIT License"]
              " (" [:code "MIT"] ")."]
             [:ul
-             [[:a "https://cloyez.github.io/cloview-core/" "Official manual"]]
+             [[:a "https://cloyez.github.io/_sites/cloview-core/" "Official manual"]]
              [[:a "https://github.com/EchoJustus/cloview-core" "cloview-core on GitHub"]]
              [[:a "https://github.com/EchoJustus/cloview-examples" "cloview-examples (MIT reference apps)"]]
              [[:a "https://github.com/EchoJustus/cloview-core/blob/main/docs/DEVELOPER_MANUAL.md" "Developer manual (docs/DEVELOPER_MANUAL.md)"]]
